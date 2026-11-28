@@ -108,7 +108,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -123,7 +123,7 @@ CONFIG_PATH = os.path.join(
     "iphotor", "config.json",
 )
 MAX_RECENT = 10
-INDEX_SCHEMA_VERSION = "4"
+INDEX_SCHEMA_VERSION = "5"
 
 PAGE_SIZE = 100            # nombre maximal de photos par page
 THUMB_SIZE = 160           # taille d'affichage des vignettes (px)
@@ -953,7 +953,7 @@ class CacheManager:
             parser = PhotosDBParser(self.library.root, workdir=self.cache_dir,
                                     assert_outside=self.library.assert_outside)
         elif self.library.kind == LIB_PHOTOS_NEW:
-            progress("Lecture de la base Photos.sqlite (Photos 5 et suivants, lecture expérimentale)…")
+            progress("Lecture de la base Photos.sqlite (Photos 5 à 10 et suivants)…")
             parser = Photos5Parser(self.library.root, workdir=self.cache_dir,
                                    assert_outside=self.library.assert_outside)
         else:
@@ -1264,7 +1264,7 @@ class Settings:
 
 LIB_IPHOTO = "iphoto"      # bibliothèque iPhoto lisible (AlbumData.xml)
 LIB_PHOTOS = "photos"      # app Photos 1 à 4 (macOS 10.10 à 10.14) : base photos.db / Library.apdb
-LIB_PHOTOS_NEW = "photos5" # app Photos 5 et suivantes (Photos.sqlite) : lecture partielle expérimentale (2.1)
+LIB_PHOTOS_NEW = "photos5" # app Photos 5 à 10 et suivantes (Photos.sqlite) : version détectée (2.2)
 
 
 def photos_db_path(root: str) -> Optional[str]:
@@ -1351,15 +1351,18 @@ def library_status(root: str) -> str:
         return "inaccessible" if not os.path.exists(root) else "pas de AlbumData.xml"
     if kind == LIB_PHOTOS_NEW and not os.path.isfile(os.path.join(root, "database", "Photos.sqlite")):
         return "Photos 5+ : base Photos.sqlite absente"
-    prefix = {LIB_PHOTOS: "Photos · ", LIB_PHOTOS_NEW: "Photos 5+ (expérimental) · "}.get(kind, "")
+    prefix = {LIB_PHOTOS: "Photos · ", LIB_PHOTOS_NEW: "Photos 5+ · "}.get(kind, "")
     cache = os.path.join(library_cache_dir(root), "index.sqlite3")
     if os.path.isfile(cache):
         try:
             con = sqlite3.connect(f"file:{cache}?mode=ro", uri=True)
             try:
-                n = dict(con.execute("SELECT key, value FROM meta").fetchall()).get("photo_count")
+                meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
+                n = meta.get("photo_count")
             finally:
                 con.close()
+            if kind == LIB_PHOTOS_NEW and meta.get("app_version", "").startswith("Photos "):
+                prefix = meta["app_version"].split(" (")[0] + " · "
             if n:
                 return f"{prefix}indexée · {plural(int(n), 'photo')}"
         except (sqlite3.Error, ValueError):
@@ -4192,12 +4195,16 @@ class LibraryDialog:
                                        "database/Photos.sqlite lisible.", parent=self.win)
                 return
             if not messagebox.askokcancel(
-                    "Photos 5 et suivants — lecture expérimentale",
-                    "Cette bibliothèque vient de l'application Photos 5 ou plus récente (macOS 10.15+).\n\n"
-                    "iphotor en lit une partie : photos, vidéos, albums, dossiers, favoris et moments. "
-                    "Les visages, mots-clés, albums intelligents et photos iCloud non téléchargées ne sont "
-                    "pas lus. Le format interne d'Apple change selon les versions : si des données semblent "
-                    "incorrectes, elles le sont peut-être.\n\nLa bibliothèque n'est jamais modifiée. Continuer ?",
+                    "Photos 5 à 10 — base Photos.sqlite",
+                    "Cette bibliothèque vient de l'application Photos 5 ou plus récente (macOS 10.15 Catalina "
+                    "à macOS 15 Sequoia) ; la version exacte est détectée à l'ouverture.\n\n"
+                    "iphotor lit les photos, vidéos, albums, dossiers, favoris, moments, la photothèque "
+                    "partagée et, via Outils › Importer mots-clés, personnes et lieux Apple, les mots-clés et les personnes. Les photos "
+                    "dont l'original n'est que dans iCloud sont montrées par leur aperçu local. Les albums "
+                    "intelligents et les photos masquées ne sont pas affichés.\n\n"
+                    "Le format interne d'Apple n'est pas documenté : la lecture a été vérifiée sur des "
+                    "bibliothèques de test, pas sur toutes les bibliothèques réelles.\n\n"
+                    "La bibliothèque n'est jamais modifiée. Continuer ?",
                     parent=self.win):
                 return
         if kind is None:
@@ -9538,7 +9545,15 @@ class MainWindow:
             if cam:
                 cams[cam] = cams.get(cam, 0) + 1
         title = os.path.basename(self.library.root) or self.library.root
-        rows = [("#", "Contenu"), ("Photos", format_count(len(photos) - videos)), ("Vidéos", format_count(videos)),
+        rows = []
+        if self.mode == MODE_LIBRARY:
+            fmt = {LIB_PHOTOS_NEW: "", LIB_PHOTOS: "Photos 1 à 4 (photos.db)"}.get(self.library.kind, "iPhoto")
+            meta = self.cache.read_meta()
+            if self.library.kind == LIB_PHOTOS_NEW:
+                fmt = (meta.get("app_version") or "Photos 5+") + " — Photos.sqlite"
+            rows += [("#", "Bibliothèque"), ("Format", fmt)]
+            rows += [("•", w, "warn") for w in (meta.get("warnings") or "").splitlines()[:8] if w.strip()]
+        rows += [("#", "Contenu"), ("Photos", format_count(len(photos) - videos)), ("Vidéos", format_count(videos)),
                 ("Fichiers RAW", format_count(raws)),
                 ("Période couverte", f"du {format_date(min(dates), False)} au {format_date(max(dates), False)}"
                  if dates else "inconnue"),

@@ -223,3 +223,101 @@ def build_photos5(out: str, n: int = 24) -> str:
     con.commit()
     con.close()
     return lib
+
+
+# Variantes de schéma par version de Photos. Les numéros des tables de jointure Core Data changent
+# d'une version à l'autre ; ceux d'ici sont VOLONTAIREMENT différents pour éprouver la détection,
+# sans prétendre reproduire exactement chaque base d'Apple.
+PHOTOS_SCHEMAS = {
+    5: dict(model=13703, asset="ZGENERICASSET", join=(26, 34), kw=(1, 37), face=("ZPERSON", "ZASSET"), share=False),
+    6: dict(model=14402, asset="ZASSET", join=(26, 3), kw=(1, 36), face=("ZPERSON", "ZASSET"), share=False),
+    7: dict(model=15331, asset="ZASSET", join=(27, 3), kw=(1, 38), face=("ZPERSON", "ZASSET"), share=False),
+    8: dict(model=16320, asset="ZASSET", join=(28, 3), kw=(1, 40), face=("ZPERSONFORFACE", "ZASSETFORFACE"),
+            share=True),
+    9: dict(model=17120, asset="ZASSET", join=(30, 3), kw=(1, 41), face=("ZPERSONFORFACE", "ZASSETFORFACE"),
+            share=True),
+    10: dict(model=18200, asset="ZASSET", join=(31, 3), kw=(1, 42), face=("ZPERSONFORFACE", "ZASSETFORFACE"),
+             share=True),
+}
+
+
+def build_photos_version(out: str, version: int, n: int = 20) -> str:
+    """Bibliothèque Photos <version> synthétique avec les cas particuliers :
+    n°1 masquée, n°2 corbeille, n°3 original seulement dans iCloud (aperçu local), n°4 iCloud sans aperçu,
+    n°5 retouchée (rendu), n°6–7 photothèque partagée (Photos 8+), n°8 vidéo ; mots-clés, personnes,
+    description, album dans un dossier, album intelligent (ignoré), version lue dans Z_METADATA."""
+    import sqlite3
+    sc = PHOTOS_SCHEMAS[version]
+    A = sc["asset"]
+    ja, jb = sc["join"]
+    ka, kb = sc["kw"]
+    fp, fa = sc["face"]
+    lib = os.path.join(os.path.abspath(out), f"Photos {version}.photoslibrary")
+    os.makedirs(os.path.join(lib, "database"), exist_ok=True)
+    con = sqlite3.connect(os.path.join(lib, "database", "Photos.sqlite"))
+    share_cols = ", ZLIBRARYSCOPESHARESTATE INTEGER" if sc["share"] else ""
+    con.executescript(f"""
+        CREATE TABLE Z_METADATA (Z_VERSION INTEGER PRIMARY KEY, Z_UUID VARCHAR(255), Z_PLIST BLOB);
+        CREATE TABLE {A} (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, ZUUID TEXT, ZDIRECTORY TEXT, ZFILENAME TEXT,
+            ZDATECREATED REAL, ZMODIFICATIONDATE REAL, ZFAVORITE INTEGER, ZTRASHEDSTATE INTEGER, ZHIDDEN INTEGER,
+            ZKIND INTEGER, ZMOMENT INTEGER, ZHASADJUSTMENTS INTEGER{share_cols});
+        CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZASSET INTEGER, ZTITLE TEXT,
+            ZORIGINALFILENAME TEXT, ZASSETDESCRIPTION INTEGER);
+        CREATE TABLE ZASSETDESCRIPTION (Z_PK INTEGER PRIMARY KEY, ZASSETATTRIBUTES INTEGER, ZLONGDESCRIPTION TEXT);
+        CREATE TABLE ZGENERICALBUM (Z_PK INTEGER PRIMARY KEY, ZTITLE TEXT, ZKIND INTEGER, ZPARENTFOLDER INTEGER,
+            ZTRASHEDSTATE INTEGER, ZUUID TEXT);
+        CREATE TABLE Z_{ja}ASSETS (Z_{ja}ALBUMS INTEGER, Z_{jb}ASSETS INTEGER, Z_FOK_{jb}ASSETS INTEGER);
+        CREATE TABLE ZMOMENT (Z_PK INTEGER PRIMARY KEY, ZUUID TEXT, ZTITLE TEXT, ZSTARTDATE REAL);
+        CREATE TABLE ZKEYWORD (Z_PK INTEGER PRIMARY KEY, ZTITLE TEXT);
+        CREATE TABLE Z_{ka}KEYWORDS (Z_{ka}ASSETATTRIBUTES INTEGER, Z_{kb}KEYWORDS INTEGER);
+        CREATE TABLE ZPERSON (Z_PK INTEGER PRIMARY KEY, ZFULLNAME TEXT, ZDISPLAYNAME TEXT);
+        CREATE TABLE ZDETECTEDFACE (Z_PK INTEGER PRIMARY KEY, {fp} INTEGER, {fa} INTEGER);
+        INSERT INTO ZGENERICALBUM VALUES (1, NULL, 3999, NULL, 0, 'ROOT');
+        INSERT INTO ZGENERICALBUM VALUES (2, 'Famille', 4000, 1, 0, 'F1');
+        INSERT INTO ZGENERICALBUM VALUES (3, 'Anniversaires', 2, 2, 0, 'A1');
+        INSERT INTO ZGENERICALBUM VALUES (4, 'Récents (intelligent)', 1507, 1, 0, 'S1');
+        INSERT INTO ZMOMENT VALUES (1, 'M1', 'Lyon', 700000000);
+        INSERT INTO ZKEYWORD VALUES (1, 'Plage'), (2, 'Coucher de soleil');
+        INSERT INTO ZPERSON VALUES (1, 'Alice Martin', 'Alice'), (2, NULL, 'Bruno'), (3, NULL, NULL);
+    """)
+    con.execute("INSERT INTO Z_METADATA VALUES (1, 'X', ?)",
+                (plistlib.dumps({"PLModelVersion": sc["model"]}, fmt=plistlib.FMT_BINARY),))
+    con.execute("INSERT INTO ZASSETDESCRIPTION VALUES (1, 9, 'Dîner sur la terrasse')")
+    for i in range(1, n + 1):
+        uuid = f"{version:02d}{i:06X}-AAAA-BBBB-CCCC-000000000000"
+        d = "0123456789ABCDEF"[i % 16]
+        video = i == 8
+        name = f"{uuid}.{'mov' if video else 'jpeg'}"
+        if i not in (3, 4):            # 3 et 4 : original resté dans iCloud
+            path = os.path.join(lib, "originals", d, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if video:
+                with open(path, "wb") as fh:
+                    fh.write(b"\0\0\0\x18ftypqt  ")
+            else:
+                scene(640, 480, i + version).save(path, "JPEG", quality=80)
+        if i in (3, 5, 8, 10):         # aperçus locaux
+            dp = os.path.join(lib, "resources", "derivatives", d, f"{uuid}_1_105_c.jpeg")
+            os.makedirs(os.path.dirname(dp), exist_ok=True)
+            scene(640, 480, i + version).resize((320, 240)).save(dp, quality=75)
+        if i == 5:                     # version retouchée
+            rp = os.path.join(lib, "resources", "renders", d, f"{uuid}_1_201_a.jpeg")
+            os.makedirs(os.path.dirname(rp), exist_ok=True)
+            scene(640, 480, i + version).convert("L").convert("RGB").save(rp, quality=80)
+        row = [i, 3, uuid, d, name, 700000000 + i * 600, 700000000 + i * 600, 1 if i in (9, 10) else 0,
+               1 if i == 2 else 0, 1 if i == 1 else 0, 1 if video else 0, 1 if i <= 12 else None,
+               1 if i == 5 else 0]
+        if sc["share"]:
+            row.append(1 if i in (6, 7) else 0)
+        con.execute(f"INSERT INTO {A} VALUES ({','.join('?' * len(row))})", row)
+        con.execute("INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (?,?,?,?,?)",
+                    (i, i, "Gâteau" if i == 9 else None, f"IMG_{7000 + i}.{'MOV' if video else 'HEIC'}",
+                     1 if i == 9 else None))
+    for pos, i in enumerate((9, 10, 11, 1, 2)):     # 1 masquée et 2 à la corbeille : écartées
+        con.execute(f"INSERT INTO Z_{ja}ASSETS VALUES (3, ?, ?)", (i, pos))
+    con.executemany(f"INSERT INTO Z_{ka}KEYWORDS VALUES (?, ?)", [(9, 1), (10, 1), (10, 2), (1, 2)])
+    con.executemany(f"INSERT INTO ZDETECTEDFACE ({fp}, {fa}) VALUES (?, ?)",
+                    [(1, 9), (2, 9), (1, 11), (3, 12), (None, 13)])
+    con.commit()
+    con.close()
+    return lib

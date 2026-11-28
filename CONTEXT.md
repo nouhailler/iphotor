@@ -22,6 +22,10 @@ La version 2.1 ajoute une lecture partielle expérimentale des bibliothèques Ph
 (`iphotorlib/photos5.py`), le zoom dans la visionneuse, la taille de vignettes réglable, le tri,
 le défilement continu, les notes personnelles, le panier d'export, la copie renommée/convertie
 et la galerie HTML.
+La version 2.2 complète la lecture des bibliothèques Photos 5 à 10 : version lue dans
+`Z_METADATA` (`PLModelVersion` : 13xxx = Photos 5 … 18xxx = Photos 10), originaux restés dans
+iCloud (aperçu `resources/derivatives`), photothèque partagée, photos masquées écartées,
+mots-clés et personnes dans `applemeta`. Tests : `tests/test_photos_versions.py`.
 
 ## 2. Contraintes non négociables
 
@@ -117,7 +121,7 @@ Le schéma n'est pas documenté par Apple ; le projet libre `osxphotos` est une 
 
 - **Base :** `database/photos.db` (schémas récents) ou `database/Library.apdb` (premiers
   schémas). Ce sont des tables `RK*` héritées d'Aperture. Photos 5 et suivantes utilisent
-  `database/Photos.sqlite` (Core Data), un format entièrement différent et non pris en charge.
+  `database/Photos.sqlite` (Core Data), un format entièrement différent, lu par `iphotorlib/photos5.py` (version détectée, voir § 1).
 - **Journal WAL :** `photos.db-wal` peut contenir des écritures pas encore reportées dans la
   base, que le mode `immutable=1` ignorerait. La base et son journal sont donc **copiés dans
   le cache**, lus depuis la copie, puis la copie est supprimée.
@@ -209,7 +213,7 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── timeline         agrégation année / mois / jour
 ├── collections      albums virtuels, intelligents, recherches enregistrées
 ├── duplicates       SHA-256, pHash, regroupement multi-index + fenêtre temporelle
-├── photos5          Photos 5+ (Photos.sqlite) : tables Core Data détectées, copie de la base dans le cache
+├── photos5          Photos 5 à 10 (Photos.sqlite) : version et tables Core Data détectées, base copiée dans le cache
 ├── stats, export (CSV/JSON, motifs de noms, galerie HTML), geo, folders, applemeta, deps
 ```
 
@@ -273,8 +277,9 @@ parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données généré
 
 - Valider l'import des mots-clés, personnes et lieux Apple (`applemeta`) sur des bibliothèques
   réelles de chaque génération (testé seulement sur des bases synthétiques).
-- Photos 5+ (`photos5.py`, expérimental) : valider sur des bibliothèques réelles de chaque version
-  de macOS ; ajouter mots-clés (`ZKEYWORD`), personnes (`ZPERSON`, `ZDETECTEDFACE`), lieux.
+- Photos 5 à 10 (`photos5.py`) : valider sur des bibliothèques réelles de chaque version de macOS
+  (testé sur des bases synthétiques) ; lieux géocodés (`ZREVERSELOCATIONDATA`, plist archivée),
+  albums intelligents, albums partagés.
 - Lecture vidéo intégrée (aujourd'hui : lecteur système).
 - Critères des albums intelligents d'iPhoto (bases `Database/`).
 - Géocodage hors ligne des coordonnées GPS (nécessiterait un jeu de données local).

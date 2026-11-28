@@ -213,7 +213,8 @@ cache tant que rien ne change.
 qui contiennent ces informations sont **copiées dans le cache** puis lues ; elles ne sont jamais
 ouvertes sur place :
 - `Library.apdb`, `Properties.apdb` et `Faces.db` pour iPhoto 9.x ;
-- `photos.db` pour Photos 1 à 4.
+- `photos.db` pour Photos 1 à 4 ;
+- `Photos.sqlite` pour Photos 5 à 10 (mots-clés et personnes ; les lieux ne sont pas lus).
 
 Les tables sont détectées : une information absente est ignorée, rien n'est inventé.
 
@@ -293,11 +294,27 @@ simplement parce qu'il figure dans l'index : l'existence est vérifiée à chaqu
 
 ---
 
-## 16. Nouveautés de la version 2.1
+## 16. Nouveautés de la version 2.2 : Photos 5 à 10
 
 | Fonction | Où / comment |
 |---|---|
-| **Bibliothèques Photos 5 et suivantes** (macOS 10.15+) | *Ouvrir une bibliothèque…* : lecture partielle **expérimentale** (photos, vidéos, albums, dossiers, favoris, moments → événements). Non lus : visages, mots-clés, albums intelligents, photos iCloud non téléchargées. Un avertissement s'affiche avant l'ouverture. |
+| **Version détectée** | la version de Photos (5 à 10) et de macOS est lue dans la base ; elle s'affiche dans la liste des bibliothèques (« Photos 8 · indexée ») et dans *Aide › À propos de la photothèque*. Une version plus récente que Photos 10 s'ouvre avec un avertissement. |
+| **Originaux dans iCloud** | avec « Optimiser le stockage », l'original n'est pas sur le Mac : iphotor affiche l'aperçu local de Photos. Album spécial « Originaux dans iCloud » ; une photo sans original ni aperçu apparaît dans « Fichiers introuvables ». |
+| **Photothèque partagée** | Photos 8 et plus : album spécial « Photothèque partagée ». |
+| **Photos masquées** | non affichées, comme dans Photos ; leur nombre est indiqué dans *Aide › À propos de la photothèque*. |
+| **Mots-clés et personnes** | *Outils › Importer mots-clés, personnes et lieux Apple…* lit `ZKEYWORD`, `ZPERSON` et `ZDETECTEDFACE`. |
+| **Description** | reprise comme commentaire de la photo. |
+| **Live Photos, RAW+JPEG** | déjà un seul élément dans ces bases : une seule vignette par photo. |
+| **Non lus** | albums intelligents, albums partagés, souvenirs, lieux géocodés par Apple. |
+
+Le format d'Apple n'est pas documenté : la lecture a été vérifiée sur une bibliothèque de test
+par version, pas sur toutes les bibliothèques réelles.
+
+## 17. Nouveautés de la version 2.1
+
+| Fonction | Où / comment |
+|---|---|
+| **Bibliothèques Photos 5 et suivantes** (macOS 10.15+) | *Ouvrir une bibliothèque…* : première lecture (photos, vidéos, albums, dossiers, favoris, moments → événements), complétée en 2.2 (voir § 16). |
 | **Zoom dans la visionneuse** | molette ou + / − ; **0** ajuste ; **1** ou **double-clic** = 100 % ; glisser pour se déplacer. Au-delà de la résolution chargée, le fichier est relu en pleine résolution (aperçu RAW compris) pour juger la netteté. |
 | **Taille des vignettes** | curseur en bas à droite (100 à 400 px), mémorisé. Au-delà de 200 px, un cache de vignettes 400 px est utilisé. |
 | **Tri (bibliothèque)** | liste « Trier » au-dessus de la grille : ordre de la vue, date (anciennes / récentes d'abord), note, nom. |

@@ -1,13 +1,20 @@
-"""Bibliothèques Photos 5 et suivantes (macOS 10.15+, base Photos.sqlite) — lecture partielle, EXPÉRIMENTALE.
+"""Bibliothèques Photos 5 à 10 et suivantes (macOS 10.15 Catalina → macOS 15 Sequoia, base Photos.sqlite).
 
 La base (Core Data) change d'une version de macOS à l'autre : les noms de tables et de colonnes
-sont donc DÉTECTÉS (ZASSET ou ZGENERICASSET, table de jointure Z_<n>ASSETS…). La base est copiée
-dans le cache avec son journal WAL avant lecture : l'original n'est jamais ouvert.
+sont donc DÉTECTÉS (ZGENERICASSET en Photos 5, ZASSET ensuite ; table de jointure Z_<n>ASSETS dont
+le numéro varie ; colonnes ZASSET / ZASSETFORFACE des visages…). La version exacte est lue dans
+Z_METADATA (clé PLModelVersion). La base est copiée dans le cache avec son journal WAL avant
+lecture : l'original n'est jamais ouvert.
 
-Lu : photos et vidéos (hors corbeille), légende, date, favoris, albums, dossiers, moments
-(→ événements). Fichiers : originals/<répertoire>/<nom> ; version retouchée resources/renders/… ;
-miniature resources/derivatives/… (s'ils existent). Non lu : visages, mots-clés, albums
-intelligents, bibliothèque partagée iCloud.
+Lu : photos et vidéos (hors corbeille et hors photos masquées), titre, description, date, favoris,
+albums, dossiers, moments (→ événements), photothèque partagée iCloud (Photos 8+), photos dont
+l'original n'est que dans iCloud (« Optimiser le stockage » : l'aperçu local est affiché).
+Fichiers : originals/<répertoire>/<nom> ; version retouchée resources/renders/… ; aperçus
+resources/derivatives/…. Mots-clés et personnes : voir applemeta (menu Informations Apple).
+Non lu : albums intelligents, albums partagés, souvenirs.
+
+Live Photos et paires RAW+JPEG forment déjà UN seul élément dans ces bases (le fichier vidéo ou
+RAW est une ressource secondaire) : une seule vignette par photo, sans traitement particulier.
 
 Produit les mêmes structures que le lecteur Photos 1 à 4 d'iphotor (photos(), rolls(), albums()).
 """
@@ -15,6 +22,7 @@ Produit les mêmes structures que le lecteur Photos 1 à 4 d'iphotor (photos(), 
 from __future__ import annotations
 
 import os
+import plistlib
 import re
 from typing import Callable, Iterable, Optional
 
@@ -26,6 +34,29 @@ SPECIAL_BASE = 60_000_000
 
 KIND_USER_ALBUM, KIND_FOLDER, KIND_ROOT_FOLDER = 2, 4000, 3999
 
+# Version de l'app Photos d'après PLModelVersion (Z_METADATA) : 13xxx = Photos 5, 14xxx = Photos 6…
+MACOS_OF = {5: "macOS 10.15 Catalina", 6: "macOS 11 Big Sur", 7: "macOS 12 Monterey", 8: "macOS 13 Ventura",
+            9: "macOS 14 Sonoma", 10: "macOS 15 Sequoia"}
+TESTED_VERSIONS = range(5, 11)
+
+# Aperçus locaux, du plus grand au plus petit (nommage des fichiers de resources/derivatives)
+DERIVATIVE_PREF = ("_1_105_c", "_1_102_o", "_1_100_o", "_1_201_a", "_4_5005_c")
+
+
+def version_from_model(model: Optional[int]) -> Optional[int]:
+    """Numéro de version de Photos (5, 6…) d'après PLModelVersion, ou None si inconnu."""
+    if not isinstance(model, int) or model < 13000:
+        return None
+    return model // 1000 - 8
+
+
+def version_label(version: Optional[int], asset_table: str = "") -> str:
+    if version is None:
+        return "Photos 5" if asset_table == "ZGENERICASSET" else "Photos 6 ou plus récent (version non identifiée)"
+    if version in MACOS_OF:
+        return f"Photos {version} ({MACOS_OF[version]})"
+    return f"Photos {version} (version plus récente que Photos 10 : lecture non vérifiée)"
+
 
 class Photos5Parser:
     def __init__(self, root: str, workdir: str, assert_outside: Callable[[str], None]):
@@ -34,11 +65,16 @@ class Photos5Parser:
         self.assert_outside = assert_outside
         self.warnings: list[str] = []
         self.archive_path = ""
-        self.app_version = "Photos 5+ (lecture expérimentale)"
+        self.version: Optional[int] = None
+        self.model_version: Optional[int] = None
+        self.app_version = "Photos 5+"
         self._photos: list[dict] = []
         self._rolls: list[dict] = []
         self._albums: list[dict] = []
-        self._dircache: dict[str, dict[str, list[str]]] = {}
+        self._fav: list[int] = []
+        self._cloud: list[int] = []
+        self._shared: list[int] = []
+        self._listing: dict[str, dict[str, list[str]]] = {}
 
     # -- interface commune ----------------------------------------------------------
     def photos(self) -> Iterable[dict]:
@@ -64,21 +100,47 @@ class Photos5Parser:
             asset = "ZASSET" if "ZASSET" in t else ("ZGENERICASSET" if "ZGENERICASSET" in t else None)
             if asset is None:
                 raise ValueError("Base Photos.sqlite non reconnue (table ZASSET / ZGENERICASSET absente).")
+            self._read_version(con, t, asset)
             self._read_assets(con, t, asset)
             self._read_moments(con, t)
             self._read_albums(con, t, asset)
 
-    def _find(self, rel_dir: str, uuid: str, prefer: tuple) -> str:
-        """Fichier de resources/<…>/<dir> commençant par l'UUID (liste mise en cache par dossier)."""
-        names = self._dircache.setdefault(rel_dir, {})
-        if not names and rel_dir not in getattr(self, "_scanned", set()):
-            self.__dict__.setdefault("_scanned", set()).add(rel_dir)
+    def _read_version(self, con, t: set, asset: str) -> None:
+        if "Z_METADATA" in t:
+            try:
+                for (blob,) in con.execute("SELECT Z_PLIST FROM Z_METADATA"):
+                    if blob:
+                        model = plistlib.loads(bytes(blob)).get("PLModelVersion")
+                        if isinstance(model, int):
+                            self.model_version = model
+                            break
+            except Exception:       # plist illisible : la version reste inconnue
+                pass
+        self.version = version_from_model(self.model_version)
+        self.app_version = version_label(self.version, asset)
+        if self.version is not None and self.version not in TESTED_VERSIONS:
+            self.warnings.append(f"{self.app_version} : schéma postérieur aux versions prises en charge, "
+                                 "certaines informations peuvent manquer.")
+
+    def _names(self, rel_dir: str) -> dict[str, list[str]]:
+        """Fichiers d'un dossier de la bibliothèque, groupés par UUID (36 premiers caractères) ; mis en cache."""
+        names = self._listing.get(rel_dir)
+        if names is None:
+            names = {}
             try:
                 for n in os.listdir(os.path.join(self.root, rel_dir)):
                     names.setdefault(n[:36], []).append(n)
             except OSError:
                 pass
-        cands = names.get(uuid, [])
+            self._listing[rel_dir] = names
+        return names
+
+    def _exists(self, rel_dir: str, fname: str) -> bool:
+        return fname in self._names(rel_dir).get(fname[:36], ())
+
+    def _find(self, rel_dir: str, uuid: str, prefer: tuple) -> str:
+        """Fichier de <rel_dir> commençant par l'UUID, selon l'ordre de préférence des suffixes."""
+        cands = self._names(rel_dir).get(uuid, [])
         for suffix in prefer:
             for n in cands:
                 if suffix in n:
@@ -91,47 +153,79 @@ class Photos5Parser:
         if not need <= c:
             raise ValueError(f"Colonnes inattendues dans {asset} : {sorted(need - c)} absentes.")
         sel = ["a.Z_PK AS pk", "a.ZUUID AS uuid", "a.ZFILENAME AS fname"]
+        share_col = next((x for x in ("ZLIBRARYSCOPESHARESTATE", "ZLIBRARYSCOPE") if x in c), None)
         for col, alias in (("ZDIRECTORY", "dir"), ("ZDATECREATED", "created"), ("ZMODIFICATIONDATE", "modified"),
                            ("ZFAVORITE", "fav"), ("ZTRASHEDSTATE", "trashed"), ("ZHIDDEN", "hidden"),
-                           ("ZKIND", "kind"), ("ZMOMENT", "moment"), ("ZHASADJUSTMENTS", "adjusted")):
+                           ("ZKIND", "kind"), ("ZMOMENT", "moment"), ("ZHASADJUSTMENTS", "adjusted"),
+                           (share_col or "-", "shared")):
             sel.append(f"a.{col} AS {alias}" if col in c else f"NULL AS {alias}")
         join = ""
-        if "ZADDITIONALASSETATTRIBUTES" in t:
-            ac = storage.columns(con, "ZADDITIONALASSETATTRIBUTES")
-            fk = "ZASSET" if "ZASSET" in ac else None
-            if fk:
-                join = f" LEFT JOIN ZADDITIONALASSETATTRIBUTES x ON x.{fk} = a.Z_PK"
-                sel.append("x.ZTITLE AS title" if "ZTITLE" in ac else "NULL AS title")
-                sel.append("x.ZORIGINALFILENAME AS ofname" if "ZORIGINALFILENAME" in ac else "NULL AS ofname")
-        if not join:
-            sel += ["NULL AS title", "NULL AS ofname"]
-        if "ZTITLE" in c and not join:
-            sel[-2] = "a.ZTITLE AS title"
+        ac = storage.columns(con, "ZADDITIONALASSETATTRIBUTES") if "ZADDITIONALASSETATTRIBUTES" in t else set()
+        if "ZASSET" in ac:
+            join = " LEFT JOIN ZADDITIONALASSETATTRIBUTES x ON x.ZASSET = a.Z_PK"
+            sel.append("x.ZTITLE AS title" if "ZTITLE" in ac else "NULL AS title")
+            sel.append("x.ZORIGINALFILENAME AS ofname" if "ZORIGINALFILENAME" in ac else "NULL AS ofname")
+            dc = storage.columns(con, "ZASSETDESCRIPTION") if "ZASSETDESCRIPTION" in t else set()
+            if "ZASSETDESCRIPTION" in ac and "ZLONGDESCRIPTION" in dc:
+                join += " LEFT JOIN ZASSETDESCRIPTION d ON d.Z_PK = x.ZASSETDESCRIPTION"
+                sel.append("d.ZLONGDESCRIPTION AS descr")
+            elif "ZASSET" in dc and "ZLONGDESCRIPTION" in dc:
+                join += " LEFT JOIN ZASSETDESCRIPTION d ON d.ZASSET = a.Z_PK"
+                sel.append("d.ZLONGDESCRIPTION AS descr")
+            else:
+                sel.append("NULL AS descr")
+        else:
+            sel += ["a.ZTITLE AS title" if "ZTITLE" in c else "NULL AS title", "NULL AS ofname", "NULL AS descr"]
         rows = con.execute(f"SELECT {', '.join(sel)} FROM {asset} a{join}").fetchall()
-        self._fav: list[int] = []
-        skipped = 0
+        trashed = hidden = 0
+        seen: set[int] = set()
         for r in rows:
+            if r["pk"] in seen:          # jointure 1-n inattendue : une seule ligne par photo
+                continue
+            seen.add(r["pk"])
             if r["trashed"]:
-                skipped += 1
+                trashed += 1
+                continue
+            if r["hidden"]:
+                hidden += 1
                 continue
             d = r["dir"] or ""
-            orig = f"originals/{d}/{r['fname']}" if d else f"originals/{r['fname']}"
+            odir = f"originals/{d}" if d else "originals"
+            orig = f"{odir}/{r['fname']}"
             render = self._find(f"resources/renders/{d}", r["uuid"], ("_1_201_a", "_1_202_a", "_1_201")) \
                 if r["adjusted"] else ""
-            thumb = self._find(f"resources/derivatives/{d}", r["uuid"], ("_1_105_c", "_1_102_o", "_1_100_o"))
+            preview = self._find(f"resources/derivatives/{d}", r["uuid"], DERIVATIVE_PREF)
+            thumb = preview or self._find(f"resources/derivatives/masters/{d}", r["uuid"], ("_4_5005_c",))
+            local = self._exists(odir, r["fname"])
+            if render:
+                image, original = render, orig
+            elif local or not preview:
+                image, original = orig, ""
+            else:                        # original seulement dans iCloud : on affiche l'aperçu local
+                image, original = preview, orig
+            if not local:
+                self._cloud.append(r["pk"])
             title = (r["title"] or "").strip()
             name = r["ofname"] or r["fname"]
             self._photos.append({
                 "id": r["pk"], "guid": r["uuid"], "caption": title or os.path.splitext(name)[0],
-                "comment": "", "rating": 0, "roll_id": (MOMENT_BASE + r["moment"]) if r["moment"] else None,
+                "comment": (r["descr"] or "").strip(), "rating": 0,
+                "roll_id": (MOMENT_BASE + r["moment"]) if r["moment"] else None,
                 "media_type": "Movie" if r["kind"] == 1 else "Image",
-                "image_path": render or orig, "original_path": orig if render else "", "thumb_path": thumb,
+                "image_path": image, "original_path": original, "thumb_path": thumb,
                 "date": r["created"], "mod_date": r["modified"], "filename": name,
             })
             if r["fav"]:
                 self._fav.append(r["pk"])
-        if skipped:
-            self.warnings.append(f"{skipped} élément(s) dans la corbeille de Photos ignoré(s).")
+            if r["shared"]:
+                self._shared.append(r["pk"])
+        if trashed:
+            self.warnings.append(f"{trashed} élément(s) dans la corbeille de Photos ignoré(s).")
+        if hidden:
+            self.warnings.append(f"{hidden} élément(s) masqué(s) dans Photos ignoré(s) (comme dans Photos).")
+        if self._cloud:
+            self.warnings.append(f"{len(self._cloud)} élément(s) dont l'original n'est que dans iCloud "
+                                 "(« Optimiser le stockage ») : l'aperçu local est affiché quand il existe.")
         self._ids = {p["id"] for p in self._photos}
 
     def _read_moments(self, con, t: set) -> None:
@@ -141,28 +235,32 @@ class Photos5Parser:
         title = "ZTITLE" if "ZTITLE" in mc else None
         start = "ZSTARTDATE" if "ZSTARTDATE" in mc else None
         keys: dict[int, list[int]] = {}
+        dates: dict[int, list[float]] = {}
         for p in self._photos:
             if p["roll_id"]:
                 keys.setdefault(p["roll_id"], []).append(p["id"])
+                if p["date"] is not None:
+                    dates.setdefault(p["roll_id"], []).append(p["date"])
         for r in con.execute(f"SELECT Z_PK, ZUUID, {title or 'NULL'}, {start or 'NULL'} FROM ZMOMENT"):
             rid = MOMENT_BASE + r[0]
             k = keys.get(rid)
             if not k:
                 continue
-            dates = [p["date"] for p in self._photos if p["roll_id"] == rid and p["date"] is not None]
-            date = r[3] if r[3] is not None else (min(dates) if dates else None)
+            ds = dates.get(rid)
+            date = r[3] if r[3] is not None else (min(ds) if ds else None)
             name = (r[2] or "").strip() or _day_label(date)
             self._rolls.append({"roll_id": rid, "uuid": r[1] or f"moment-{r[0]}", "name": name, "date": date,
                                 "keys": k})
         self._rolls.sort(key=lambda r: (r["date"] or 0, r["roll_id"]))
 
     def _join_table(self, con, t: set) -> Optional[tuple]:
+        """Table albums ↔ photos : Z_<n>ASSETS avec colonnes Z_<n>ALBUMS et Z_<m>ASSETS (numéros variables)."""
         for name in sorted(t):
             if re.fullmatch(r"Z_\d+ASSETS", name):
                 cols = storage.columns(con, name)
-                alb = next((c for c in cols if re.fullmatch(r"Z_\d+ALBUMS", c)), None)
-                ast = next((c for c in cols if re.fullmatch(r"Z_\d+ASSETS", c)), None)
-                order = next((c for c in cols if c.startswith("Z_FOK_")), None)
+                alb = next((c for c in sorted(cols) if re.fullmatch(r"Z_\d+ALBUMS", c)), None)
+                ast = next((c for c in sorted(cols) if re.fullmatch(r"Z_\d+ASSETS", c)), None)
+                order = next((c for c in sorted(cols) if c.startswith("Z_FOK_")), None)
                 if alb and ast:
                     return name, alb, ast, order
         return None
@@ -184,22 +282,22 @@ class Photos5Parser:
                    "ZPARENTFOLDER" if "ZPARENTFOLDER" in gc else "NULL",
                    "ZTRASHEDSTATE" if "ZTRASHEDSTATE" in gc else "0", "ZUUID" if "ZUUID" in gc else "NULL"]
             rows = con.execute(f"SELECT {', '.join(sel)} FROM ZGENERICALBUM").fetchall()
-            kinds = {r[0]: r[2] for r in rows}
             folders = {r[0] for r in rows if r[2] == KIND_FOLDER and not r[4]}
             for r in rows:
                 pk, title, kind, parent, trashed, uuid = r
                 if trashed or kind not in (KIND_USER_ALBUM, KIND_FOLDER):
                     continue
                 par = ALBUM_BASE + parent if parent in folders else None
-                if kind == KIND_FOLDER:
-                    out.append({"id": ALBUM_BASE + pk, "name": (title or "(sans nom)").strip(), "raw_type": "Folder",
-                                "parent_id": par, "guid": uuid or "", "date": None, "keys": []})
-                else:
-                    out.append({"id": ALBUM_BASE + pk, "name": (title or "(sans nom)").strip(), "raw_type": "Regular",
-                                "parent_id": par, "guid": uuid or "", "date": None, "keys": members.get(pk, [])})
-        if self._fav:
-            out.append({"id": SPECIAL_BASE + 1, "name": "Favoris", "raw_type": "Flagged", "parent_id": None,
-                        "guid": "favorites", "date": None, "keys": self._fav})
+                out.append({"id": ALBUM_BASE + pk, "name": (title or "(sans nom)").strip(),
+                            "raw_type": "Folder" if kind == KIND_FOLDER else "Regular",
+                            "parent_id": par, "guid": uuid or "", "date": None,
+                            "keys": [] if kind == KIND_FOLDER else members.get(pk, [])})
+        for n, (label, guid, keys) in enumerate((("Favoris", "favorites", self._fav),
+                                                 ("Photothèque partagée", "sharedLibrary", self._shared),
+                                                 ("Originaux dans iCloud", "cloudOnly", self._cloud)), start=1):
+            if keys:
+                out.append({"id": SPECIAL_BASE + n, "name": label, "raw_type": "Flagged" if n == 1 else guid,
+                            "parent_id": None, "guid": guid, "date": None, "keys": keys})
         for r in self._rolls:
             out.append({"id": r["roll_id"], "name": r["name"], "raw_type": "Event", "parent_id": None,
                         "guid": r["uuid"], "date": r["date"], "keys": r["keys"]})

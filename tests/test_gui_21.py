@@ -202,6 +202,12 @@ def run_all(h: Harness) -> None:
     app.open_viewer(0)
     h.wait(2, lambda: app.viewer.pil is not None)
     h.check("Photos 5+ : visionneuse", app.viewer.pil is not None)
+    app.viewer.close()
+    app.about_library()
+    h.wait(0.6)
+    h.check("Photos 5+ : format affiché dans À propos", bool(h.toplevels("À propos de la photothèque")))
+    for w in h.toplevels("À propos"):
+        w.destroy()
     h.stop()
     h.check("LECTURE SEULE : sources inchangées (dont Photos.sqlite)", diff(before, snapshot(*sources)) == [],
             diff(before, snapshot(*sources))[:5])

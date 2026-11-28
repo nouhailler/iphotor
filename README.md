@@ -17,13 +17,16 @@ EXIF affichées. L'interface propose un thème clair (par défaut) et un thème 
 - statistiques, carte hors ligne des photos géolocalisées, diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
-**Nouveautés de la version 2.1** : bibliothèques Photos 5+ (expérimental), zoom dans la visionneuse,
+**Nouveautés de la version 2.2** : bibliothèques Photos 5 à 10 (version détectée, originaux
+restés dans iCloud, photothèque partagée, mots-clés et personnes).
+
+**Version 2.1** : bibliothèques Photos 5+ (expérimental), zoom dans la visionneuse,
 taille des vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables »,
 recherche `#tag`, notes personnelles, panier d'export, copie renommée et convertie, galerie HTML.
 
 ![Fenêtre principale d'iphotor](docs/captures/v2/01_selection_multiple.png)
 
-Version actuelle : **2.1.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
+Version actuelle : **2.2.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
 [CONTEXT.md](CONTEXT.md) pour le contexte, les contraintes et la structure des bibliothèques
 (AlbumData.xml d'iPhoto, base SQLite de Photos).
 
@@ -33,7 +36,7 @@ Version actuelle : **2.1.0** (nouveautés : [guide des fonctionnalités](docs/gu
 |--------------------------------|--------------------------------------------------------------|
 | Bibliothèque iPhoto (9.x)      | oui, via `AlbumData.xml`                                     |
 | Bibliothèque Photos 1 à 4 (macOS 10.10 à 10.14) | oui, via `database/photos.db` ou `Library.apdb` |
-| Bibliothèque Photos 5 et suivantes (macOS 10.15+) | lecture partielle **expérimentale** (`Photos.sqlite`) : photos, albums, dossiers, favoris, moments |
+| Bibliothèque Photos 5 à 10 (macOS 10.15 à 15) | oui, via `Photos.sqlite` (version détectée) : photos, vidéos, albums, dossiers, favoris, moments, photothèque partagée, mots-clés, personnes ; originaux iCloud montrés par leur aperçu local. Vérifié sur des bibliothèques de test |
 | JPEG, PNG, BMP, GIF, TIFF      | oui                                                          |
 | HEIC (iPhone)                  | oui, si les paquets HEIC facultatifs sont installés          |
 | RAW (CR2, NEF, ARW, DNG, PEF, SRW) | oui : JPEG généré par iPhoto/Photos, sinon aperçu intégré au fichier, sinon `rawpy` (facultatif) |
@@ -63,11 +66,11 @@ indique les modules facultatifs présents.
 
 ### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.1.0_all.deb` depuis la
+Téléchargez `iphotor_2.2.0_all.deb` depuis la
 [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.1.0_all.deb
+sudo apt install ./iphotor_2.2.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -147,8 +150,10 @@ passe de l'un à l'autre.
 - **Bibliothèques Photos** (`.photoslibrary`, Photos 1 à 4) : elles s'ouvrent comme les
   bibliothèques iPhoto. Les albums et dossiers créés par l'utilisateur sont repris, les
   « moments » de Photos deviennent les événements (un par jour et par lieu), et les photos
-  marquées favorites forment l'album « Favoris ». Les bibliothèques Photos 5 et suivantes
-  (macOS 10.15+, base `Photos.sqlite`) ne sont pas prises en charge.
+  marquées favorites forment l'album « Favoris ». Les bibliothèques Photos 5 à 10
+  (macOS 10.15 à 15, base `Photos.sqlite`) s'ouvrent aussi : la version est détectée, les photos
+  dont l'original n'est que dans iCloud sont montrées par leur aperçu local, les photos masquées
+  ne sont pas affichées.
 - **Panneau gauche** (un clic sur une rubrique la déplie ou la replie)
   - *Toutes les photos* : toute la photothèque, par date de prise de vue.
   - *Albums* : tous les albums, triés par nom. Le chemin du dossier parent est affiché entre
@@ -346,7 +351,7 @@ automatiquement dans le dossier de sa bibliothèque au premier lancement.
 | Entrée XML incomplète              | valeurs par défaut, entrée ignorée si l'identifiant manque  |
 | Album vide                         | « Cet album ne contient aucune photo. »                     |
 | AlbumData.xml ou base Photos endommagé | message d'erreur ; l'index précédent est conservé       |
-| Bibliothèque Photos 5+             | signalée « non prise en charge » dans la fenêtre d'ouverture |
+| Bibliothèque Photos plus récente que Photos 10 | ouverte avec un avertissement (schéma non vérifié) |
 | Photo HEIC sans paquets HEIC       | miniature de la bibliothèque si elle existe, sinon vignette « Image introuvable » |
 | RAW sans JPEG ni aperçu intégré    | « Format RAW sans aperçu JPEG exploitable »                 |
 | Dossier illisible sur le disque (erreur d'entrée/sortie) | repli sur un autre fichier de la photo, sans interrompre l'application |

@@ -4,6 +4,26 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.2.0] — 2026-11-28
+
+### Ajouté
+- **Photos 5 à 10** (macOS 10.15 Catalina → macOS 15 Sequoia) : la version exacte de Photos est lue
+  dans la base (`Z_METADATA`, `PLModelVersion`) et affichée dans la liste des bibliothèques et dans
+  *À propos de la photothèque*. Une version plus récente est ouverte avec un avertissement.
+- **Originaux restés dans iCloud** (« Optimiser le stockage ») : l'aperçu local de Photos est affiché
+  au lieu d'une vignette « introuvable » ; album spécial « Originaux dans iCloud ».
+- **Photothèque partagée iCloud** (Photos 8 et plus) : album spécial « Photothèque partagée ».
+- **Description** des photos (Photos 5+) reprise comme commentaire.
+- **Mots-clés et personnes** des bibliothèques Photos 5+ (*Outils › Importer mots-clés, personnes et lieux Apple*) :
+  `ZKEYWORD` et `ZPERSON`/`ZDETECTEDFACE`, colonnes détectées selon la version.
+- Tests : une bibliothèque synthétique par version (5 à 10) avec photos masquées, corbeille,
+  originaux iCloud, retouches, vidéo, photothèque partagée, mots-clés et personnes.
+
+### Modifié
+- Les photos **masquées** dans Photos ne sont plus affichées (comme dans Photos) ; leur nombre est
+  indiqué dans *À propos de la photothèque*, avec les autres remarques de lecture.
+- Index des bibliothèques : schéma 5 (reconstruction automatique à la première ouverture).
+
 ## [2.1.0] — 2026-11-28
 
 ### Ajouté

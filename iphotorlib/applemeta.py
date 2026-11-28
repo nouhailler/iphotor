@@ -2,13 +2,15 @@
 
 Bases recherchées (selon la génération de bibliothèque) :
   - Photos 1 à 4 : database/photos.db (ou Library.apdb)
+  - Photos 5 à 10 : database/Photos.sqlite (ZKEYWORD + table Z_<n>KEYWORDS ; ZPERSON + ZDETECTEDFACE,
+                   colonnes ZASSET/ZPERSON ou ZASSETFORFACE/ZPERSONFORFACE selon la version)
   - iPhoto 9.x   : Database/apdb/Library.apdb, Database/apdb/Properties.apdb, Database/apdb/Faces.db
                    (et les mêmes noms directement dans Database/ pour certaines versions)
 
 Chaque base est COPIÉE dans le cache (avec son journal WAL) avant d'être ouverte : l'original
 n'est jamais ouvert par SQLite. Les tables et colonnes sont détectées ; une information absente
 est simplement ignorée (rien n'est inventé). Les termes sont rattachés aux photos par l'UUID de
-version (RKVersion.uuid), qui est le GUID de l'index d'iphotor.
+version (RKVersion.uuid) ou, pour Photos 5+, par ZASSET.ZUUID : c'est le GUID de l'index d'iphotor.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from typing import Iterable, Optional
 from . import storage
 
 CANDIDATES = [
-    "database/photos.db", "database/Library.apdb",
+    "database/Photos.sqlite", "database/photos.db", "database/Library.apdb",
     "Database/apdb/Library.apdb", "Database/apdb/Properties.apdb", "Database/apdb/Faces.db",
     "Database/Library.apdb", "Database/Properties.apdb", "Database/Faces.db",
 ]
@@ -73,6 +75,9 @@ def import_terms(root: str, workdir: str, protected: Iterable[str]) -> ImportRes
 
     # La base contenant RKVersion d'abord (elle fournit la correspondance des identifiants)
     dbs.sort(key=lambda p: 0 if os.path.basename(p) in ("photos.db", "Library.apdb") else 1)
+    if any(os.path.basename(p) == "Photos.sqlite" for p in dbs):
+        # Photos 5+ : seule Photos.sqlite fait foi (photos.db n'y est plus qu'un reste de migration)
+        dbs = [p for p in dbs if os.path.basename(p) == "Photos.sqlite"]
     for path in dbs:
         try:
             with storage.SourceDBCopy(path, workdir, protected) as con:
@@ -89,6 +94,9 @@ def import_terms(root: str, workdir: str, protected: Iterable[str]) -> ImportRes
                         for r in con.execute("SELECT modelId, uuid FROM RKMaster"):
                             if r[0] in master_versions:
                                 master_uuid_versions[r[1]] = master_versions[r[0]]
+                if "ZASSET" in t or "ZGENERICASSET" in t:
+                    _photos5_terms(con, t, res)
+                    continue
                 _keywords(con, t, version_uuid, res)
                 _places(con, t, version_uuid, res)
                 _persons(con, t, version_uuid, master_versions, pending_faces, res)
@@ -102,6 +110,58 @@ def import_terms(root: str, workdir: str, protected: Iterable[str]) -> ImportRes
     for attr in ("keywords", "persons", "places"):
         setattr(res, attr, sorted(set(getattr(res, attr))))
     return res
+
+
+def _photos5_terms(con, t, res) -> None:
+    """Photos 5 et suivants : mots-clés et personnes nommées, rattachés à ZASSET.ZUUID."""
+    import re
+    asset = "ZASSET" if "ZASSET" in t else "ZGENERICASSET"
+    ac0 = storage.columns(con, asset)
+    skip = " OR ".join(f"COALESCE({c}, 0) != 0" for c in ("ZTRASHEDSTATE", "ZHIDDEN") if c in ac0)
+    where = f" WHERE NOT ({skip})" if skip else ""
+    # Photos à la corbeille ou masquées : absentes de l'index d'iphotor, leurs termes sont sans objet
+    uuid_of = {r[0]: r[1] for r in con.execute(f"SELECT Z_PK, ZUUID FROM {asset}{where}") if r[1]}
+    # Mots-clés : ZKEYWORD ← Z_<n>KEYWORDS (Z_<n>ASSETATTRIBUTES, Z_<m>KEYWORDS) → ZADDITIONALASSETATTRIBUTES.ZASSET
+    if "ZKEYWORD" in t and "ZADDITIONALASSETATTRIBUTES" in t:
+        kc = storage.columns(con, "ZKEYWORD")
+        ac = storage.columns(con, "ZADDITIONALASSETATTRIBUTES")
+        found = False
+        for name in sorted(x for x in t if re.fullmatch(r"Z_\d+KEYWORDS", x)):
+            cols = storage.columns(con, name)
+            attr = next((c for c in sorted(cols) if re.fullmatch(r"Z_\d+ASSETATTRIBUTES", c)), None)
+            kw = next((c for c in sorted(cols) if re.fullmatch(r"Z_\d+KEYWORDS", c)), None)
+            if not attr or not kw or "ZTITLE" not in kc or "ZASSET" not in ac:
+                continue
+            found = True
+            names = {r[0]: r[1] for r in con.execute("SELECT Z_PK, ZTITLE FROM ZKEYWORD") if r[1]}
+            asset_of = {r[0]: r[1] for r in con.execute("SELECT Z_PK, ZASSET FROM ZADDITIONALASSETATTRIBUTES")}
+            for r in con.execute(f"SELECT {attr}, {kw} FROM {name}"):
+                u, n = uuid_of.get(asset_of.get(r[0])), names.get(r[1])
+                if u and n:
+                    res.keywords.append((u, str(n)))
+            break
+        if not found:
+            res.notes.append("Photos.sqlite : table des mots-clés non reconnue, mots-clés ignorés.")
+    # Personnes : ZPERSON (nom) ← ZDETECTEDFACE (ZPERSON|ZPERSONFORFACE, ZASSET|ZASSETFORFACE)
+    if {"ZPERSON", "ZDETECTEDFACE"} <= t:
+        pc = storage.columns(con, "ZPERSON")
+        fc = storage.columns(con, "ZDETECTEDFACE")
+        names_cols = [c for c in ("ZFULLNAME", "ZDISPLAYNAME") if c in pc]
+        pcol, acol = _first(fc, "ZPERSONFORFACE", "ZPERSON"), _first(fc, "ZASSETFORFACE", "ZASSET")
+        if names_cols and pcol and acol:
+            names = {}
+            for r in con.execute(f"SELECT Z_PK, {', '.join(names_cols)} FROM ZPERSON"):
+                n = next((v for v in r[1:] if v and str(v).strip()), None)
+                if n:
+                    names[r[0]] = str(n).strip()
+            for r in con.execute(f"SELECT {pcol}, {acol} FROM ZDETECTEDFACE WHERE {pcol} IS NOT NULL"):
+                u, n = uuid_of.get(r[1]), names.get(r[0])
+                if u and n:
+                    res.persons.append((u, n))
+        else:
+            res.notes.append("Photos.sqlite : colonnes des visages non reconnues, personnes ignorées.")
+    res.notes.append("Photos 5+ : les lieux (données de géocodage d'Apple) ne sont pas lus ; "
+                     "la carte d'iphotor utilise les coordonnées GPS des EXIF.")
 
 
 def _keywords(con, t, version_uuid, res) -> None:
