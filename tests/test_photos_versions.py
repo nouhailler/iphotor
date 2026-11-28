@@ -6,6 +6,7 @@ Lancement : python3 tests/test_photos_versions.py
 from __future__ import annotations
 
 import os
+import plistlib
 import shutil
 import sys
 import tempfile
@@ -25,6 +26,18 @@ from helpers import diff, snapshot  # noqa: E402
 from iphotorlib import applemeta, photos5  # noqa: E402
 
 MACOS = {5: "Catalina", 6: "Big Sur", 7: "Monterey", 8: "Ventura", 9: "Sonoma", 10: "Sequoia"}
+
+
+class Unarchive(unittest.TestCase):
+    def test_keyed_archive(self):
+        from fixtures import revgeo
+        info = applemeta.unarchive(revgeo("Lyon", None, "France"))
+        self.assertEqual(info["$class"], "PLRevGeoLocationInfo")
+        self.assertEqual(info["postalAddress"]["_city"], "Lyon")
+        self.assertIsNone(info["postalAddress"]["_state"])
+        self.assertEqual(applemeta.place_label(info), "Lyon, France")
+        self.assertEqual(applemeta.place_label(None), "")
+        self.assertEqual(applemeta.unarchive(plistlib.dumps({"a": 1}, fmt=plistlib.FMT_BINARY)), {"a": 1})
 
 
 class VersionDetection(unittest.TestCase):
@@ -86,6 +99,11 @@ class PhotosVersions(unittest.TestCase):
         else:
             self.assertNotIn("Photothèque partagée", albums)
         guid9, guid10 = pm.get(9).guid, pm.get(10).guid
+        # Coordonnées GPS de la base Photos (masquée, −180 et 0,0 écartées)
+        gps = dict((r[0], (r[1], r[2])) for r in con.execute("SELECT photo_id, lat, lon FROM photo_gps"))
+        self.assertEqual(sorted(gps), [3, 9, 10])
+        self.assertAlmostEqual(gps[3][0], 45.7640)
+        self.assertEqual(meta["gps_count"], "3")
         con.close()
         self.assertEqual(ip.verify(lm, cm), 0)
         # Mots-clés et personnes (Outils › Informations Apple)
@@ -97,6 +115,10 @@ class PhotosVersions(unittest.TestCase):
         self.assertIn((guid9, "Alice Martin"), res.persons)
         self.assertIn((guid9, "Bruno"), res.persons)               # nom d'affichage à défaut de nom complet
         self.assertEqual({n for _k, n in res.persons}, {"Alice Martin", "Bruno"})
+        # Lieux (géocodage inverse de Photos) : adresse postale, sinon lieux du mapItem
+        self.assertEqual(sorted(res.places), sorted([(guid9, "Lyon, Auvergne-Rhône-Alpes, France"),
+                                                     (guid10, "Vieux Lyon, France")]))
+        self.assertTrue(any("illisible" in n for n in res.notes), res.notes)
         # Lecture seule
         self.assertEqual(diff(before, snapshot(lib)), [])
 

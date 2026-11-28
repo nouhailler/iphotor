@@ -4,6 +4,20 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.3.0] — 2026-11-28
+
+### Ajouté
+- **Lieux des bibliothèques Photos 5 à 10** (*Outils › Importer mots-clés, personnes et lieux Apple…*) :
+  le géocodage inverse calculé par Photos (`ZREVERSELOCATIONDATA`, archive NSKeyedArchiver) est
+  décodé sans instancier aucune classe ; libellé « ville, région, pays » tiré de l'adresse postale,
+  à défaut des lieux de la fiche. Affiché sous la photo, critère « Lieu (Apple) » de la recherche
+  avancée, nom des points de la carte. Fiches invalides ou illisibles ignorées (signalées).
+- **Coordonnées GPS de la base Photos** (Photos 5 à 10, `ZLATITUDE` / `ZLONGITUDE`) : enregistrées dans
+  l'index, elles complètent celles des EXIF sur la carte — photos dont l'original est resté dans
+  iCloud, fichiers sans GPS — et la carte s'ouvre même avant l'analyse des métadonnées. La fenêtre
+  d'informations d'une photo sans GPS dans son fichier affiche la position tenue par Photos.
+- Index des bibliothèques : schéma 6 (reconstruction automatique).
+
 ## [2.2.0] — 2026-11-28
 
 ### Ajouté

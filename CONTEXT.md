@@ -26,6 +26,11 @@ La version 2.2 complète la lecture des bibliothèques Photos 5 à 10 : version 
 `Z_METADATA` (`PLModelVersion` : 13xxx = Photos 5 … 18xxx = Photos 10), originaux restés dans
 iCloud (aperçu `resources/derivatives`), photothèque partagée, photos masquées écartées,
 mots-clés et personnes dans `applemeta`. Tests : `tests/test_photos_versions.py`.
+La version 2.3 y ajoute les lieux : `ZADDITIONALASSETATTRIBUTES.ZREVERSELOCATIONDATA` est une
+archive NSKeyedArchiver (PLRevGeoLocationInfo) décodée par `applemeta.unarchive` (plistlib, objets
+→ dict, aucune classe instanciée) ; libellé tiré de `postalAddress` (_city, _state, _country), à
+défaut de `mapItem.sortedPlaceInfos`. Les coordonnées `ZASSET.ZLATITUDE/ZLONGITUDE` (−180 = aucune)
+vont dans la table `photo_gps` de l'index (schéma 6) et complètent les GPS EXIF de la carte.
 
 ## 2. Contraintes non négociables
 
@@ -278,8 +283,8 @@ parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données généré
 - Valider l'import des mots-clés, personnes et lieux Apple (`applemeta`) sur des bibliothèques
   réelles de chaque génération (testé seulement sur des bases synthétiques).
 - Photos 5 à 10 (`photos5.py`) : valider sur des bibliothèques réelles de chaque version de macOS
-  (testé sur des bases synthétiques) ; lieux géocodés (`ZREVERSELOCATIONDATA`, plist archivée),
-  albums intelligents, albums partagés.
+  (testé sur des bases synthétiques, y compris les fiches de lieux et le GPS) ; albums
+  intelligents, albums partagés.
 - Lecture vidéo intégrée (aujourd'hui : lecteur système).
 - Critères des albums intelligents d'iPhoto (bases `Database/`).
 - Géocodage hors ligne des coordonnées GPS (nécessiterait un jeu de données local).

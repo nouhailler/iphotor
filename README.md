@@ -18,7 +18,7 @@ EXIF affichées. L'interface propose un thème clair (par défaut) et un thème 
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
 **Nouveautés de la version 2.2** : bibliothèques Photos 5 à 10 (version détectée, originaux
-restés dans iCloud, photothèque partagée, mots-clés et personnes).
+restés dans iCloud, photothèque partagée, mots-clés et personnes) ; 2.3 : lieux géocodés et coordonnées GPS de la base Photos sur la carte.
 
 **Version 2.1** : bibliothèques Photos 5+ (expérimental), zoom dans la visionneuse,
 taille des vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables »,
@@ -26,7 +26,7 @@ recherche `#tag`, notes personnelles, panier d'export, copie renommée et conver
 
 ![Fenêtre principale d'iphotor](docs/captures/v2/01_selection_multiple.png)
 
-Version actuelle : **2.2.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
+Version actuelle : **2.3.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
 [CONTEXT.md](CONTEXT.md) pour le contexte, les contraintes et la structure des bibliothèques
 (AlbumData.xml d'iPhoto, base SQLite de Photos).
 
@@ -36,7 +36,7 @@ Version actuelle : **2.2.0** (nouveautés : [guide des fonctionnalités](docs/gu
 |--------------------------------|--------------------------------------------------------------|
 | Bibliothèque iPhoto (9.x)      | oui, via `AlbumData.xml`                                     |
 | Bibliothèque Photos 1 à 4 (macOS 10.10 à 10.14) | oui, via `database/photos.db` ou `Library.apdb` |
-| Bibliothèque Photos 5 à 10 (macOS 10.15 à 15) | oui, via `Photos.sqlite` (version détectée) : photos, vidéos, albums, dossiers, favoris, moments, photothèque partagée, mots-clés, personnes ; originaux iCloud montrés par leur aperçu local. Vérifié sur des bibliothèques de test |
+| Bibliothèque Photos 5 à 10 (macOS 10.15 à 15) | oui, via `Photos.sqlite` (version détectée) : photos, vidéos, albums, dossiers, favoris, moments, photothèque partagée, mots-clés, personnes, lieux, coordonnées GPS ; originaux iCloud montrés par leur aperçu local. Vérifié sur des bibliothèques de test |
 | JPEG, PNG, BMP, GIF, TIFF      | oui                                                          |
 | HEIC (iPhone)                  | oui, si les paquets HEIC facultatifs sont installés          |
 | RAW (CR2, NEF, ARW, DNG, PEF, SRW) | oui : JPEG généré par iPhoto/Photos, sinon aperçu intégré au fichier, sinon `rawpy` (facultatif) |
@@ -66,11 +66,11 @@ indique les modules facultatifs présents.
 
 ### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.2.0_all.deb` depuis la
+Téléchargez `iphotor_2.3.0_all.deb` depuis la
 [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.2.0_all.deb
+sudo apt install ./iphotor_2.3.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu

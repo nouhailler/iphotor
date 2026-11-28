@@ -7,6 +7,7 @@ Z_METADATA (clé PLModelVersion). La base est copiée dans le cache avec son jou
 lecture : l'original n'est jamais ouvert.
 
 Lu : photos et vidéos (hors corbeille et hors photos masquées), titre, description, date, favoris,
+coordonnées GPS (ZLATITUDE / ZLONGITUDE, −180 = aucune : utiles quand l'original est dans iCloud),
 albums, dossiers, moments (→ événements), photothèque partagée iCloud (Photos 8+), photos dont
 l'original n'est que dans iCloud (« Optimiser le stockage » : l'aperçu local est affiché).
 Fichiers : originals/<répertoire>/<nom> ; version retouchée resources/renders/… ; aperçus
@@ -157,6 +158,7 @@ class Photos5Parser:
         for col, alias in (("ZDIRECTORY", "dir"), ("ZDATECREATED", "created"), ("ZMODIFICATIONDATE", "modified"),
                            ("ZFAVORITE", "fav"), ("ZTRASHEDSTATE", "trashed"), ("ZHIDDEN", "hidden"),
                            ("ZKIND", "kind"), ("ZMOMENT", "moment"), ("ZHASADJUSTMENTS", "adjusted"),
+                           ("ZLATITUDE", "lat"), ("ZLONGITUDE", "lon"),
                            (share_col or "-", "shared")):
             sel.append(f"a.{col} AS {alias}" if col in c else f"NULL AS {alias}")
         join = ""
@@ -214,6 +216,7 @@ class Photos5Parser:
                 "media_type": "Movie" if r["kind"] == 1 else "Image",
                 "image_path": image, "original_path": original, "thumb_path": thumb,
                 "date": r["created"], "mod_date": r["modified"], "filename": name,
+                "gps": _gps(r["lat"], r["lon"]),
             })
             if r["fav"]:
                 self._fav.append(r["pk"])
@@ -304,6 +307,17 @@ class Photos5Parser:
         for pos, a in enumerate(out):
             a.update(position=pos, xml_count=None)
         self._albums = out
+
+
+def _gps(lat, lon) -> Optional[tuple]:
+    """Coordonnées enregistrées par Photos (−180 = aucune), ou None si absentes ou hors limites."""
+    try:
+        lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return None
+    if lat == -180.0 or lon == -180.0 or not (-90 <= lat <= 90 and -180 < lon <= 180) or (lat == 0 and lon == 0):
+        return None
+    return lat, lon
 
 
 def _day_label(date) -> str:

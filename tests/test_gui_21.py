@@ -11,7 +11,7 @@ import traceback
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fixtures import build_photos5  # noqa: E402
+from fixtures import build_photos5, build_photos_version  # noqa: E402
 from gui_harness import Harness, display_available  # noqa: E402
 from helpers import diff, snapshot  # noqa: E402
 
@@ -19,7 +19,8 @@ from helpers import diff, snapshot  # noqa: E402
 def run_all(h: Harness) -> None:
     ip = h.ip
     p5 = build_photos5(os.path.join(h.tmp, "sources_p5"))
-    sources = (os.path.dirname(h.lib), p5)
+    p10 = build_photos_version(os.path.join(h.tmp, "sources_p10"), 10)
+    sources = (os.path.dirname(h.lib), p5, p10)
     before = snapshot(*sources)
     app = h.start()
     h.wait(3, lambda: len(app.tile_images) >= 90)
@@ -207,6 +208,44 @@ def run_all(h: Harness) -> None:
     h.wait(0.6)
     h.check("Photos 5+ : format affiché dans À propos", bool(h.toplevels("À propos de la photothèque")))
     for w in h.toplevels("À propos"):
+        w.destroy()
+    h.stop()
+
+    # --- Photos 10 : carte avec les coordonnées GPS de la base Photos (sans analyse EXIF)
+    app = h.start(library=p10)
+    h.check("Photos 10 : version détectée", "Photos 10" in app.cache.read_meta().get("app_version", ""))
+    got = {}
+    orig = ip.GeoWindow.__init__
+
+    def spy(self, a, points, missing, from_library=0):
+        got.update(points=points, extra=from_library)
+        orig(self, a, points, missing, from_library)
+    ip.GeoWindow.__init__ = spy
+    try:
+        app.open_map()
+        h.wait(0.6)
+    finally:
+        ip.GeoWindow.__init__ = orig
+    h.check("carte : positions de la base Photos (dont original dans iCloud)",
+            got.get("extra") == 3 and sorted(p.photo_id for p in got.get("points", [])) == [3, 9, 10], got.get("extra"))
+    for w in h.toplevels("Carte"):
+        w.destroy()
+    seen = {}
+    orig_e = ip.ExifDialog.__init__
+
+    def spy_e(self, a, parent, p, path, data):
+        seen.update(data=data, path=path)
+        orig_e(self, a, parent, p, path, data)
+    ip.ExifDialog.__init__ = spy_e
+    try:
+        app.show_exif(app.photos.get(3))
+        h.wait(2, lambda: "data" in seen)
+    finally:
+        ip.ExifDialog.__init__ = orig_e
+    h.check("infos de la photo : GPS de la base Photos pour un aperçu iCloud sans EXIF",
+            seen.get("data", {}).get("gps") is not None and abs(seen["data"]["gps"][0] - 45.764) < 1e-6,
+            seen.get("data", {}).get("gps"))
+    for w in h.toplevels("Informations"):
         w.destroy()
     h.stop()
     h.check("LECTURE SEULE : sources inchangées (dont Photos.sqlite)", diff(before, snapshot(*sources)) == [],

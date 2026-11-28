@@ -139,8 +139,8 @@ modifier ses critères, de le renommer ou de le supprimer.
 
 ![Carte](captures/v2/07_carte.png)
 
-*Outils › Carte des photos géolocalisées*. Les photos ayant des coordonnées GPS EXIF sont
-regroupées par **zone** (≈ 100 km), **secteur** (≈ 10 km) ou **lieu** (≈ 1 km).
+*Outils › Carte des photos géolocalisées*. Les photos ayant des coordonnées GPS (EXIF, ou base
+Photos pour les bibliothèques Photos 5 à 10) sont regroupées par **zone** (≈ 100 km), **secteur** (≈ 10 km) ou **lieu** (≈ 1 km).
 
 La carte est **locale** : points et graticule. Aucune donnée n'est téléchargée ni envoyée. Les
 noms de lieux ne sont affichés que s'ils proviennent de la bibliothèque Apple (§ 10). Sinon ce
@@ -214,7 +214,7 @@ qui contiennent ces informations sont **copiées dans le cache** puis lues ; ell
 ouvertes sur place :
 - `Library.apdb`, `Properties.apdb` et `Faces.db` pour iPhoto 9.x ;
 - `photos.db` pour Photos 1 à 4 ;
-- `Photos.sqlite` pour Photos 5 à 10 (mots-clés et personnes ; les lieux ne sont pas lus).
+- `Photos.sqlite` pour Photos 5 à 10 (mots-clés, personnes et lieux : « ville, région, pays » calculés par Photos).
 
 Les tables sont détectées : une information absente est ignorée, rien n'est inventé.
 
@@ -302,10 +302,11 @@ simplement parce qu'il figure dans l'index : l'existence est vérifiée à chaqu
 | **Originaux dans iCloud** | avec « Optimiser le stockage », l'original n'est pas sur le Mac : iphotor affiche l'aperçu local de Photos. Album spécial « Originaux dans iCloud » ; une photo sans original ni aperçu apparaît dans « Fichiers introuvables ». |
 | **Photothèque partagée** | Photos 8 et plus : album spécial « Photothèque partagée ». |
 | **Photos masquées** | non affichées, comme dans Photos ; leur nombre est indiqué dans *Aide › À propos de la photothèque*. |
-| **Mots-clés et personnes** | *Outils › Importer mots-clés, personnes et lieux Apple…* lit `ZKEYWORD`, `ZPERSON` et `ZDETECTEDFACE`. |
+| **Mots-clés, personnes et lieux** | *Outils › Importer mots-clés, personnes et lieux Apple…* lit `ZKEYWORD`, `ZPERSON`, `ZDETECTEDFACE` et, depuis la 2.3, les lieux géocodés par Photos (`ZREVERSELOCATIONDATA`) : « Lyon, Auvergne-Rhône-Alpes, France ». |
 | **Description** | reprise comme commentaire de la photo. |
+| **Coordonnées GPS (2.3)** | la position enregistrée par Photos complète celle des EXIF : la carte montre aussi les photos dont l'original est resté dans iCloud, et s'ouvre avant toute analyse des métadonnées. La fenêtre d'informations d'une photo l'affiche quand le fichier n'a pas de GPS. |
 | **Live Photos, RAW+JPEG** | déjà un seul élément dans ces bases : une seule vignette par photo. |
-| **Non lus** | albums intelligents, albums partagés, souvenirs, lieux géocodés par Apple. |
+| **Non lus** | albums intelligents, albums partagés, souvenirs. |
 
 Le format d'Apple n'est pas documenté : la lecture a été vérifiée sur une bibliothèque de test
 par version, pas sur toutes les bibliothèques réelles.

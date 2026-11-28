@@ -241,6 +241,50 @@ PHOTOS_SCHEMAS = {
 }
 
 
+def keyed_archive(root) -> bytes:
+    """Archive NSKeyedArchiver minimale (plist binaire) : dict avec « $class » → objet, list → NSArray."""
+    objs: list = ["$null"]
+    classes: dict = {}
+
+    def cls(name):
+        if name not in classes:
+            objs.append({"$classname": name, "$classes": [name, "NSObject"]})
+            classes[name] = plistlib.UID(len(objs) - 1)
+        return classes[name]
+
+    def enc(v):
+        if v is None:
+            return plistlib.UID(0)
+        i = len(objs)
+        objs.append(None)
+        if isinstance(v, dict):
+            o = {k: enc(x) for k, x in v.items() if k != "$class"}
+            o["$class"] = cls(v.get("$class", "NSObject"))
+        elif isinstance(v, list):
+            o = {"NS.objects": [enc(x) for x in v], "$class": cls("NSArray")}
+        else:
+            o = v
+        objs[i] = o
+        return plistlib.UID(i)
+
+    top = enc(root)
+    return plistlib.dumps({"$version": 100000, "$archiver": "NSKeyedArchiver", "$top": {"root": top},
+                           "$objects": objs}, fmt=plistlib.FMT_BINARY)
+
+
+def revgeo(city=None, state=None, country=None, places=None) -> bytes:
+    """Fiche de géocodage inverse de Photos (PLRevGeoLocationInfo) synthétique."""
+    info = {"$class": "PLRevGeoLocationInfo", "version": 13, "isHome": False, "countryCode": "FR"}
+    if city or country:
+        info["postalAddress"] = {"$class": "CNPostalAddress", "_city": city, "_state": state, "_country": country,
+                                 "_street": "1 rue Exemple", "_ISOCountryCode": "fr"}
+    if places:
+        info["mapItem"] = {"$class": "PLRevGeoMapItem", "sortedPlaceInfos": [
+            {"$class": "PLRevGeoMapItemAdditionalPlaceInfo", "name": n, "placeType": t, "area": 1.0}
+            for n, t in places]}
+    return keyed_archive(info)
+
+
 def build_photos_version(out: str, version: int, n: int = 20) -> str:
     """Bibliothèque Photos <version> synthétique avec les cas particuliers :
     n°1 masquée, n°2 corbeille, n°3 original seulement dans iCloud (aperçu local), n°4 iCloud sans aperçu,
@@ -260,9 +304,10 @@ def build_photos_version(out: str, version: int, n: int = 20) -> str:
         CREATE TABLE Z_METADATA (Z_VERSION INTEGER PRIMARY KEY, Z_UUID VARCHAR(255), Z_PLIST BLOB);
         CREATE TABLE {A} (Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, ZUUID TEXT, ZDIRECTORY TEXT, ZFILENAME TEXT,
             ZDATECREATED REAL, ZMODIFICATIONDATE REAL, ZFAVORITE INTEGER, ZTRASHEDSTATE INTEGER, ZHIDDEN INTEGER,
-            ZKIND INTEGER, ZMOMENT INTEGER, ZHASADJUSTMENTS INTEGER{share_cols});
+            ZKIND INTEGER, ZMOMENT INTEGER, ZHASADJUSTMENTS INTEGER, ZLATITUDE REAL, ZLONGITUDE REAL{share_cols});
         CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZASSET INTEGER, ZTITLE TEXT,
-            ZORIGINALFILENAME TEXT, ZASSETDESCRIPTION INTEGER);
+            ZORIGINALFILENAME TEXT, ZASSETDESCRIPTION INTEGER, ZREVERSELOCATIONDATA BLOB,
+            ZREVERSELOCATIONDATAISVALID INTEGER);
         CREATE TABLE ZASSETDESCRIPTION (Z_PK INTEGER PRIMARY KEY, ZASSETATTRIBUTES INTEGER, ZLONGDESCRIPTION TEXT);
         CREATE TABLE ZGENERICALBUM (Z_PK INTEGER PRIMARY KEY, ZTITLE TEXT, ZKIND INTEGER, ZPARENTFOLDER INTEGER,
             ZTRASHEDSTATE INTEGER, ZUUID TEXT);
@@ -307,12 +352,20 @@ def build_photos_version(out: str, version: int, n: int = 20) -> str:
         row = [i, 3, uuid, d, name, 700000000 + i * 600, 700000000 + i * 600, 1 if i in (9, 10) else 0,
                1 if i == 2 else 0, 1 if i == 1 else 0, 1 if video else 0, 1 if i <= 12 else None,
                1 if i == 5 else 0]
+        # GPS tenu par Photos : n°3 (original dans iCloud), n°9, n°10 ; n°1 masquée ; −180 = aucune position
+        row += {3: [45.7640, 4.8357], 9: [45.7597, 4.8422], 10: [43.2965, 5.3698], 1: [43.70, 7.26],
+                11: [0.0, 0.0]}.get(i, [-180.0, -180.0])
         if sc["share"]:
             row.append(1 if i in (6, 7) else 0)
         con.execute(f"INSERT INTO {A} VALUES ({','.join('?' * len(row))})", row)
-        con.execute("INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (?,?,?,?,?)",
+        geo, ok = {9: (revgeo("Lyon", "Auvergne-Rhône-Alpes", "France"), 1),       # adresse postale
+                   10: (revgeo(places=[("Vieux Lyon", 6), ("Lyon", 4), ("France", 1)]), 1),  # mapItem seul
+                   11: (revgeo("Paris", None, "France"), 0),                        # fiche marquée invalide
+                   12: (b"pas une archive", 1),                                     # illisible
+                   1: (revgeo("Nice", None, "France"), 1)}.get(i, (None, None))      # photo masquée
+        con.execute("INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (?,?,?,?,?,?,?)",
                     (i, i, "Gâteau" if i == 9 else None, f"IMG_{7000 + i}.{'MOV' if video else 'HEIC'}",
-                     1 if i == 9 else None))
+                     1 if i == 9 else None, geo, ok))
     for pos, i in enumerate((9, 10, 11, 1, 2)):     # 1 masquée et 2 à la corbeille : écartées
         con.execute(f"INSERT INTO Z_{ja}ASSETS VALUES (3, ?, ?)", (i, pos))
     con.executemany(f"INSERT INTO Z_{ka}KEYWORDS VALUES (?, ?)", [(9, 1), (10, 1), (10, 2), (1, 2)])

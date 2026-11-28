@@ -3,7 +3,8 @@
 Bases recherchées (selon la génération de bibliothèque) :
   - Photos 1 à 4 : database/photos.db (ou Library.apdb)
   - Photos 5 à 10 : database/Photos.sqlite (ZKEYWORD + table Z_<n>KEYWORDS ; ZPERSON + ZDETECTEDFACE,
-                   colonnes ZASSET/ZPERSON ou ZASSETFORFACE/ZPERSONFORFACE selon la version)
+                   colonnes ZASSET/ZPERSON ou ZASSETFORFACE/ZPERSONFORFACE selon la version ; lieux :
+                   ZADDITIONALASSETATTRIBUTES.ZREVERSELOCATIONDATA, archive NSKeyedArchiver décodée)
   - iPhoto 9.x   : Database/apdb/Library.apdb, Database/apdb/Properties.apdb, Database/apdb/Faces.db
                    (et les mêmes noms directement dans Database/ pour certaines versions)
 
@@ -160,8 +161,118 @@ def _photos5_terms(con, t, res) -> None:
                     res.persons.append((u, n))
         else:
             res.notes.append("Photos.sqlite : colonnes des visages non reconnues, personnes ignorées.")
-    res.notes.append("Photos 5+ : les lieux (données de géocodage d'Apple) ne sont pas lus ; "
-                     "la carte d'iphotor utilise les coordonnées GPS des EXIF.")
+    _photos5_places(con, t, uuid_of, res)
+
+
+def unarchive(blob: bytes):
+    """Décode une archive NSKeyedArchiver (plist binaire) en dict / list / valeurs Python.
+
+    Les objets deviennent des dict (clé « $class » = nom de classe) ; NSArray/NSSet → list,
+    NSDictionary → dict, NSString/NSMutableString → str. Aucune classe n'est instanciée.
+    """
+    import plistlib
+    data = plistlib.loads(bytes(blob))
+    if not isinstance(data, dict) or "$objects" not in data:
+        return data
+    objs = data["$objects"]
+    memo: dict[int, object] = {}
+
+    def res(v, depth=0):
+        if isinstance(v, plistlib.UID):
+            i = v.data
+            if i in memo:
+                return memo[i]
+            if depth > 40 or not 0 <= i < len(objs):
+                return None
+            o = objs[i]
+            if o == "$null":
+                memo[i] = None
+                return None
+            if not isinstance(o, dict):
+                memo[i] = o
+                return o
+            cls = objs[o["$class"].data].get("$classname", "") if isinstance(o.get("$class"), plistlib.UID) \
+                and isinstance(objs[o["$class"].data], dict) else ""
+            if "NS.string" in o:
+                out = o["NS.string"]
+            elif "NS.keys" in o and "NS.objects" in o:
+                out = {}
+                memo[i] = out
+                for k, x in zip(o["NS.keys"], o["NS.objects"]):
+                    out[str(res(k, depth + 1))] = res(x, depth + 1)
+                return out
+            elif "NS.objects" in o:
+                out = []
+                memo[i] = out
+                out.extend(res(x, depth + 1) for x in o["NS.objects"])
+                return out
+            else:
+                out = {"$class": cls}
+                memo[i] = out
+                for k, x in o.items():
+                    if k != "$class":
+                        out[k] = res(x, depth + 1)
+                return out
+            memo[i] = out
+            return out
+        if isinstance(v, list):
+            return [res(x, depth + 1) for x in v]
+        return v
+
+    top = data.get("$top", {})
+    return res(top.get("root", next(iter(top.values()), None)))
+
+
+def place_label(info) -> str:
+    """Libellé « ville, région, pays » d'une fiche de géocodage inverse de Photos (PLRevGeoLocationInfo)."""
+    if not isinstance(info, dict):
+        return ""
+    parts: list[str] = []
+
+    def add(v):
+        v = str(v).strip() if v else ""
+        if v and v.lower() not in (p.lower() for p in parts):
+            parts.append(v)
+
+    pa = info.get("postalAddress")
+    if isinstance(pa, dict):
+        for k in ("_city", "_state", "_country"):
+            add(pa.get(k) or pa.get(k.lstrip("_")))
+    if not parts:          # à défaut d'adresse postale : lieux du « mapItem », du plus précis au plus large
+        mi = info.get("mapItem")
+        infos = mi.get("sortedPlaceInfos") if isinstance(mi, dict) else None
+        if isinstance(infos, list):
+            names = [x.get("name") for x in infos if isinstance(x, dict) and x.get("name")]
+            for n in (names[:1] + names[-1:]):
+                add(n)
+    return ", ".join(parts)
+
+
+def _photos5_places(con, t, uuid_of, res) -> None:
+    """Lieux : ZADDITIONALASSETATTRIBUTES.ZREVERSELOCATIONDATA (géocodage inverse calculé par Photos)."""
+    if "ZADDITIONALASSETATTRIBUTES" not in t:
+        return
+    ac = storage.columns(con, "ZADDITIONALASSETATTRIBUTES")
+    if "ZREVERSELOCATIONDATA" not in ac or "ZASSET" not in ac:
+        res.notes.append("Photos.sqlite : pas de données de lieux (ZREVERSELOCATIONDATA).")
+        return
+    valid = " AND COALESCE(ZREVERSELOCATIONDATAISVALID, 1) != 0" if "ZREVERSELOCATIONDATAISVALID" in ac else ""
+    bad = 0
+    for asset_pk, blob in con.execute("SELECT ZASSET, ZREVERSELOCATIONDATA FROM ZADDITIONALASSETATTRIBUTES "
+                                      f"WHERE ZREVERSELOCATIONDATA IS NOT NULL{valid}"):
+        u = uuid_of.get(asset_pk)
+        if not u:
+            continue
+        try:
+            label = place_label(unarchive(blob))
+        except Exception:          # archive illisible ou d'un format inattendu : ignorée
+            label = ""
+        if label:
+            res.places.append((u, label))
+        else:
+            bad += 1
+    if bad:
+        res.notes.append(f"{bad} fiche(s) de lieu Photos illisible(s) ou sans nom, ignorée(s).")
 
 
 def _keywords(con, t, version_uuid, res) -> None:

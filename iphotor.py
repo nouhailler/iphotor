@@ -108,7 +108,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -123,7 +123,7 @@ CONFIG_PATH = os.path.join(
     "iphotor", "config.json",
 )
 MAX_RECENT = 10
-INDEX_SCHEMA_VERSION = "5"
+INDEX_SCHEMA_VERSION = "6"
 
 PAGE_SIZE = 100            # nombre maximal de photos par page
 THUMB_SIZE = 160           # taille d'affichage des vignettes (px)
@@ -862,6 +862,7 @@ CREATE TABLE album_photos (
     album_id INTEGER, position INTEGER, photo_id INTEGER,
     PRIMARY KEY (album_id, position)
 ) WITHOUT ROWID;
+CREATE TABLE photo_gps (photo_id INTEGER PRIMARY KEY, lat REAL, lon REAL);
 CREATE INDEX idx_photos_date ON photos(date, id);
 CREATE INDEX idx_photos_roll ON photos(roll_id);
 CREATE INDEX idx_album_photos_photo ON album_photos(photo_id);
@@ -985,8 +986,11 @@ class CacheManager:
             # --- photos
             progress("Indexation des photos…")
             rows = []
+            gps_rows = []
             photo_ids: set[int] = set()
             for p in parser.photos():
+                if p.get("gps"):     # coordonnées tenues par la bibliothèque (Photos 5+), hors EXIF
+                    gps_rows.append((p["id"], p["gps"][0], p["gps"][1]))
                 roll = roll_by_id.get(p["roll_id"]) if p["roll_id"] is not None else None
                 event_name = roll["name"] if roll else ""
                 search = normalize_text(" ".join((p["caption"], p["comment"], p["filename"], event_name)))
@@ -1002,6 +1006,7 @@ class CacheManager:
                     progress(f"Indexation des photos… {format_count(len(photo_ids))}")
             if rows:
                 con.executemany("INSERT OR REPLACE INTO photos VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            con.executemany("INSERT OR REPLACE INTO photo_gps VALUES (?,?,?)", gps_rows)
 
             # --- albums, dossiers, événements
             progress("Indexation des albums, dossiers et événements…")
@@ -1088,6 +1093,7 @@ class CacheManager:
                 "photo_count": str(len(photo_ids)),
                 "album_count": str(len(albums)),
                 "roll_count": str(len(rolls)),
+                "gps_count": str(len(gps_rows)),
                 "stale_keys": str(stale_keys),
                 "warnings": "\n".join(parser.warnings[:200]),
                 "complete": "1",
@@ -4199,7 +4205,7 @@ class LibraryDialog:
                     "Cette bibliothèque vient de l'application Photos 5 ou plus récente (macOS 10.15 Catalina "
                     "à macOS 15 Sequoia) ; la version exacte est détectée à l'ouverture.\n\n"
                     "iphotor lit les photos, vidéos, albums, dossiers, favoris, moments, la photothèque "
-                    "partagée et, via Outils › Importer mots-clés, personnes et lieux Apple, les mots-clés et les personnes. Les photos "
+                    "partagée et, via Outils › Importer mots-clés, personnes et lieux Apple, les mots-clés, les personnes et les lieux. Les photos "
                     "dont l'original n'est que dans iCloud sont montrées par leur aperçu local. Les albums "
                     "intelligents et les photos masquées ne sont pas affichés.\n\n"
                     "Le format interne d'Apple n'est pas documenté : la lecture a été vérifiée sur des "
@@ -5757,7 +5763,7 @@ class CompareWindow:
 class GeoWindow:
     """Exploration géographique hors ligne (coordonnées GPS EXIF ; lieux Apple s'ils existent)."""
 
-    def __init__(self, app: "MainWindow", points: list, missing: int):
+    def __init__(self, app: "MainWindow", points: list, missing: int, from_library: int = 0):
         self.app = app
         self.points = points
         self.box = geo.bounds(points)
@@ -5775,6 +5781,7 @@ class GeoWindow:
         txt.pack(side="left", fill="x", expand=True)
         ttk.Label(txt, text="Photos géolocalisées", style="Title.TLabel").pack(anchor="w")
         ttk.Label(txt, text=f"{format_count(len(points))} photos avec coordonnées GPS"
+                            + (f" (dont {format_count(from_library)} d'après la base Photos)" if from_library else "")
                             + (f" ; {format_count(missing)} photos pas encore analysées" if missing else "")
                             + ". Carte locale (points et graticule) : aucune donnée n'est envoyée sur Internet.",
                   style="Muted.TLabel", wraplength=780, justify="left").pack(anchor="w")
@@ -8469,6 +8476,11 @@ class MainWindow:
         def done(data, error):
             if error is not None:
                 data = {"summary": [], "groups": [], "gps": None, "error": str(error)}
+            if not data.get("gps") and p.source != "folder" and self.mode == MODE_LIBRARY:
+                lg = self.photo_library_gps(p.id)    # fichier sans GPS (aperçu iCloud…) : position tenue par Photos
+                if lg:
+                    data["gps"] = lg
+                    data.setdefault("summary", []).append(("Coordonnées GPS (base Photos)", f"{lg[0]:.6f}, {lg[1]:.6f}"))
             self._set_status("")
             ExifDialog(self, parent, p, path, data)
 
@@ -10327,7 +10339,8 @@ class MainWindow:
             messagebox.showinfo("Carte", "Ouvrez une bibliothèque ou un dossier.", parent=self.root)
             return
         total, analysed, _ex = self.metadata_coverage()
-        if analysed == 0:
+        lib_gps = self.library_gps() if self.mode == MODE_LIBRARY else []
+        if analysed == 0 and not lib_gps:
             if messagebox.askyesno("Carte", "Les coordonnées GPS viennent de l'analyse des métadonnées, qui n'a pas "
                                    "encore été faite pour cette source.\n\nLancer l'analyse maintenant ?",
                                    parent=self.root):
@@ -10350,7 +10363,28 @@ class MainWindow:
             if allowed is not None and r[0] not in allowed:
                 continue
             points.append(geo.Point(r[0], r[1], r[2], r[3], os.path.basename(r[4] or ""), places.get(r[0], "")))
-        GeoWindow(self, points, total - analysed)
+        # Coordonnées de la base Photos : complètent l'EXIF (originaux restés dans iCloud, EXIF sans GPS…)
+        have = {p.key for p in points}
+        extra = [geo.Point(k, pid, lat, lon, name, places.get(k, ""))
+                 for k, pid, lat, lon, name in lib_gps if k not in have]
+        points += extra
+        GeoWindow(self, points, total - analysed, from_library=len(extra))
+
+    def photo_library_gps(self, photo_id: int) -> Optional[tuple]:
+        try:
+            r = self.con.execute("SELECT lat, lon FROM photo_gps WHERE photo_id = ?", (photo_id,)).fetchone()
+        except (sqlite3.Error, AttributeError):
+            return None
+        return (r[0], r[1]) if r else None
+
+    def library_gps(self) -> list[tuple]:
+        """(clé, id, lat, lon, nom) des coordonnées tenues par la bibliothèque (Photos 5+), index local."""
+        try:
+            rows = self.con.execute("SELECT g.photo_id, p.guid, g.lat, g.lon, p.filename FROM photo_gps g "
+                                    "JOIN photos p ON p.id = g.photo_id").fetchall()
+        except (sqlite3.Error, AttributeError):
+            return []
+        return [(guid or f"id:{pid}", pid, lat, lon, name or "") for pid, guid, lat, lon, name in rows]
 
     def start_slideshow(self, scope: str = "") -> None:
         if not scope:
