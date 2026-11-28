@@ -5,11 +5,14 @@ visionneuse, favoris, tags, EXIF, copies, thèmes) sont décrites dans le [READM
 
 Toutes les captures ont été faites sur une photothèque de démonstration générée.
 
+![Barre d'outils](captures/v2/00_barre_outils.png)
+
 ## Repères dans l'interface
 
 | Où | Quoi |
 |---|---|
 | **Sélecteur de la barre supérieure** | Trois sources : **Bibliothèque**, **Dossier**, **Collections** (albums virtuels) |
+| **Barre d'outils** (2.4) | Les fonctions principales en un clic, en quatre groupes : *Explorer* (recherche avancée, chronologie, carte, statistiques), *Analyser* (doublons, comparer, analyser les métadonnées), *Partager* (diaporama, exporter, panier), *Organiser* (album virtuel, infos Apple) ; *À propos* à droite. Libellés raccourcis puis icônes seules quand la fenêtre est étroite (info-bulles). Boutons grisés quand ils sont sans objet. *Affichage › Barre d'outils* la masque. |
 | **Panneau latéral** | **Chronologie**, *Mes favoris*, *Tags*, *Albums intelligents* et *Recherches enregistrées* (s'il y en a), *Recherche avancée* (dernier résultat) |
 | **Menu Édition** | Sélection : page, vue entière, inverser, tout désélectionner, ajouter à un album virtuel, propriétés |
 | **Menu Outils** | Recherche avancée, carte, statistiques, doublons, comparaison, diaporama, export, analyse des métadonnées, import des informations Apple |

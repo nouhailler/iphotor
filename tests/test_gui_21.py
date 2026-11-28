@@ -25,6 +25,39 @@ def run_all(h: Harness) -> None:
     app = h.start()
     h.wait(3, lambda: len(app.tile_images) >= 90)
 
+    # --- barre d'outils (2.4)
+    tb = app.toolbar_buttons
+    h.check("barre d'outils : 13 boutons visibles", len(tb) == 13 and app.toolbar.winfo_ismapped(), list(tb))
+    h.check("barre d'outils : Infos Apple actif en mode bibliothèque", "disabled" not in tb["apple"].state())
+    tb["stats"].invoke()
+    h.wait(1.5)
+    h.check("barre d'outils : Statistiques s'ouvre", bool(h.toplevels("Statistiques")))
+    for w in h.toplevels("Statistiques"):
+        w.destroy()
+    app._toolbar_width = -999
+    app._layout_toolbar(900)
+    h.check("barre d'outils étroite : icônes seules", str(tb["map"].cget("compound")) == "image")
+    app._toolbar_width = -999
+    app._layout_toolbar(1700)
+    h.check("barre d'outils large : icône + libellé", str(tb["map"].cget("compound")) == "top"
+            and tb["search"].cget("text") == "Recherche avancée")
+    app.toolbar_var.set(False)
+    app.toggle_toolbar()
+    h.wait(0.3)
+    hidden = not app.toolbar.winfo_ismapped() and app.settings.toolbar is False
+    app.toolbar_var.set(True)
+    app.toggle_toolbar()
+    h.wait(0.3)
+    h.check("barre d'outils masquable (Affichage) et réaffichée", hidden and app.toolbar.winfo_ismapped())
+    app.mode_var.set(ip.MODE_FOLDER)
+    app.set_mode(ip.MODE_FOLDER)
+    h.wait(0.6)
+    h.check("barre d'outils : Infos Apple inactif en mode dossier", "disabled" in tb["apple"].state())
+    app.mode_var.set(ip.MODE_LIBRARY)
+    app.set_mode(ip.MODE_LIBRARY)
+    h.wait(0.6)
+    h.check("barre d'outils : réactivé au retour en bibliothèque", "disabled" not in tb["apple"].state())
+
     # --- #7 zoom dans la visionneuse
     app.open_viewer(0)
     v = app.viewer

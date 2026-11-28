@@ -31,6 +31,10 @@ archive NSKeyedArchiver (PLRevGeoLocationInfo) décodée par `applemeta.unarchiv
 → dict, aucune classe instanciée) ; libellé tiré de `postalAddress` (_city, _state, _country), à
 défaut de `mapItem.sortedPlaceInfos`. Les coordonnées `ZASSET.ZLATITUDE/ZLONGITUDE` (−180 = aucune)
 vont dans la table `photo_gps` de l'index (schéma 6) et complètent les GPS EXIF de la carte.
+La version 2.4 ajoute une barre d'outils (`MainWindow._toolbar_spec` / `_build_toolbar`) : boutons
+« icône au-dessus du libellé » groupés, mise en page choisie par mesure de la largeur requise
+(`_layout_toolbar` : libellés, libellés courts, icônes seules), états selon le mode
+(`_update_toolbar`), masquable (réglage `toolbar`).
 
 ## 2. Contraintes non négociables
 

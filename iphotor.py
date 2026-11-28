@@ -108,7 +108,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1200,6 +1200,7 @@ class Settings:
         self.library_sort: str = ""
         self.thumb_size: int = THUMB_SIZE
         self.continuous: bool = False
+        self.toolbar: bool = True
         self.load()
 
     def load(self) -> None:
@@ -1233,6 +1234,7 @@ class Settings:
             self.copy_convert = bool(data.get("copy_convert", False))
             self.library_sort = _as_str(data.get("library_sort"))
             self.continuous = bool(data.get("continuous", False))
+            self.toolbar = bool(data.get("toolbar", True))
             try:
                 self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
                 self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
@@ -1254,7 +1256,8 @@ class Settings:
                            "slideshow_info": self.slideshow_info, "slideshow_order": self.slideshow_order,
                            "copy_pattern": self.copy_pattern, "copy_convert": self.copy_convert,
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
-                           "thumb_size": self.thumb_size, "continuous": self.continuous},
+                           "thumb_size": self.thumb_size, "continuous": self.continuous,
+                           "toolbar": self.toolbar},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
@@ -3142,6 +3145,48 @@ def draw_icon(name: str, size: int, color: str):
     elif name == "refresh":
         P.arc(12, 12, 8, 210, 520 - 360 + 360)
         P.line((20, 4.5), (20, 9.5), (15, 9.5))
+    elif name == "pin":           # carte
+        P.line((12, 21.5), (6.6, 13.8), (5.5, 10.2), (6.2, 6.8), (8.6, 4), (12, 2.8), (15.4, 4), (17.8, 6.8),
+               (18.5, 10.2), (17.4, 13.8), closed=True)
+        P.circle(12, 9.8, 2.6)
+    elif name == "chart":         # statistiques
+        P.line((3.5, 3.5), (3.5, 20.5), (20.5, 20.5))
+        P.rrect(7, 12, 10, 17.5, 1)
+        P.rrect(12, 7, 15, 17.5, 1)
+        P.rrect(17, 10, 20, 17.5, 1)
+    elif name == "duplicate":     # doublons
+        P.rrect(8, 8, 21, 21, 2.5)
+        P.line((16, 4.5), (16, 4), (14.5, 3), (4.5, 3), (3, 4.5), (3, 14.5), (4.5, 16), (5, 16))
+        P.line((11.5, 14.5), (17.5, 14.5))
+        P.line((14.5, 11.5), (14.5, 17.5))
+    elif name == "compare":       # comparaison côte à côte
+        P.rrect(3, 4, 10.5, 20, 2)
+        P.rrect(13.5, 4, 21, 20, 2)
+        P.line((12, 2), (12, 22))
+    elif name == "export":        # exporter
+        P.line((8, 8.5), (5, 8.5), (3.5, 10), (3.5, 19.5), (5, 21), (19, 21), (20.5, 19.5), (20.5, 10), (19, 8.5),
+               (16, 8.5))
+        P.line((12, 15), (12, 2.5))
+        P.line((8, 6.5), (12, 2.5), (16, 6.5))
+    elif name == "scan":          # analyser les métadonnées
+        P.line((3, 8), (3, 4.5), (4.5, 3), (8, 3))
+        P.line((16, 3), (19.5, 3), (21, 4.5), (21, 8))
+        P.line((21, 16), (21, 19.5), (19.5, 21), (16, 21))
+        P.line((8, 21), (4.5, 21), (3, 19.5), (3, 16))
+        P.circle(12, 12, 4)
+        P.circle(12, 12, 1.2, fill=True)
+    elif name == "basket":        # panier d'export
+        P.line((2.5, 4), (5.5, 4), (8, 16), (18.5, 16), (21, 7.5), (6.4, 7.5))
+        P.circle(9.5, 19.6, 1.5, fill=True)
+        P.circle(17, 19.6, 1.5, fill=True)
+    elif name == "person":        # personnes / informations Apple
+        P.circle(12, 8, 4)
+        P.line((4, 21), (4.6, 17.6), (7, 14.8), (12, 13.6), (17, 14.8), (19.4, 17.6), (20, 21))
+    elif name == "album_add":     # nouvel album virtuel
+        P.line((14, 4.5), (4.5, 4.5), (3, 6), (3, 19.5), (4.5, 21), (18.5, 21), (20, 19.5), (20, 13))
+        P.line((6.5, 17.5), (9.5, 14), (12, 16.5), (14, 14.5), (16.5, 17.5))
+        P.line((18.5, 2.5), (18.5, 9.5))
+        P.line((15, 6), (22, 6))
     else:  # icône inconnue : carré discret
         P.rrect(5, 5, 19, 19, 3)
     return pen.image()
@@ -3322,6 +3367,8 @@ class Theme:
         st.layout("Accent.TButton", btn_layout("Iph.Accent.bg"))
         st.layout("Ghost.TButton", btn_layout("Iph.Ghost.bg"))
         st.layout("Icon.TButton", btn_layout("Iph.Ghost.bg"))
+        st.layout("Tool.TButton", btn_layout("Iph.Ghost.bg"))
+        st.layout("ToolIcon.TButton", btn_layout("Iph.Ghost.bg"))
         st.layout("AccentIcon.TButton", btn_layout("Iph.Accent.bg"))
         st.layout("Segment.TFrame", [("Iph.Track.bg", {"sticky": "nsew"})])
         st.layout("Search.TFrame", [("Iph.Field.bg", {"sticky": "nsew"})])
@@ -3364,7 +3411,8 @@ class Theme:
                      insertcolor=c["text"], focuscolor=c["accent"], font=f["base"])
         st.map(".", foreground=[("disabled", c["faint"])])
         for name, bg in (("TFrame", "panel"), ("Panel.TFrame", "panel"), ("Bg.TFrame", "bg"),
-                         ("Footer.TFrame", "footer"), ("Header.TFrame", "header"), ("Field.TFrame", "field")):
+                         ("Footer.TFrame", "footer"), ("Header.TFrame", "header"), ("Field.TFrame", "field"),
+                         ("Toolbar.TFrame", "panel")):
             st.configure(name, background=c[bg])
         labels = {
             "TLabel": ("panel", "text", "base"), "Panel.TLabel": ("panel", "text", "base"),
@@ -3395,6 +3443,12 @@ class Theme:
         st.map("TButton", foreground=[("disabled", c["faint"])])
         st.map("Ghost.TButton", foreground=[("disabled", c["faint"])])
         st.map("Icon.TButton", foreground=[("disabled", c["faint"])])
+        st.configure("Tool.TButton", font=f["small"], foreground=c["secondary"], padding=(7, 3, 7, 2), width=0,
+                     relief="flat", borderwidth=0, anchor="center")
+        st.configure("ToolIcon.TButton", font=f["base"], foreground=c["text"], padding=(7, 5), width=0,
+                     relief="flat", borderwidth=0)
+        st.map("Tool.TButton", foreground=[("disabled", c["faint"]), ("active", c["text"])])
+        st.map("ToolIcon.TButton", foreground=[("disabled", c["faint"])])
         st.configure("Segment.TFrame", padding=3)
         st.configure("Segment.Toolbutton", foreground=c["muted"], padding=(10, 2), font=f["base"], anchor="center",
                      width=0)
@@ -6459,6 +6513,8 @@ class MainWindow:
         self.theme_var = tk.BooleanVar(value=self.settings.theme == "dark")
         m_view.add_checkbutton(label="Thème sombre", variable=self.theme_var,
                                command=lambda: self.set_theme("dark" if self.theme_var.get() else "light"))
+        self.toolbar_var = tk.BooleanVar(value=self.settings.toolbar)
+        m_view.add_checkbutton(label="Barre d'outils", variable=self.toolbar_var, command=self.toggle_toolbar)
         m_view.add_separator()
         m_view.add_command(label="Chronologie", command=lambda: self._select_tree_entry("timeline"))
         self.continuous_var = tk.BooleanVar(value=self.settings.continuous)
@@ -6580,7 +6636,9 @@ class MainWindow:
         self.btn_search.pack(side="left", padx=(SPACE_S, 0))
         Tooltip(self.btn_search, "Rechercher dans les légendes, commentaires, noms de fichiers… (Ctrl+F)")
         top_left.pack(side="left", fill="x")
-        ttk.Separator(root, orient="horizontal").pack(side="top", fill="x")
+        self.topbar_sep = ttk.Separator(root, orient="horizontal")
+        self.topbar_sep.pack(side="top", fill="x")
+        self._build_toolbar(root, ic)
 
         # ---- Barre d'état ---------------------------------------------------------------
         status_bar = ttk.Frame(root, style="Footer.TFrame", padding=(SPACE_M, 0))
@@ -6815,12 +6873,134 @@ class MainWindow:
         self.search_icon.configure(style="SearchIconFocus.TLabel" if focused else "SearchIcon.TLabel")
         self.btn_clear.configure(style="SearchClearFocus.TButton" if focused else "SearchClear.TButton")
 
+    # Barre d'outils : (groupe, [(clé, libellé, icône, commande, info-bulle)])
+    def _toolbar_spec(self) -> list:
+        return [
+            ("Explorer", [
+                ("search", "Recherche avancée|Recherche", "search", self.open_advanced_search,
+                 "Recherche multicritère : dates, appareil, tags, notes, lieux… (Ctrl+Maj+F)"),
+                ("timeline", "Chronologie", "event", lambda: self._select_tree_entry("timeline"),
+                 "Parcourir les photos par année, mois et jour"),
+                ("map", "Carte", "pin", self.open_map, "Carte locale des photos géolocalisées (hors ligne)"),
+                ("stats", "Statistiques|Stats", "chart", self.open_stats, "Répartitions par date, appareil, format…"),
+            ]),
+            ("Analyser", [
+                ("dups", "Doublons", "duplicate", self.find_duplicates,
+                 "Rechercher les doublons et photos proches (rien n'est supprimé)"),
+                ("compare", "Comparer", "compare", self.compare_selection,
+                 "Comparer les deux photos sélectionnées côte à côte"),
+                ("meta", "Analyser", "scan", self.analyze_metadata,
+                 "Lire les métadonnées EXIF et GPS des fichiers (index local)"),
+            ]),
+            ("Partager", [
+                ("slideshow", "Diaporama", "play", self.start_slideshow,
+                 "Diaporama de la sélection ou de la vue courante"),
+                ("export", "Exporter", "export", lambda: ExportDialog(self, self.root),
+                 "Exporter les métadonnées (CSV, JSON) ou une galerie HTML"),
+                ("basket", "Panier", "basket", self.toolbar_basket,
+                 "Ajouter la sélection au panier d'export, ou ouvrir le panier (B)"),
+            ]),
+            ("Organiser", [
+                ("valbum", "Album virtuel|Album", "album_add", self.new_valbum,
+                 "Créer un album virtuel (références, sans copie)"),
+                ("apple", "Infos Apple", "person", self.import_apple_terms,
+                 "Importer mots-clés, personnes et lieux de la bibliothèque Apple"),
+            ]),
+        ]
+
+    def _build_toolbar(self, root, ic) -> None:
+        bar = ttk.Frame(root, style="Toolbar.TFrame", padding=(SPACE_L, 3, SPACE_L, 3))
+        self.toolbar = bar
+        self.toolbar_sep = ttk.Separator(root, orient="horizontal")
+        self.toolbar_buttons: dict[str, ttk.Button] = {}
+        for gi, (group, items) in enumerate(self._toolbar_spec()):
+            if gi:
+                ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=SPACE_S, pady=3)
+            for key, label, icon, cmd, tip in items:
+                label, short = (label.split("|") + [label])[:2]
+                b = ttk.Button(bar, text=label, image=(ic.get(icon, 20), "disabled", ic.get(icon, 20, "faint")),
+                               compound="top", style="Tool.TButton", command=cmd, takefocus=False)
+                b.pack(side="left", padx=(0, 1))
+                Tooltip(b, f"{group} · {label} — {tip}")
+                b._labels = (label, short)
+                self.toolbar_buttons[key] = b
+        about = ttk.Button(bar, text="À propos", image=ic.get("info", 20), compound="top", style="Tool.TButton",
+                           command=self.about_library, takefocus=False)
+        about.pack(side="right")
+        Tooltip(about, "À propos de la photothèque : contenu, période, appareils, format")
+        about._labels = ("À propos", "À propos")
+        self.toolbar_buttons["about"] = about
+        if self.settings.toolbar:
+            bar.pack(side="top", fill="x")
+            self.toolbar_sep.pack(side="top", fill="x")
+
+    def toggle_toolbar(self) -> None:
+        self.settings.toolbar = bool(self.toolbar_var.get())
+        self.settings.save()
+        if self.settings.toolbar:
+            self.toolbar.pack(side="top", fill="x", after=self.topbar_sep)
+            self.toolbar_sep.pack(side="top", fill="x", after=self.toolbar)
+            self._toolbar_width = -999
+            self._layout_toolbar(self.root.winfo_width())
+        else:
+            self.toolbar.pack_forget()
+            self.toolbar_sep.pack_forget()
+
+    def toolbar_basket(self) -> None:
+        if self.selection:
+            self.add_to_basket()
+            return
+        bid = self.basket_id()
+        if self.mode != MODE_COLLECTIONS:
+            self.mode_var.set(MODE_COLLECTIONS)
+            self.set_mode(MODE_COLLECTIONS)
+        if bid is not None and self.ctree.exists(f"va:{bid}"):
+            self.ctree.selection_set(f"va:{bid}")
+            self.ctree.see(f"va:{bid}")
+
+    def _update_toolbar(self) -> None:
+        """Active les boutons utiles dans le mode courant."""
+        if not hasattr(self, "toolbar_buttons"):
+            return
+        lib = self.mode == MODE_LIBRARY
+        state = {"apple": lib, "timeline": self.mode != MODE_COLLECTIONS,
+                 "meta": self.mode != MODE_COLLECTIONS, "map": self.mode != MODE_COLLECTIONS}
+        for key, b in self.toolbar_buttons.items():
+            b.state(["!disabled"] if state.get(key, True) else ["disabled"])
+
+    def _layout_toolbar(self, width: int) -> None:
+        """Choisit la forme la plus riche qui tient dans la largeur : icône + libellé, icône + libellé court,
+        puis icônes seules (info-bulles dans tous les cas)."""
+        if getattr(self, "_toolbar_busy", False) or abs(width - getattr(self, "_toolbar_width", -999)) < 8:
+            return
+        self._toolbar_width = width
+        self._toolbar_busy = True      # update_idletasks peut relancer <Configure> : pas de réentrance
+        try:
+            for lvl in range(3):
+                self._apply_toolbar_level(lvl)
+                self.toolbar.update_idletasks()
+                if self.toolbar.winfo_reqwidth() <= width:
+                    break
+        finally:
+            self._toolbar_busy = False
+
+    def _apply_toolbar_level(self, lvl: int) -> None:
+        if lvl == getattr(self, "_toolbar_level", None):
+            return
+        self._toolbar_level = lvl
+        for b in self.toolbar_buttons.values():
+            b.configure(text=b._labels[0] if lvl == 0 else b._labels[1],
+                        compound="top" if lvl < 2 else "image",
+                        style="Tool.TButton" if lvl < 2 else "ToolIcon.TButton")
+
     def _on_root_resize(self, event) -> None:
         """Adapte la barre supérieure à la largeur de la fenêtre (libellés réduits, puis icônes seules)."""
         if event.widget is not self.root:
             return
         w = event.width
-        level = 0 if w >= 1480 else (1 if w >= 1180 else 2)
+        if hasattr(self, "toolbar_buttons"):
+            self._layout_toolbar(w)
+        level = 0 if w >= 1660 else (1 if w >= 1180 else 2)
         if level == getattr(self, "_compact_level", None):
             return
         self._compact_level = level
@@ -7007,6 +7187,7 @@ class MainWindow:
                 self.open_folder(self.settings.last_folder)
 
     def _apply_mode_widgets(self) -> None:
+        self._update_toolbar()
         level = getattr(self, "_compact_level", 0) or 0
         for fr in (self.tree_frame, self.ftree_frame, self.ctree_frame):
             fr.pack_forget()

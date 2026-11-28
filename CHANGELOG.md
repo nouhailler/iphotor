@@ -4,6 +4,23 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.4.0] — 2026-11-28
+
+### Ajouté
+- **Barre d'outils** sous la barre supérieure : les fonctions principales en un clic, en quatre groupes —
+  *Explorer* (recherche avancée, chronologie, carte, statistiques), *Analyser* (doublons, comparer,
+  analyser les métadonnées), *Partager* (diaporama, exporter, panier), *Organiser* (album virtuel,
+  informations Apple) — et *À propos de la photothèque* à droite. Icône au-dessus du libellé ; la barre
+  prend la forme la plus complète qui tient dans la fenêtre (libellés complets, courts, puis icônes
+  seules), avec une info-bulle sur chaque bouton. Les boutons sans objet dans le mode courant sont grisés.
+- *Affichage › Barre d'outils* pour la masquer ou l'afficher (mémorisé).
+- Nouvelles icônes : carte, statistiques, doublons, comparaison, export, analyse, panier, personnes,
+  album virtuel.
+- Bouton *Panier* : ajoute la sélection au panier, ou ouvre le panier s'il n'y a pas de sélection.
+
+### Corrigé
+- Barre supérieure : le bouton « Ouvrir un dossier… » était tronqué entre 1480 et 1660 px de large.
+
 ## [2.3.0] — 2026-11-28
 
 ### Ajouté

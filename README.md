@@ -17,16 +17,19 @@ EXIF affichées. L'interface propose un thème clair (par défaut) et un thème 
 - statistiques, carte hors ligne des photos géolocalisées, diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
-**Nouveautés de la version 2.2** : bibliothèques Photos 5 à 10 (version détectée, originaux
+**Nouveautés de la version 2.4** : barre d'outils regroupant les fonctions principales
+(explorer, analyser, partager, organiser), adaptée à la largeur de la fenêtre.
+
+**Version 2.2** : bibliothèques Photos 5 à 10 (version détectée, originaux
 restés dans iCloud, photothèque partagée, mots-clés et personnes) ; 2.3 : lieux géocodés et coordonnées GPS de la base Photos sur la carte.
 
 **Version 2.1** : bibliothèques Photos 5+ (expérimental), zoom dans la visionneuse,
 taille des vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables »,
 recherche `#tag`, notes personnelles, panier d'export, copie renommée et convertie, galerie HTML.
 
-![Fenêtre principale d'iphotor](docs/captures/v2/01_selection_multiple.png)
+![Fenêtre principale d'iphotor](docs/captures/v2/00_barre_outils.png)
 
-Version actuelle : **2.3.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
+Version actuelle : **2.4.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
 [CONTEXT.md](CONTEXT.md) pour le contexte, les contraintes et la structure des bibliothèques
 (AlbumData.xml d'iPhoto, base SQLite de Photos).
 
@@ -66,11 +69,11 @@ indique les modules facultatifs présents.
 
 ### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.3.0_all.deb` depuis la
+Téléchargez `iphotor_2.4.0_all.deb` depuis la
 [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.3.0_all.deb
+sudo apt install ./iphotor_2.4.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
