@@ -79,6 +79,7 @@ FIELDS: list[Field] = [
     Field("folder", "Sous-dossier", "Général", "text", None, "p.folder"),
     Field("tag", "Tag", "Général", "tag", "@tag", "@tag"),
     Field("favorite", "Favori", "Général", "bool", "@fav", "@fav"),
+    Field("note", "Note personnelle", "Général", "text", "@note", "@note"),
     Field("rating", "Note (étoiles)", "Général", "number", "p.rating", None),
     Field("keyword", "Mot-clé Apple", "Général", "text", "@term:keyword", None),
     Field("person", "Personne (Apple)", "Général", "text", "@term:person", None),
@@ -121,6 +122,7 @@ class AnnotationSource(Protocol):
     def favorites(self) -> set[str]: ...
     def keys_with_tag(self, tag: str) -> set[str]: ...
     def tagged_keys(self) -> set[str]: ...
+    def notes(self) -> dict[str, str]: ...
 
 
 def install_functions(con: sqlite3.Connection) -> None:
@@ -232,6 +234,19 @@ def _rule_sql(f: Field, expr: str, op: str, v, v2, key: str,
             keys = json.dumps(sorted(annotations.keys_with_tag(str(v).strip())))
         inside = f"{key} IN (SELECT value FROM json_each(?))"
         return (inside if op in ("has", "any") else f"NOT {inside}"), [keys]
+    if expr == "@note":
+        notes = annotations.notes() if annotations is not None and hasattr(annotations, "notes") else {}
+        q = storage.norm(str(v or "").strip())
+        if op in ("empty", "not_empty"):
+            keys = set(notes)
+            neg = op == "empty"
+        else:
+            pred = {"contains": lambda n: q in n, "not_contains": lambda n: q in n,
+                    "equals": lambda n: n == q, "starts": lambda n: n.startswith(q)}[op]
+            keys = {k for k, n in notes.items() if pred(storage.norm(n))}
+            neg = op == "not_contains"
+        inside = f"{key} IN (SELECT value FROM json_each(?))"
+        return (f"NOT {inside}" if neg else inside), [json.dumps(sorted(keys))]
     if expr == "@gps":
         return ("m.gps_lat IS NOT NULL" if op == "yes" else "m.status = 'ok' AND m.gps_lat IS NULL"), []
     if expr == "@exif":

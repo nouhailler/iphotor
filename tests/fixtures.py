@@ -173,3 +173,53 @@ if __name__ == "__main__":
     lib, folder = build_demo(sys.argv[1])
     print(lib)
     print(folder)
+
+
+def build_photos5(out: str, n: int = 24) -> str:
+    """Bibliothèque Photos 5+ synthétique (schéma Core Data de macOS 11 : ZASSET, Z_28ASSETS…)."""
+    import sqlite3
+    lib = os.path.join(os.path.abspath(out), "Photos Library.photoslibrary")
+    os.makedirs(os.path.join(lib, "database"), exist_ok=True)
+    con = sqlite3.connect(os.path.join(lib, "database", "Photos.sqlite"))
+    con.executescript("""
+        CREATE TABLE ZASSET (Z_PK INTEGER PRIMARY KEY, ZUUID TEXT, ZDIRECTORY TEXT, ZFILENAME TEXT,
+            ZDATECREATED REAL, ZMODIFICATIONDATE REAL, ZFAVORITE INTEGER, ZTRASHEDSTATE INTEGER, ZHIDDEN INTEGER,
+            ZKIND INTEGER, ZMOMENT INTEGER, ZHASADJUSTMENTS INTEGER, ZWIDTH INTEGER, ZHEIGHT INTEGER);
+        CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZASSET INTEGER, ZTITLE TEXT,
+            ZORIGINALFILENAME TEXT);
+        CREATE TABLE ZGENERICALBUM (Z_PK INTEGER PRIMARY KEY, ZTITLE TEXT, ZKIND INTEGER, ZPARENTFOLDER INTEGER,
+            ZTRASHEDSTATE INTEGER, ZUUID TEXT);
+        CREATE TABLE Z_28ASSETS (Z_28ALBUMS INTEGER, Z_3ASSETS INTEGER, Z_FOK_3ASSETS INTEGER);
+        CREATE TABLE ZMOMENT (Z_PK INTEGER PRIMARY KEY, ZUUID TEXT, ZTITLE TEXT, ZSTARTDATE REAL);
+        INSERT INTO ZGENERICALBUM VALUES (1, NULL, 3999, NULL, 0, 'ROOT');
+        INSERT INTO ZGENERICALBUM VALUES (2, 'Voyages', 4000, 1, 0, 'F1');
+        INSERT INTO ZGENERICALBUM VALUES (3, 'Italie', 2, 2, 0, 'A1');
+        INSERT INTO ZGENERICALBUM VALUES (4, 'Portraits', 2, 1, 0, 'A2');
+        INSERT INTO ZGENERICALBUM VALUES (5, 'Supprimé', 2, 1, 1, 'A3');
+        INSERT INTO ZMOMENT VALUES (1, 'M1', 'Rome', 600000000);
+        INSERT INTO ZMOMENT VALUES (2, 'M2', NULL, 620000000);
+    """)
+    for i in range(1, n + 1):
+        uuid = f"{i:08X}-0000-0000-0000-000000000000"
+        d = "ABCDEF0123456789"[i % 16]
+        name = f"{uuid}.jpeg"
+        path = os.path.join(lib, "originals", d, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        scene(800, 600, i).save(path, "JPEG", quality=80)
+        if i % 4 == 0:      # miniature dérivée (comme Photos)
+            dp = os.path.join(lib, "resources", "derivatives", d, f"{uuid}_1_105_c.jpeg")
+            os.makedirs(os.path.dirname(dp), exist_ok=True)
+            scene(800, 600, i).resize((200, 150)).save(dp, quality=70)
+        trashed = 1 if i == n else 0
+        con.execute("INSERT INTO ZASSET VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (i, uuid, d, name, 600000000 + i * 3600, 600000000 + i * 3600, 1 if i % 5 == 0 else 0,
+                     trashed, 0, 0, 1 if i <= 10 else 2, 0, 800, 600))
+        con.execute("INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (?,?,?,?)",
+                    (i, i, "Colisée" if i == 3 else None, f"IMG_{4000 + i}.JPG"))
+    for pos, i in enumerate((2, 3, 4, 5)):
+        con.execute("INSERT INTO Z_28ASSETS VALUES (3, ?, ?)", (i, pos))
+    for pos, i in enumerate((7, 8)):
+        con.execute("INSERT INTO Z_28ASSETS VALUES (4, ?, ?)", (i, pos))
+    con.commit()
+    con.close()
+    return lib

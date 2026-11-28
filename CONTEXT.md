@@ -18,6 +18,10 @@ tags et l'affichage des informations EXIF. La version 1.5 modernise toute l'inte
 La version 2.0 ajoute l'exploration et l'analyse : sélection multiple, recherche avancée,
 chronologie, albums virtuels et intelligents, doublons, comparaison, statistiques, carte hors
 ligne, diaporama, export. Voir `docs/architecture-v2.md` et `docs/rapport-final-v2.md`.
+La version 2.1 ajoute une lecture partielle expérimentale des bibliothèques Photos 5+
+(`iphotorlib/photos5.py`), le zoom dans la visionneuse, la taille de vignettes réglable, le tri,
+le défilement continu, les notes personnelles, le panier d'export, la copie renommée/convertie
+et la galerie HTML.
 
 ## 2. Contraintes non négociables
 
@@ -205,7 +209,8 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── timeline         agrégation année / mois / jour
 ├── collections      albums virtuels, intelligents, recherches enregistrées
 ├── duplicates       SHA-256, pHash, regroupement multi-index + fenêtre temporelle
-├── stats, export, geo, folders, applemeta, deps
+├── photos5          Photos 5+ (Photos.sqlite) : tables Core Data détectées, copie de la base dans le cache
+├── stats, export (CSV/JSON, motifs de noms, galerie HTML), geo, folders, applemeta, deps
 ```
 
 Tests : `tests/run_tests.sh` (unitaires `test_lib.py`, non-régression `regression_gui.py`,
@@ -268,8 +273,8 @@ parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données généré
 
 - Valider l'import des mots-clés, personnes et lieux Apple (`applemeta`) sur des bibliothèques
   réelles de chaque génération (testé seulement sur des bases synthétiques).
-- Prendre en charge les bibliothèques Photos 5 et suivantes (`Photos.sqlite`) : couche d'accès
-  par introspection des tables Core Data, à valider sur des bibliothèques réelles.
+- Photos 5+ (`photos5.py`, expérimental) : valider sur des bibliothèques réelles de chaque version
+  de macOS ; ajouter mots-clés (`ZKEYWORD`), personnes (`ZPERSON`, `ZDETECTEDFACE`), lieux.
 - Lecture vidéo intégrée (aujourd'hui : lecteur système).
 - Critères des albums intelligents d'iPhoto (bases `Database/`).
 - Géocodage hors ligne des coordonnées GPS (nécessiterait un jeu de données local).

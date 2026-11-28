@@ -4,7 +4,35 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [2.0.0] — 2026-11-27
+## [2.1.0] — 2026-11-28
+
+### Ajouté
+- **Photos 5 et suivantes** (`Photos.sqlite`, macOS 10.15+) : lecture partielle **expérimentale** — photos,
+  vidéos, albums, dossiers, favoris, moments (événements). Schéma détecté, base copiée dans le cache.
+- **Visionneuse** : zoom à la molette ou avec + / −, 0 pour ajuster, 1 ou double-clic pour 100 %,
+  panoramique à la souris ; rechargement en pleine résolution pour vérifier la netteté.
+- **Taille des vignettes réglable** (100 à 400 px), curseur dans la barre d'état.
+- **Tri** de la grille en mode bibliothèque : date, note, nom.
+- **Défilement continu** en option (Affichage), avec chargement progressif et vignettes limitées
+  à la zone visible.
+- **Fichiers introuvables** : entrée du panneau gauche (bibliothèque) listant les photos dont aucun
+  fichier n'est accessible ; copie de la liste.
+- **Recherche par tag** dans la barre de recherche (`#tag`) avec autocomplétion.
+- **Notes personnelles** (touche N), stockées dans `annotations.sqlite3`, affichées dans la
+  visionneuse, cherchables et exportées.
+- **Renommer / fusionner un tag** sur toutes les photos (clic droit sur le tag).
+- **Panier d'export** (touche B) : photos de plusieurs albums et sources, copiées en une fois.
+- **Copie renommée** selon un motif (`{date}`, `{legende}`, `{compteur:3}`…), conversion en JPEG
+  et réduction facultatives (EXIF conservé).
+- **Galerie HTML statique** (Exporter les métadonnées › Galerie HTML).
+- **Doublons entre bibliothèques** : comparaison avec les empreintes déjà calculées des autres
+  bibliothèques récentes.
+- **Aide › À propos de la photothèque** : période couverte, appareils, plus grandes photos.
+
+### Corrigé
+- `iphotorlib` installé ne masque plus la copie située à côté du script.
+
+ — 2026-11-27
 
 Évolution fonctionnelle majeure. Détails : [docs/guide-fonctionnalites.md](docs/guide-fonctionnalites.md),
 [docs/rapport-final-v2.md](docs/rapport-final-v2.md).
@@ -220,6 +248,7 @@ Première version fonctionnelle.
 - Le nom d'événement est stocké dans la table `photos`, pour garder des requêtes paginées
   sous 0,1 s.
 
+[2.1.0]: ../../releases/tag/v2.1.0
 [2.0.0]: ../../releases/tag/v2.0.0
 [1.5.0]: ../../releases/tag/v1.5.0
 [1.4.0]: ../../releases/tag/v1.4.0

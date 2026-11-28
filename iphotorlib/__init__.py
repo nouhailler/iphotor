@@ -5,5 +5,5 @@ dans les bibliothèques ou dossiers sources ; toutes les données propres à iph
 le cache (~/.cache/photoexplorer_iphoto/) ou les données utilisateur (~/.local/share/iphotor/).
 """
 
-__all__ = ["storage", "metadata", "search", "timeline", "collections", "duplicates", "stats",
+__all__ = ["storage", "metadata", "search", "timeline", "collections", "duplicates", "stats", "photos5",
            "export", "geo", "applemeta", "folders", "deps"]

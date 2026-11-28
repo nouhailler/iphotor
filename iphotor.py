@@ -4,7 +4,7 @@
 iphotor — Explorateur en lecture seule d'une ancienne bibliothèque iPhoto ou Photos (1 à 4),
 et de n'importe quel dossier d'images (mode « Explorer un dossier »).
 
-Version 2.0
+Version 2.1
 
 Principe fondamental : la bibliothèque iPhoto et les dossiers consultés ne sont JAMAIS modifiés.
   * Tous les fichiers de la bibliothèque sont ouverts en lecture seule ("rb").
@@ -87,13 +87,16 @@ except Exception:
 # cherché à côté du script puis dans /usr/share/iphotor (paquet Debian).
 _here = os.path.dirname(os.path.realpath(__file__))
 for _dir in (_here, os.path.normpath(os.path.join(_here, "..", "share", "iphotor")), "/usr/share/iphotor"):
-    if os.path.isdir(os.path.join(_dir, "iphotorlib")) and _dir not in sys.path:
-        sys.path.insert(0, _dir)
+    if os.path.isdir(os.path.join(_dir, "iphotorlib")):
+        if _dir in sys.path:
+            sys.path.remove(_dir)
+        sys.path.insert(0, _dir)      # la copie la plus proche du script est prioritaire
         break
 try:
     from iphotorlib import (applemeta, collections as vcoll, deps as depcheck, duplicates as dupes,  # noqa: E402
                             export as mexport, folders as folderlib, geo, metadata as mdlib,
                             search as advsearch, stats as statlib, storage, timeline as tl)
+    from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
     sys.stderr.write("iphotor : le dossier « iphotorlib » est introuvable (il doit se trouver à côté de "
                      f"iphotor.py ou dans /usr/share/iphotor).\nDétail : {_exc}\n")
@@ -105,7 +108,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -314,6 +317,9 @@ class LibraryManager:
         if self.kind == LIB_PHOTOS:
             db = photos_db_path(self.root)
             return [db, db + "-wal"] if db else []
+        if self.kind == LIB_PHOTOS_NEW:
+            db = os.path.join(self.root, "database", "Photos.sqlite")
+            return [db, db + "-wal"]
         return [self.xml_path]
 
     def is_available(self) -> bool:
@@ -946,6 +952,10 @@ class CacheManager:
             progress("Lecture de la base de la bibliothèque Photos…")
             parser = PhotosDBParser(self.library.root, workdir=self.cache_dir,
                                     assert_outside=self.library.assert_outside)
+        elif self.library.kind == LIB_PHOTOS_NEW:
+            progress("Lecture de la base Photos.sqlite (Photos 5 et suivants, lecture expérimentale)…")
+            parser = Photos5Parser(self.library.root, workdir=self.cache_dir,
+                                   assert_outside=self.library.assert_outside)
         else:
             progress("Lecture de AlbumData.xml (patientez quelques secondes pour une grande bibliothèque)…")
             parser = XMLParser(self.library.xml_path)
@@ -1178,6 +1188,12 @@ class Settings:
         self.slideshow_loop: bool = True
         self.slideshow_info: bool = True
         self.slideshow_order: str = "chrono"
+        self.copy_pattern: str = ""
+        self.copy_convert: bool = False
+        self.copy_max_side: int = 0
+        self.library_sort: str = ""
+        self.thumb_size: int = THUMB_SIZE
+        self.continuous: bool = False
         self.load()
 
     def load(self) -> None:
@@ -1207,6 +1223,15 @@ class Settings:
             self.slideshow_loop = bool(data.get("slideshow_loop", True))
             self.slideshow_info = bool(data.get("slideshow_info", True))
             self.slideshow_order = _as_str(data.get("slideshow_order")) or "chrono"
+            self.copy_pattern = _as_str(data.get("copy_pattern"))
+            self.copy_convert = bool(data.get("copy_convert", False))
+            self.library_sort = _as_str(data.get("library_sort"))
+            self.continuous = bool(data.get("continuous", False))
+            try:
+                self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
+                self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
+            except (TypeError, ValueError):
+                self.copy_max_side, self.thumb_size = 0, THUMB_SIZE
 
     def save(self) -> None:
         try:
@@ -1220,7 +1245,10 @@ class Settings:
                            "theme": self.theme, "recent_folders": self.recent_folders,
                            "folder_favorites": self.folder_favorites, "folder_watch": self.folder_watch,
                            "slideshow_interval": self.slideshow_interval, "slideshow_loop": self.slideshow_loop,
-                           "slideshow_info": self.slideshow_info, "slideshow_order": self.slideshow_order},
+                           "slideshow_info": self.slideshow_info, "slideshow_order": self.slideshow_order,
+                           "copy_pattern": self.copy_pattern, "copy_convert": self.copy_convert,
+                           "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
+                           "thumb_size": self.thumb_size, "continuous": self.continuous},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
@@ -1236,7 +1264,7 @@ class Settings:
 
 LIB_IPHOTO = "iphoto"      # bibliothèque iPhoto lisible (AlbumData.xml)
 LIB_PHOTOS = "photos"      # app Photos 1 à 4 (macOS 10.10 à 10.14) : base photos.db / Library.apdb
-LIB_PHOTOS_NEW = "photos5" # app Photos 5 et suivantes (Photos.sqlite) : non prise en charge
+LIB_PHOTOS_NEW = "photos5" # app Photos 5 et suivantes (Photos.sqlite) : lecture partielle expérimentale (2.1)
 
 
 def photos_db_path(root: str) -> Optional[str]:
@@ -1321,9 +1349,9 @@ def library_status(root: str) -> str:
     kind = library_kind(root)
     if kind is None:
         return "inaccessible" if not os.path.exists(root) else "pas de AlbumData.xml"
-    if kind == LIB_PHOTOS_NEW:
-        return "Photos 5+ : non pris en charge"
-    prefix = "Photos · " if kind == LIB_PHOTOS else ""
+    if kind == LIB_PHOTOS_NEW and not os.path.isfile(os.path.join(root, "database", "Photos.sqlite")):
+        return "Photos 5+ : base Photos.sqlite absente"
+    prefix = {LIB_PHOTOS: "Photos · ", LIB_PHOTOS_NEW: "Photos 5+ (expérimental) · "}.get(kind, "")
     cache = os.path.join(library_cache_dir(root), "index.sqlite3")
     if os.path.isfile(cache):
         try:
@@ -1452,8 +1480,19 @@ class PhotoManager:
                "p.image_path, p.original_path, p.thumb_path, p.date, p.mod_date, p.filename, "
                "p.event_name")
 
+    # Tri choisi par l'utilisateur (None : ordre propre à la vue — album, événement, date)
+    ORDERS = {"date_asc": "p.date, p.id", "date_desc": "p.date DESC, p.id DESC",
+              "rating": "p.rating DESC, p.date, p.id", "name": "p.filename COLLATE NOCASE, p.id"}
+
     def __init__(self, con: sqlite3.Connection):
         self.con = con
+        self.order: Optional[str] = None
+
+    def _ordered(self, sql: str) -> str:
+        if not self.order or self.order not in self.ORDERS:
+            return sql
+        i = sql.rfind(" ORDER BY ")
+        return (sql[:i] if i >= 0 else sql) + " ORDER BY " + self.ORDERS[self.order]
 
     @staticmethod
     def _photo(r) -> Photo:
@@ -1508,12 +1547,13 @@ class PhotoManager:
 
     def page(self, view: View, offset: int, limit: int = PAGE_SIZE) -> list[Photo]:
         sql, params = self._sql(view, self.COLUMNS)
+        sql = self._ordered(sql)
         rows = self.con.execute(f"{sql} LIMIT ? OFFSET ?", params + [limit, offset]).fetchall()
         return [self._photo(r) for r in rows]
 
     def ids(self, view: View) -> list[int]:
         sql, params = self._sql(view, "p.id")
-        return [r[0] for r in self.con.execute(sql, params)]
+        return [r[0] for r in self.con.execute(self._ordered(sql), params)]
 
     def get(self, photo_id: int) -> Optional[Photo]:
         r = self.con.execute(f"SELECT {self.COLUMNS} FROM photos p WHERE p.id = ?",
@@ -1745,6 +1785,8 @@ def load_pil_image(path: str, max_w: int, max_h: int):
 class ThumbnailLoader:
     """Charge les vignettes en arrière-plan (disque -> cache local -> PIL)."""
 
+    size = THUMB_SIZE      # taille d'affichage commune (réglable dans l'interface, 100 à 400 px)
+
     def __init__(self, library: LibraryManager, cache: CacheManager):
         self.library = library
         self.cache = cache
@@ -1766,13 +1808,17 @@ class ThumbnailLoader:
         status = ""
         exists = self.library.original_exists(photo)
         cache_path = self.cache.thumb_cache_path(photo)
+        size = self.size
+        stored = THUMB_CACHE_SIZE
+        if size > THUMB_CACHE_SIZE:          # grandes vignettes : cache séparé en 400 px
+            cache_path, stored = cache_path[:-4] + "_400.jpg", 400
         try:
             if os.path.isfile(cache_path):
-                img = load_pil_image(cache_path, THUMB_SIZE, THUMB_SIZE)
+                img = load_pil_image(cache_path, size, size)
             else:
                 src, _origin = self.library.find_display_file(photo, for_thumbnail=True)
                 if src:
-                    big = load_pil_image(src, THUMB_CACHE_SIZE, THUMB_CACHE_SIZE)
+                    big = load_pil_image(src, stored, stored)
                     try:
                         self.cache.library.assert_outside(cache_path)
                         os.makedirs(os.path.dirname(cache_path), exist_ok=True)
@@ -1781,7 +1827,7 @@ class ThumbnailLoader:
                         os.replace(tmp, cache_path)
                     except OSError:
                         pass  # le cache est facultatif
-                    big.thumbnail((THUMB_SIZE, THUMB_SIZE))
+                    big.thumbnail((size, size))
                     img = big
                 elif photo.is_video:
                     status = "video"
@@ -2172,6 +2218,7 @@ class Annotations:
     CREATE TABLE IF NOT EXISTS favorites (scope TEXT, key TEXT, added REAL, PRIMARY KEY (scope, key));
     CREATE TABLE IF NOT EXISTS tags (scope TEXT, key TEXT, tag TEXT, PRIMARY KEY (scope, key, tag));
     CREATE INDEX IF NOT EXISTS idx_tags_tag ON tags(scope, tag);
+    CREATE TABLE IF NOT EXISTS notes (scope TEXT, key TEXT, note TEXT, modified REAL, PRIMARY KEY (scope, key));
     """
 
     def __init__(self, path: str = ANNOTATIONS_PATH):
@@ -2180,6 +2227,7 @@ class Annotations:
         self.error = ""
         self._fav: dict[str, set[str]] = {}
         self._tags: dict[str, dict[str, list[str]]] = {}
+        self._notes: dict[str, dict[str, str]] = {}
 
     def _db(self) -> sqlite3.Connection:
         if self.con is None:
@@ -2204,6 +2252,7 @@ class Annotations:
         for lst in tags.values():
             lst.sort(key=normalize_text)
         self._tags[scope] = tags
+        self._notes[scope] = {k: n for k, n in con.execute("SELECT key, note FROM notes WHERE scope=?", (scope,))}
 
     # -- favoris -------------------------------------------------------------
     def is_favorite(self, scope: str, key: str) -> bool:
@@ -2250,6 +2299,35 @@ class Annotations:
     def keys_with_tag(self, scope: str, tag: str) -> set[str]:
         self._load(scope)
         return {k for k, lst in self._tags[scope].items() if tag in lst}
+
+    def rename_tag(self, scope: str, old: str, new: str) -> int:
+        """Renomme (ou fusionne) un tag sur toutes les photos ; renvoie le nombre de photos."""
+        new = clean_tag(new)
+        keys = self.keys_with_tag(scope, old)
+        for k in keys:
+            self.set_tags(scope, k, [new if t == old else t for t in self.tags_of(scope, k)])
+        return len(keys)
+
+    # -- notes personnelles ---------------------------------------------------------
+    def note_of(self, scope: str, key: str) -> str:
+        self._load(scope)
+        return self._notes[scope].get(key, "")
+
+    def set_note(self, scope: str, key: str, note: str) -> None:
+        self._load(scope)
+        note = note.strip()
+        con = self._db()
+        with con:
+            if note:
+                con.execute("INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)", (scope, key, note, time.time()))
+                self._notes[scope][key] = note
+            else:
+                con.execute("DELETE FROM notes WHERE scope=? AND key=?", (scope, key))
+                self._notes[scope].pop(key, None)
+
+    def notes(self, scope: str) -> dict[str, str]:
+        self._load(scope)
+        return dict(self._notes[scope])
 
 
 # ---------------------------------------------------------------------------
@@ -2609,7 +2687,10 @@ class CopyTask:
     """
 
     def __init__(self, items: list[tuple[Photo, str]], resolve: Callable[[Photo], Optional[str]],
-                 dest: str, forbidden: list[str]):
+                 dest: str, forbidden: list[str], pattern: str = "", convert: bool = False, max_side: int = 0):
+        self.pattern = pattern            # motif de nom (vide : nom d'origine)
+        self.convert = convert            # conversion en JPEG (HEIC, PNG, TIFF, RAW…)
+        self.max_side = max_side          # redimensionnement (0 : taille d'origine) ; implique la conversion
         self.items = items
         self.resolve = resolve
         self.dest = dest
@@ -2646,7 +2727,7 @@ class CopyTask:
 
     def run(self) -> None:
         try:
-            jobs: list[tuple[str, str, str]] = []      # source, sous-dossier, libellé
+            jobs: list[tuple[str, str, str, Photo]] = []      # source, sous-dossier, libellé, photo
             for photo, subdir in self.items:
                 if self.cancelled.is_set():
                     return
@@ -2660,7 +2741,7 @@ class CopyTask:
                 except OSError:
                     self.missing.append(label)
                     continue
-                jobs.append((src, subdir, label))
+                jobs.append((src, subdir, label, photo))
                 self.done += 1
             free = shutil.disk_usage(self.dest).free
             if self.total_bytes > free:
@@ -2671,17 +2752,46 @@ class CopyTask:
             self.total = len(jobs)
             self.done = 0
             taken: dict[str, set[str]] = {}
-            for src, subdir, label in jobs:
+            for n, (src, subdir, label, photo) in enumerate(jobs, start=1):
                 if self.cancelled.is_set():
                     break
-                self._copy_one(src, subdir, label, taken)
+                self._copy_one(src, subdir, label, taken, self._target_name(src, photo, n))
                 self.done += 1
         except Exception as exc:   # erreur inattendue : signalée sans planter l'application
             self.fatal = str(exc)
         finally:
             self.finished = True
 
-    def _copy_one(self, src: str, subdir: str, label: str, taken: dict[str, set[str]]) -> None:
+    def _target_name(self, src: str, photo: Photo, n: int) -> str:
+        stem, ext = os.path.splitext(os.path.basename(src))
+        if self.convert or self.max_side:
+            ext = ".jpg"
+        if not self.pattern:
+            return stem + ext
+        date = photo.date + 978307200 if photo.date is not None else None
+        return mexport.format_name(self.pattern, date_unix=date, caption=photo.caption, stem=stem, counter=n) + ext
+
+    def _convert(self, src: str, tmp: str) -> None:
+        """Version JPEG (orientation appliquée, EXIF conservé si possible) ; l'original n'est que lu."""
+        side = self.max_side or 100000
+        img = load_pil_image(src, side, side)
+        exif = None
+        try:
+            with Image.open(src) as orig:
+                ex = orig.getexif()
+                if ex:
+                    ex[0x0112] = 1           # orientation déjà appliquée
+                    exif = ex.tobytes()
+        except Exception:
+            exif = None
+        with open(tmp, "xb") as fh:
+            if exif:
+                img.convert("RGB").save(fh, "JPEG", quality=92, exif=exif)
+            else:
+                img.convert("RGB").save(fh, "JPEG", quality=92)
+
+    def _copy_one(self, src: str, subdir: str, label: str, taken: dict[str, set[str]],
+                  name: Optional[str] = None) -> None:
         directory = os.path.join(self.dest, subdir) if subdir else self.dest
         tmp = None
         try:
@@ -2690,18 +2800,24 @@ class CopyTask:
                 os.makedirs(directory)
                 self.created_dirs.add(directory)
             names = taken.setdefault(directory, set())
-            target = unique_path(directory, safe_filename(os.path.basename(src), "image"), names)
+            target = unique_path(directory, safe_filename(name or os.path.basename(src), "image"), names)
             tmp = target + ".iphotor-part"
             st = os.stat(src)
-            with open(src, "rb") as fsrc, open(tmp, "xb") as fdst:
-                while True:
-                    if self.cancelled.is_set():
-                        raise InterruptedError
-                    chunk = fsrc.read(1 << 20)
-                    if not chunk:
-                        break
-                    fdst.write(chunk)
-                    self.bytes_done += len(chunk)
+            if self.convert or self.max_side:
+                if self.cancelled.is_set():
+                    raise InterruptedError
+                self._convert(src, tmp)
+                self.bytes_done += st.st_size
+            else:
+                with open(src, "rb") as fsrc, open(tmp, "xb") as fdst:
+                    while True:
+                        if self.cancelled.is_set():
+                            raise InterruptedError
+                        chunk = fsrc.read(1 << 20)
+                        if not chunk:
+                            break
+                        fdst.write(chunk)
+                        self.bytes_done += len(chunk)
             try:
                 os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
             except OSError:
@@ -2715,6 +2831,8 @@ class CopyTask:
             pass
         except OSError as exc:
             self.failed.append(f"{label} : {exc.strerror or exc}")
+        except Exception as exc:          # conversion impossible (format illisible…)
+            self.failed.append(f"{label} : conversion impossible ({exc})")
         finally:
             if tmp and os.path.exists(tmp):
                 try:
@@ -3327,6 +3445,9 @@ class Theme:
         st.configure("Vertical.TScrollbar", width=12, arrowsize=0)
         st.configure("Grid.Vertical.TScrollbar", width=12, arrowsize=0)
         st.configure("Horizontal.TProgressbar", thickness=8)
+        st.configure("Thumb.Horizontal.TScale", background=c["accent_fill"], troughcolor=c["separator"],
+                     bordercolor=c["footer"], lightcolor=c["accent_fill"], darkcolor=c["accent_fill"])
+        st.map("Thumb.Horizontal.TScale", background=[("active", c["accent_hover"])])
         st.configure("Grid.Horizontal.TProgressbar", thickness=8)
         st.configure("TPanedwindow", background=c["separator"])
         # Menus Tk (barre de menus, menus contextuels)
@@ -3425,6 +3546,7 @@ class PhotoViewer:
     ACTIONS = (
         ("fav", "Favori", "heart", "Ajouter aux favoris / retirer (F)"),
         ("tags", "Tags", "tag", "Tags de la photo (T)"),
+        ("note", "Note", "file", "Note personnelle (N)"),
         ("exif", "Infos", "info", "Informations EXIF (I)"),
         ("copy", "Copier", "copy", "Copier l'image dans le presse-papiers (Ctrl+C)"),
         ("path", "Chemin", "file", "Copier le chemin du fichier (Ctrl+Maj+C)"),
@@ -3454,6 +3576,12 @@ class PhotoViewer:
         self._resize_job = None
         self._details = ""
         self._compact: Optional[bool] = None
+        self.zoom = 0.0            # 0 : ajusté à la fenêtre ; sinon facteur (1.0 = 100 %)
+        self.center = (0.5, 0.5)   # centre de la vue, en coordonnées relatives
+        self._drag = None
+        self.full_size: Optional[tuple] = None     # dimensions réelles du fichier affiché
+        self._hires_for = None
+        self._path = ""
 
         # Barre d'outils : navigation à gauche, actions sur la photo à droite
         bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_M, SPACE_S))
@@ -3498,6 +3626,8 @@ class PhotoViewer:
         self.info_details.pack(anchor="w", pady=(SPACE_XS, 0))
         self.info_comment = ttk.Label(info, text="", style="Small.TLabel", justify="left")
         self.info_comment.pack(anchor="w", pady=(2, 0))
+        self.info_note = ttk.Label(info, text="", style="Panel.TLabel", justify="left", wraplength=900,
+                                   image=icons.get("file", 14, "accent"), compound="left")
 
         # Image : fond neutre sombre, la photo reste l'élément central
         self.canvas = tk.Canvas(self.win, bg=COLORS["viewer_bg"], highlightthickness=0)
@@ -3514,9 +3644,22 @@ class PhotoViewer:
         self.win.bind("<Home>", lambda e: self.show_index(0))
         self.win.bind("<End>", lambda e: self.show_index(len(self.ids) - 1))
         for seq, action in (("<Control-c>", "copy"), ("<Control-C>", "path"), ("<Control-s>", "to"),
-                            ("<KeyPress-f>", "fav"), ("<KeyPress-t>", "tags"), ("<KeyPress-i>", "exif")):
+                            ("<KeyPress-f>", "fav"), ("<KeyPress-t>", "tags"), ("<KeyPress-i>", "exif"),
+                            ("<KeyPress-n>", "note")):
             self.win.bind(seq, lambda e, a=action: self._act(a))
         self.canvas.bind("<Button-3>", self._on_menu)
+        for seq, f in (("<Button-4>", 1.25), ("<Button-5>", 0.8)):
+            self.canvas.bind(seq, lambda e, f=f: self.zoom_by(f, e.x, e.y))
+        self.canvas.bind("<MouseWheel>", lambda e: self.zoom_by(1.25 if e.delta > 0 else 0.8, e.x, e.y))
+        self.canvas.bind("<Double-Button-1>", self._toggle_100)
+        self.canvas.bind("<ButtonPress-1>", self._press, add="+")
+        self.canvas.bind("<B1-Motion>", self._pan)
+        for seq in ("<plus>", "<KP_Add>", "<equal>"):
+            self.win.bind(seq, lambda e: self.zoom_by(1.25))
+        for seq in ("<minus>", "<KP_Subtract>"):
+            self.win.bind(seq, lambda e: self.zoom_by(0.8))
+        self.win.bind("<KeyPress-0>", lambda e: self.zoom_fit())
+        self.win.bind("<KeyPress-1>", lambda e: self.zoom_actual())
         self.canvas.tag_bind("navprev", "<Button-1>", lambda e: self.prev())
         self.canvas.tag_bind("navnext", "<Button-1>", lambda e: self.next())
         for t in ("navprev", "navnext"):
@@ -3548,7 +3691,8 @@ class PhotoViewer:
         app = self.app
         {"copy": lambda: app.copy_image(p, self.win), "path": lambda: app.copy_path(p),
          "to": lambda: app.copy_photo_to(p, self.win), "fav": lambda: app.toggle_favorite(p, self.win),
-         "tags": lambda: app.edit_tags(p, self.win), "exif": lambda: app.show_exif(p, self.win)}[action]()
+         "tags": lambda: app.edit_tags(p, self.win), "exif": lambda: app.show_exif(p, self.win),
+         "note": lambda: app.edit_note(p, self.win)}[action]()
 
     def _on_menu(self, event) -> None:
         if self.photo is not None:
@@ -3567,6 +3711,12 @@ class PhotoViewer:
                             text="Favori ✓" if fav else "Favori")
         tags = self.app.tags_of(p)
         self.info_annot.config(text=" " + "  ·  ".join(tags) if tags else "")
+        note = self.app.note_of(p)
+        self.info_note.config(text="  " + note if note else "")
+        if note and not self.info_note.winfo_ismapped():
+            self.info_note.pack(anchor="w", pady=(SPACE_XS, 0))
+        elif not note and self.info_note.winfo_ismapped():
+            self.info_note.pack_forget()
         if tags:
             self.info_annot.pack(side="right", padx=(SPACE_S, 0))
         if fav:
@@ -3670,6 +3820,7 @@ class PhotoViewer:
         p = self.photo
         self.pil = None
         self.tkimg = None
+        self.zoom, self.center, self.full_size, self._hires_for = 0.0, (0.5, 0.5), None, None
         self.request_no += 1
         if p is None:
             self._message("Photo introuvable dans l'index.")
@@ -3704,6 +3855,7 @@ class PhotoViewer:
                 note = "Rendu JPEG du fichier RAW (enregistré par Photos)"
             elif origin == "image" and "/Previews/" in path:
                 note = "Version développée (Previews)"
+            self._path = path
             self.results.put((no, img, "", note, image_size(path)))
         except Exception as exc:
             detail = "format d'image non reconnu" if "cannot identify image file" in str(exc) else str(exc)
@@ -3713,9 +3865,15 @@ class PhotoViewer:
         try:
             while True:
                 no, img, err, note, dims = self.results.get_nowait()
-                if no != self.request_no:
+                if no != self.request_no and no != "hires":
+                    continue
+                if no == "hires":
+                    if img is not None and self.pil is not None:
+                        self.pil = img
+                        self._render()
                     continue
                 if dims:
+                    self.full_size = dims
                     self.info_details.config(
                         text=f"{self._details}   ·   {dims[0]} × {dims[1]} px")
                 if img is None:
@@ -3734,6 +3892,99 @@ class PhotoViewer:
             self.win.after_cancel(self._resize_job)
         self._resize_job = self.win.after(120, self._render)
 
+    # -- zoom et panoramique --------------------------------------------------------
+    def _fit_scale(self) -> float:
+        """Échelle (par rapport aux dimensions RÉELLES du fichier) qui fait tenir la photo."""
+        cw, ch = max(self.canvas.winfo_width(), 50), max(self.canvas.winfo_height(), 50)
+        pad = SPACE_XL if min(cw, ch) > 300 else SPACE_S
+        fw, fh = self.full_size or self.pil.size
+        return min((cw - 2 * pad) / fw, (ch - 2 * pad) / fh, 1.0)
+
+    def zoom_by(self, factor: float, x: Optional[int] = None, y: Optional[int] = None) -> None:
+        if self.pil is None:
+            return
+        cur = self.zoom or self._fit_scale()
+        new = max(self._fit_scale(), min(8.0, cur * factor))
+        if x is not None and self.zoom:
+            fw, fh = self.full_size or self.pil.size
+            cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+            cx, cy = self.center
+            px, py = cx + (x - cw / 2) / (fw * cur), cy + (y - ch / 2) / (fh * cur)   # point visé
+            self.center = (px - (x - cw / 2) / (fw * new), py - (y - ch / 2) / (fh * new))
+        self.zoom = 0.0 if new <= self._fit_scale() + 1e-6 else new
+        self._clamp()
+        self._need_hires()
+        self._render()
+
+    def zoom_fit(self) -> None:
+        self.zoom, self.center = 0.0, (0.5, 0.5)
+        self._render()
+
+    def zoom_actual(self) -> None:
+        if self.pil is None:
+            return
+        self.zoom = 1.0 if self._fit_scale() < 1.0 else 0.0
+        self._clamp()
+        self._need_hires()
+        self._render()
+
+    def _toggle_100(self, event) -> None:
+        if self.pil is None or self.canvas.find_withtag("current") and \
+                any(t in ("navprev", "navnext") for t in self.canvas.gettags("current")):
+            return
+        if self.zoom:
+            self.zoom_fit()
+        elif self._fit_scale() < 1.0:
+            fw, fh = self.full_size or self.pil.size
+            cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+            s = self._fit_scale()
+            iw, ih = fw * s, fh * s
+            self.center = (min(1, max(0, (event.x - (cw - iw) / 2) / iw)), min(1, max(0, (event.y - (ch - ih) / 2) / ih)))
+            self.zoom_actual()
+
+    def _press(self, event) -> None:
+        self._drag = (event.x, event.y, self.center)
+        self.canvas.configure(cursor="fleur" if self.zoom else "")
+
+    def _pan(self, event) -> None:
+        if not self.zoom or self._drag is None or self.pil is None:
+            return
+        x0, y0, (cx, cy) = self._drag
+        fw, fh = self.full_size or self.pil.size
+        self.center = (cx - (event.x - x0) / (fw * self.zoom), cy - (event.y - y0) / (fh * self.zoom))
+        self._clamp()
+        if not self._resize_job:
+            self._resize_job = self.win.after(16, self._render)
+
+    def _clamp(self) -> None:
+        if not self.zoom or self.pil is None:
+            self.center = (0.5, 0.5)
+            return
+        fw, fh = self.full_size or self.pil.size
+        cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+        hx = min(0.5, cw / (2 * fw * self.zoom))
+        hy = min(0.5, ch / (2 * fh * self.zoom))
+        self.center = (min(1 - hx, max(hx, self.center[0])), min(1 - hy, max(hy, self.center[1])))
+
+    def _need_hires(self) -> None:
+        """Recharge le fichier en pleine résolution si le zoom dépasse la résolution chargée."""
+        if not self.zoom or self.pil is None or not self._path or self._hires_for == self.request_no:
+            return
+        fw, fh = self.full_size or self.pil.size
+        if self.pil.size[0] >= min(fw, 12000) - 2:
+            return
+        self._hires_for = self.request_no
+        no, path = self.request_no, self._path
+
+        def work():
+            try:
+                img = load_pil_image(path, 12000, 12000)
+                if no == self.request_no:
+                    self.results.put(("hires", img, "", "", None))
+            except Exception:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
     def _render(self) -> None:
         self._resize_job = None
         if self.pil is None:
@@ -3741,12 +3992,28 @@ class PhotoViewer:
         cw, ch = max(self.canvas.winfo_width(), 50), max(self.canvas.winfo_height(), 50)
         pad = SPACE_XL if min(cw, ch) > 300 else SPACE_S
         iw, ih = self.pil.size
-        scale = min((cw - 2 * pad) / iw, (ch - 2 * pad) / ih, 1.0)
-        size = (max(1, int(iw * scale)), max(1, int(ih * scale)))
-        img = self.pil if size == self.pil.size else self.pil.resize(size, Image.BILINEAR)
+        fw, fh = self.full_size or (iw, ih)
+        if self.zoom:
+            k = iw / fw                        # pixels chargés par pixel réel
+            s = self.zoom / k                  # échelle à appliquer à l'image chargée
+            vw, vh = min(iw, cw / s), min(ih, ch / s)
+            x0 = min(max(0, self.center[0] * iw - vw / 2), iw - vw)
+            y0 = min(max(0, self.center[1] * ih - vh / 2), ih - vh)
+            crop = self.pil.crop((int(x0), int(y0), int(x0 + vw), int(y0 + vh)))
+            size = (max(1, int(crop.width * s)), max(1, int(crop.height * s)))
+            img = crop.resize(size, Image.NEAREST if s >= 2 else Image.BILINEAR)
+        else:
+            scale = min((cw - 2 * pad) / iw, (ch - 2 * pad) / ih, 1.0)
+            size = (max(1, int(iw * scale)), max(1, int(ih * scale)))
+            img = self.pil if size == self.pil.size else self.pil.resize(size, Image.BILINEAR)
         self.tkimg = ImageTk.PhotoImage(img)
         self.canvas.delete("all")
         self.canvas.create_image(cw // 2, ch // 2, image=self.tkimg, anchor="center")
+        if self.zoom:
+            label = f"{round(self.zoom * 100)} %"
+            w = self.app.font_small.measure(label) + 20
+            self.canvas.create_image(cw - pad, pad, image=self.app.pill_image(w, 24), anchor="ne")
+            self.canvas.create_text(cw - pad - w // 2, pad + 12, text=label, fill="#FFFFFF", font=self.app.font_small)
         note = getattr(self, "note", "")
         if note:
             video = bool(self.photo and self.photo.is_video)
@@ -3857,7 +4124,7 @@ class LibraryDialog:
         name = os.path.basename(path.rstrip("/")) or path
         name = re.sub(r"\.photo(s)?library$", "", name)
         tags = ()
-        if kind == LIB_PHOTOS_NEW:
+        if kind == LIB_PHOTOS_NEW and not os.path.isfile(os.path.join(path, "database", "Photos.sqlite")):
             tags = ("disabled",)
         elif os.path.abspath(path) == self.app.library.root:
             tags = ("current",)
@@ -3892,12 +4159,12 @@ class LibraryDialog:
             return
         for path, kind in found:
             self._add("found", path, kind)
-        n = sum(1 for _p, k in found if k in (LIB_IPHOTO, LIB_PHOTOS))
+        n = sum(1 for _p, k in found if k in (LIB_IPHOTO, LIB_PHOTOS, LIB_PHOTOS_NEW))
         self.scan_label.config(text=f"{plural(n, 'bibliothèque lisible trouvée', 'bibliothèques lisibles trouvées')}"
                                if found else "Aucune bibliothèque trouvée : utilisez « Parcourir… ».")
         self.btn_scan.state(["!disabled"])
         first = next((iid for iid, (p, k) in self.paths.items()
-                      if k in (LIB_IPHOTO, LIB_PHOTOS) and os.path.abspath(p) != self.app.library.root), None)
+                      if k in (LIB_IPHOTO, LIB_PHOTOS, LIB_PHOTOS_NEW) and os.path.abspath(p) != self.app.library.root), None)
         if first and not self.tree.selection():
             self.tree.selection_set(first)
             self.tree.focus(first)
@@ -3920,13 +4187,19 @@ class LibraryDialog:
     def _try_open(self, path: str) -> None:
         kind = library_kind(path)
         if kind == LIB_PHOTOS_NEW:
-            messagebox.showwarning(
-                "Format non pris en charge",
-                "Ce dossier est une bibliothèque de l'application Photos 5 ou plus récente "
-                "(macOS 10.15 et suivants, base Photos.sqlite).\n\n"
-                "iphotor lit les bibliothèques iPhoto et celles des versions 1 à 4 de Photos "
-                "(macOS 10.10 à 10.14).", parent=self.win)
-            return
+            if not os.path.isfile(os.path.join(path, "database", "Photos.sqlite")):
+                messagebox.showwarning("Bibliothèque incomplète", "Cette bibliothèque Photos ne contient pas de base "
+                                       "database/Photos.sqlite lisible.", parent=self.win)
+                return
+            if not messagebox.askokcancel(
+                    "Photos 5 et suivants — lecture expérimentale",
+                    "Cette bibliothèque vient de l'application Photos 5 ou plus récente (macOS 10.15+).\n\n"
+                    "iphotor en lit une partie : photos, vidéos, albums, dossiers, favoris et moments. "
+                    "Les visages, mots-clés, albums intelligents et photos iCloud non téléchargées ne sont "
+                    "pas lus. Le format interne d'Apple change selon les versions : si des données semblent "
+                    "incorrectes, elles le sont peut-être.\n\nLa bibliothèque n'est jamais modifiée. Continuer ?",
+                    parent=self.win):
+                return
         if kind is None:
             if not os.path.exists(path):
                 msg = f"Ce dossier est inaccessible :\n{path}\n\nLe disque est peut-être débranché."
@@ -4147,6 +4420,28 @@ class CopyDialog(_Dialog):
                             variable=self.orig_var, value=False).pack(anchor="w")
             ttk.Radiobutton(b, text="Fichier original (tel que sorti de l'appareil, RAW compris)",
                             variable=self.orig_var, value=True).pack(anchor="w")
+        ttk.Label(b, text="NOMS ET FORMAT", style="Section.TLabel").pack(anchor="w", pady=(SPACE_M, 2))
+        prow = ttk.Frame(b, style="Panel.TFrame")
+        prow.pack(fill="x")
+        self.rename_var = tk.BooleanVar(value=bool(st.copy_pattern))
+        ttk.Checkbutton(prow, text="Renommer selon le motif", variable=self.rename_var).pack(side="left")
+        self.pattern_var = tk.StringVar(value=st.copy_pattern or "{date}_{legende}")
+        pe = ttk.Entry(prow, textvariable=self.pattern_var, width=30)
+        pe.pack(side="left", padx=(SPACE_S, 0), fill="x", expand=True)
+        pe.bind("<FocusIn>", lambda e: self.rename_var.set(True))
+        ttk.Label(b, text=mexport.PATTERN_HELP, style="Small.TLabel", wraplength=560, justify="left").pack(
+            anchor="w", padx=(26, 0))
+        crow = ttk.Frame(b, style="Panel.TFrame")
+        crow.pack(fill="x", pady=(4, 0))
+        self.convert_var = tk.BooleanVar(value=st.copy_convert)
+        ttk.Checkbutton(crow, text="Convertir en JPEG (HEIC, PNG, TIFF, RAW…)", variable=self.convert_var).pack(side="left")
+        self.resize_var = tk.BooleanVar(value=bool(st.copy_max_side))
+        ttk.Checkbutton(crow, text="Réduire, côté max.", variable=self.resize_var).pack(side="left", padx=(SPACE_L, 0))
+        self.side_var = tk.StringVar(value=str(st.copy_max_side or 2048))
+        sb = ttk.Combobox(crow, textvariable=self.side_var, width=6, values=("1024", "1600", "2048", "3000", "4096"))
+        sb.pack(side="left", padx=(SPACE_S, 0))
+        sb.bind("<FocusIn>", lambda e: self.resize_var.set(True))
+        ttk.Label(crow, text="px", style="Muted.TLabel").pack(side="left", padx=(4, 0))
         self.open_var = tk.BooleanVar(value=st.copy_open)
         ttk.Checkbutton(b, text="Ouvrir le dossier de destination à la fin",
                         variable=self.open_var).pack(anchor="w", pady=(8, 0))
@@ -4184,10 +4479,20 @@ class CopyDialog(_Dialog):
             return
         dest = os.path.abspath(dest)
         st = self.app.settings
+        pattern = self.pattern_var.get().strip() if self.rename_var.get() else ""
+        side = 0
+        if self.resize_var.get():
+            try:
+                side = max(64, int(self.side_var.get()))
+            except ValueError:
+                messagebox.showwarning("Taille", "Indiquez une taille en pixels (par exemple 2048).", parent=self.win)
+                return
         st.copy_dest, st.copy_original, st.copy_open = dest, bool(self.orig_var.get()), bool(self.open_var.get())
+        st.copy_pattern, st.copy_convert, st.copy_max_side = pattern, bool(self.convert_var.get()), side
         st.save()
         self.result = {"dest": dest, "subdir": self.subdir_name if self.sub_var.get() else "",
-                       "original": bool(self.orig_var.get()), "open": bool(self.open_var.get())}
+                       "original": bool(self.orig_var.get()), "open": bool(self.open_var.get()),
+                       "pattern": pattern, "convert": bool(self.convert_var.get()), "max_side": side}
         self.win.destroy()
 
 
@@ -4376,6 +4681,39 @@ class TextDialog(_Dialog):
             messagebox.showwarning("Nom vide", "Saisissez un nom.", parent=self.win)
             return
         self.result = v
+        self.win.destroy()
+
+
+class NoteDialog(_Dialog):
+    """Note personnelle sur une photo (enregistrée par iphotor, jamais dans la photo)."""
+
+    def __init__(self, app, parent, photo: Photo, current: str):
+        super().__init__(app, parent, "Note personnelle — iphotor", "Note personnelle",
+                         f"{safe_text(photo.filename or photo.label)} — enregistrée dans iphotor ; la photo et la "
+                         "bibliothèque ne sont pas modifiées.", icon="file")
+        self.result: Optional[str] = None
+        self.win.resizable(True, True)
+        self.text = tk.Text(self.body, width=60, height=8, wrap="word", font=app.font, relief="flat",
+                            bg=COLORS["field"], fg=COLORS["text"], insertbackground=COLORS["text"],
+                            highlightthickness=1, highlightbackground=COLORS["field_border"],
+                            highlightcolor=COLORS["accent"], padx=8, pady=6)
+        self.text.pack(fill="both", expand=True)
+        self.text.insert("1.0", current)
+        self.buttons("Enregistrer", self.ok)
+        if current:
+            ttk.Button(self.footer, text="Supprimer la note", command=self.delete).pack(side="left")
+        self.win.bind("<Escape>", lambda e: self.win.destroy())
+        self.win.bind("<Control-Return>", lambda e: self.ok())
+        self._grab()
+        self.text.focus_set()
+        self.win.wait_window()
+
+    def ok(self) -> None:
+        self.result = self.text.get("1.0", "end").strip()
+        self.win.destroy()
+
+    def delete(self) -> None:
+        self.result = ""
         self.win.destroy()
 
 
@@ -4798,6 +5136,8 @@ class ExportDialog(_Dialog):
         row.pack(anchor="w", pady=(SPACE_XS, SPACE_M))
         ttk.Radiobutton(row, text="CSV (séparateur « ; », UTF-8)", value="csv", variable=self.fmt).pack(side="left")
         ttk.Radiobutton(row, text="JSON", value="json", variable=self.fmt).pack(side="left", padx=(SPACE_L, 0))
+        ttk.Radiobutton(row, text="Galerie HTML (page + images réduites)", value="html",
+                        variable=self.fmt).pack(side="left", padx=(SPACE_L, 0))
         hdr = ttk.Frame(b, style="Panel.TFrame")
         hdr.pack(fill="x")
         ttk.Label(hdr, text="CHAMPS", style="Section.TLabel").pack(side="left")
@@ -4828,6 +5168,21 @@ class ExportDialog(_Dialog):
             return
         fmt = self.fmt.get()
         start = self.app.settings.copy_dest if os.path.isdir(self.app.settings.copy_dest or "") else os.path.expanduser("~")
+        if fmt == "html":
+            folder = filedialog.askdirectory(parent=self.win, title="Dossier où créer la galerie", initialdir=start,
+                                             mustexist=True)
+            if not folder:
+                return
+            dest = unique_path(folder, "Galerie iphotor " + _dt.datetime.now().strftime("%Y-%m-%d %Hh%M"))
+            try:
+                storage.assert_outside(dest, self.app._protected_roots())
+            except PermissionError as exc:
+                messagebox.showerror("Export impossible", str(exc), parent=self.win)
+                return
+            scope = self.scope.get()
+            self.win.destroy()
+            self.app.export_gallery(scope, dest)
+            return
         path = filedialog.asksaveasfilename(parent=self.win, title="Fichier d'export", initialdir=start,
                                             initialfile=f"iphotor-metadonnees.{fmt}", defaultextension=f".{fmt}",
                                             filetypes=[("CSV", "*.csv")] if fmt == "csv" else [("JSON", "*.json")])
@@ -5199,13 +5554,13 @@ class CompareWindow:
         self.canvases = [tk.Canvas(self.area, bg=COLORS["viewer_bg"], highlightthickness=0) for _ in range(2)]
         for cv in self.canvases:
             cv._viewer = True
-            cv.bind("<Configure>", lambda e: self._schedule())
-            cv.bind("<Button-4>", lambda e: self._wheel(e, 1.25))
-            cv.bind("<Button-5>", lambda e: self._wheel(e, 0.8))
-            cv.bind("<MouseWheel>", lambda e: self._wheel(e, 1.25 if e.delta > 0 else 0.8))
+            cv.bind("<Configure>", lambda e=None: self._schedule())
+            cv.bind("<Button-4>", lambda e=None: self._wheel(e, 1.25))
+            cv.bind("<Button-5>", lambda e=None: self._wheel(e, 0.8))
+            cv.bind("<MouseWheel>", lambda e=None: self._wheel(e, 1.25 if getattr(e, "delta", 1) > 0 else 0.8))
             cv.bind("<ButtonPress-1>", self._press)
             cv.bind("<B1-Motion>", self._motion)
-        self.win.bind("<Escape>", lambda e: self.win.destroy())
+        self.win.bind("<Escape>", lambda e=None: self.win.destroy())
         self._fill_table()
         for i, (_label, path, _key) in enumerate(self.items):
             threading.Thread(target=self._load, args=(i, path), daemon=True).start()
@@ -5811,6 +6166,10 @@ class MainWindow:
         self._watch_count = 0
         self._watch_busy = False
         self._folder_sig: Optional[dict] = None
+        self._missing_count: Optional[int] = None
+        self._missing_ids: Optional[list] = None
+        self._tag_popup = None
+        self.set_thumb_size(self.settings.thumb_size, reload=False)
 
         self._setup_style()
         self._build_ui()
@@ -5846,6 +6205,37 @@ class MainWindow:
         except tk.TclError:
             pass
 
+    # -- taille des vignettes -----------------------------------------------------------
+    def set_thumb_size(self, size: int, reload: bool = True) -> None:
+        size = max(100, min(400, int(size)))
+        self.thumb = size
+        self.tile_w = size + 24
+        self.tile_h = size + 68
+        ThumbnailLoader.size = size
+        if reload:
+            self.settings.thumb_size = size
+            self.settings.save()
+            self._layout_job = None
+            if self.page_photos:
+                self.loader.cancel_pending()
+                self.generation += 1
+                self.tile_images.clear()
+                self._requested = set()
+                self._layout()
+                if self._continuous():
+                    return
+                gen = self.generation
+                for i, p in enumerate(self.page_photos):
+                    if p is not None:
+                        self.loader.request(gen, i, p)
+
+    def _on_thumb_scale(self, value) -> None:
+        v = int(float(value))
+        self.thumb_label.config(text=f"{v} px")
+        if self._thumb_job:
+            self.root.after_cancel(self._thumb_job)
+        self._thumb_job = self.root.after(250, lambda: self.set_thumb_size(v))
+
     # -- images composées (vignettes, badges, surimpressions) ----------------------------
     def _custom(self, key: str, build: Callable):
         """Image mise en cache ; build() est rappelée lors d'un changement de thème."""
@@ -5867,12 +6257,12 @@ class MainWindow:
             if selected:
                 border = c["accent"]
             shadow = None if dark else (c["shadow"], 26 if base == "normal" else 46, 3 if base == "normal" else 5)
-            return rounded_image(TILE_W, TILE_H, 10, fill, border, 2 if (base == "current" or selected) else 1,
+            return rounded_image(self.tile_w, self.tile_h, 10, fill, border, 2 if (base == "current" or selected) else 1,
                                  bg=c["bg"], shadow=shadow, inset=5)
-        return self._custom(f"card:{state}", build)
+        return self._custom(f"card:{state}:{self.thumb}", build)
 
     def well_image(self):
-        return self._custom("well", lambda: rounded_image(THUMB_SIZE, THUMB_SIZE, 7, COLORS["well"], None,
+        return self._custom(f"well:{self.thumb}", lambda: rounded_image(self.thumb, self.thumb, 7, COLORS["well"], None,
                                                           bg=COLORS["card"]))
 
     def pill_image(self, w: int, h: int = 20, color: str = "#10141B", alpha: int = 170):
@@ -6057,6 +6447,9 @@ class MainWindow:
                                command=lambda: self.set_theme("dark" if self.theme_var.get() else "light"))
         m_view.add_separator()
         m_view.add_command(label="Chronologie", command=lambda: self._select_tree_entry("timeline"))
+        self.continuous_var = tk.BooleanVar(value=self.settings.continuous)
+        m_view.add_checkbutton(label="Défilement continu (sans pagination)", variable=self.continuous_var,
+                               command=self.toggle_continuous)
         self.watch_var = tk.BooleanVar(value=self.settings.folder_watch)
         m_view.add_checkbutton(label="Surveiller le dossier ouvert (toutes les 30 s)", variable=self.watch_var,
                                command=self.toggle_folder_watch)
@@ -6080,6 +6473,7 @@ class MainWindow:
         m_help = tk.Menu(menubar, tearoff=False)
         m_help.add_command(label="Raccourcis clavier", command=self.show_shortcuts)
         m_help.add_command(label="Diagnostic", command=self.show_diagnostic)
+        m_help.add_command(label="À propos de la photothèque", command=self.about_library)
         m_help.add_command(label="À propos", command=self.show_about)
         menubar.add_cascade(label="Aide", menu=m_help)
         root.config(menu=menubar)
@@ -6090,7 +6484,8 @@ class MainWindow:
         root.bind("<Control-S>", lambda e: self.copy_selected_tree_item())
         # Raccourcis portant sur la vignette survolée (fenêtre principale uniquement)
         for seq, action in (("<Control-c>", "copy"), ("<Control-C>", "path"), ("<Control-s>", "to"),
-                            ("<KeyPress-f>", "fav"), ("<KeyPress-t>", "tags"), ("<KeyPress-i>", "exif")):
+                            ("<KeyPress-f>", "fav"), ("<KeyPress-t>", "tags"), ("<KeyPress-i>", "exif"),
+                            ("<KeyPress-n>", "note"), ("<KeyPress-b>", "basket")):
             root.bind(seq, lambda e, a=action: self._grid_shortcut(a))
         root.bind_all("<Control-f>", lambda e: self.search_entry.focus_set())
         root.bind_all("<Control-F>", lambda e: self.open_advanced_search())
@@ -6147,7 +6542,12 @@ class MainWindow:
         self.search_entry = ttk.Entry(self.search_box, textvariable=self.search_var, width=26, style="Search.TEntry")
         self.search_entry.pack(side="left", fill="x", expand=True)
         self.search_entry.bind("<Return>", lambda e: self.do_search())
-        self.search_entry.bind("<Escape>", lambda e: self.clear_search())
+        self.search_entry.bind("<Escape>", lambda e: (self._hide_tag_popup(), self.clear_search()))
+        self.search_entry.bind("<KeyRelease>", self._on_search_key, add="+")
+        self.search_entry.bind("<Down>", lambda e: self._tag_nav(1))
+        self.search_entry.bind("<Up>", lambda e: self._tag_nav(-1))
+        self.search_entry.bind("<FocusOut>", lambda e: self.root.after(200, self._hide_tag_popup), add="+")
+        Tooltip(self.search_entry, "Texte libre, ou #tag pour afficher les photos d'un tag (autocomplétion)")
         self.btn_clear = ttk.Button(self.search_box, image=ic.get("close", 14, "muted"), style="SearchClear.TButton",
                                     command=self.clear_search, takefocus=False)
         self.btn_clear.pack(side="left")
@@ -6177,6 +6577,14 @@ class MainWindow:
                        style="StatusIcon.TLabel", padding=(SPACE_S, 4))
         ro.pack(side="right")
         Tooltip(ro, "Les bibliothèques et les dossiers consultés ne sont jamais modifiés.")
+        self._thumb_job = None
+        self.thumb_label = ttk.Label(status_bar, text=f"{self.thumb} px", style="Status.TLabel", width=6)
+        self.thumb_label.pack(side="right", padx=(0, SPACE_M))
+        self.thumb_scale = ttk.Scale(status_bar, from_=100, to=400, orient="horizontal", length=120,
+                                     value=self.thumb, command=self._on_thumb_scale, style="Thumb.Horizontal.TScale")
+        self.thumb_scale.pack(side="right", padx=(SPACE_S, 2))
+        Tooltip(self.thumb_scale, "Taille des vignettes (100 à 400 px)")
+        ttk.Label(status_bar, image=ic.get("photos", 12, "muted"), style="StatusIcon.TLabel").pack(side="right")
         self.sel_label = ttk.Label(status_bar, text="", style="Status.TLabel", padding=(SPACE_M, 4))
         self.sel_label.pack(side="right")
         status = ttk.Label(status_bar, textvariable=self.status_var, style="Status.TLabel", anchor="w",
@@ -6246,6 +6654,15 @@ class MainWindow:
         self.header = header
         nav = ttk.Frame(header, style="Header.TFrame")
         nav.pack(side="right", anchor="n")
+        self.lib_sort = ttk.Frame(header, style="Header.TFrame")
+        ttk.Label(self.lib_sort, text="Trier", style="HeaderMuted.TLabel").pack(side="left", padx=(0, SPACE_S))
+        self.lib_sort_var = tk.StringVar(value=dict((v, k) for k, v in self.LIB_SORTS).get(
+            self.settings.library_sort or None, self.LIB_SORTS[0][0]))
+        self.lib_sort_box = ttk.Combobox(self.lib_sort, textvariable=self.lib_sort_var, state="readonly", width=22,
+                                         values=[k for k, _v in self.LIB_SORTS])
+        self.lib_sort_box.pack(side="left")
+        self.lib_sort_box.bind("<<ComboboxSelected>>", self._on_lib_sort)
+        self.lib_sort.pack(side="right", anchor="n", padx=(0, SPACE_L))
         self.btn_prev = ttk.Button(nav, text="Précédent", compound="left",
                                    image=(ic.get("chev_left", 16, "text"), "disabled", ic.get("chev_left", 16, "faint")),
                                    style="TButton", command=self.prev_page)
@@ -6310,6 +6727,7 @@ class MainWindow:
         sbtn("Tag", "tag", self.batch_add_tags, "Ajouter un ou plusieurs tags")
         sbtn("", "close", self.batch_remove_tag, "Retirer un tag de la sélection")
         sbtn("Album virtuel", "album", self.add_to_virtual_album, "Ajouter à un album virtuel (références)")
+        sbtn("Panier", "folder_arrow", self.add_to_basket, "Ajouter au panier d'export (B)")
         sbtn("Copier vers…", "folder_arrow", self.batch_copy, "Copier les fichiers vers un dossier")
         sbtn("Exporter", "file", lambda: ExportDialog(self, self.root, "selection"), "Exporter les métadonnées")
         sbtn("Infos", "info", self.batch_properties, "Propriétés communes de la sélection")
@@ -6334,7 +6752,11 @@ class MainWindow:
         self.canvas = tk.Canvas(grid_frame, bg=COLORS["bg"], highlightthickness=0)
         gsb = ttk.Scrollbar(grid_frame, orient="vertical", command=self.canvas.yview,
                             style="Grid.Vertical.TScrollbar")
-        self.canvas.configure(yscrollcommand=gsb.set)
+        self._grid_sb = gsb
+        self._more_job = None
+        self._visible_job = None
+        self._requested: set = set()
+        self.canvas.configure(yscrollcommand=self._on_grid_scroll)
         self.canvas.pack(side="left", fill="both", expand=True, padx=(SPACE_S, 0))
         gsb.pack(side="right", fill="y")
         body.add(content, minsize=420)
@@ -6357,6 +6779,22 @@ class MainWindow:
         self.progress = ttk.Progressbar(grid_frame, mode="indeterminate", length=260,
                                         style="Grid.Horizontal.TProgressbar")
         self._update_nav()
+
+    LIB_SORTS = (("Ordre de la vue", None), ("Date (anciennes d'abord)", "date_asc"),
+                 ("Date (récentes d'abord)", "date_desc"), ("Note (meilleures d'abord)", "rating"),
+                 ("Nom de fichier", "name"))
+
+    def _on_lib_sort(self, _e=None) -> None:
+        self.lib_sort_box.selection_clear()
+        order = dict(self.LIB_SORTS).get(self.lib_sort_var.get())
+        self.settings.library_sort = order or ""
+        self.settings.save()
+        if isinstance(self.photos, PhotoManager):
+            self.photos.order = order
+            if self.view.kind not in ("empty", "timeline"):
+                self.view_ids = None
+                self.page_no = 0
+                self.load_page()
 
     def _search_focus(self, focused: bool) -> None:
         self.search_box.configure(style="SearchFocus.TFrame" if focused else "Search.TFrame")
@@ -6458,6 +6896,7 @@ class MainWindow:
         self._timeline = None
         self._disk_ok = None
         self._adv_views = {}
+        self._missing_count = self._missing_ids = None
         self._rebuild_recent_menu()
         self._update_title()
         self.search_var.set("")
@@ -6559,6 +6998,11 @@ class MainWindow:
             fr.pack_forget()
         if self.btn_back.winfo_ismapped():
             self.btn_back.pack_forget()
+        if self.mode == MODE_LIBRARY:
+            if not self.lib_sort.winfo_ismapped():
+                self.lib_sort.pack(side="right", anchor="n", padx=(0, SPACE_L), before=self.header_left)
+        elif self.lib_sort.winfo_ismapped():
+            self.lib_sort.pack_forget()
         if self.mode == MODE_FOLDER:
             self.ftree_frame.pack(fill="both", expand=True)
             self.scope.pack_forget()
@@ -6963,6 +7407,7 @@ class MainWindow:
             self.library.set_mac_root(meta.get("archive_path", ""))
             self.albums = AlbumManager(self.con)
             self.photos = PhotoManager(self.con)
+            self.photos.order = self.settings.library_sort or None
         except sqlite3.Error as exc:
             self._close_db()
             self._show_grid_message(f"L'index local est endommagé ({exc}).\n"
@@ -7082,6 +7527,8 @@ class MainWindow:
         handled = True
         if iid == "timeline":
             self.show_timeline("years", push=False)
+        elif iid == "missing":
+            self.show_missing_files()
         elif iid == "adv":
             v = self._adv_views.get("adv")
             if isinstance(v, View):
@@ -7217,20 +7664,95 @@ class MainWindow:
             self._update_back()
 
     def page_count(self) -> int:
+        if self._continuous():
+            return 1
         return max(1, (self.total + PAGE_SIZE - 1) // PAGE_SIZE)
 
+    # -- défilement continu (chargement progressif, vignettes limitées à la zone visible) ----
+    def _continuous(self) -> bool:
+        return bool(self.settings.continuous) and self.view.kind != "timeline"
+
+    def toggle_continuous(self) -> None:
+        self.settings.continuous = bool(self.continuous_var.get())
+        self.settings.save()
+        self.page_no = 0
+        if self.photos is not None and self.view.kind not in ("empty",):
+            self.load_page()
+        self._set_status("Défilement continu activé : les photos se chargent au fil du défilement."
+                         if self.settings.continuous else "Pagination par 100 photos rétablie.")
+
+    def _on_grid_scroll(self, first: str, last: str) -> None:
+        self._grid_sb.set(first, last)
+        if not self._continuous() or not self.page_photos:
+            return
+        if float(last) > 0.85 and len(self.page_photos) < self.total and not self._more_job:
+            self._more_job = self.root.after_idle(self._load_more)
+        if self._visible_job:
+            self.root.after_cancel(self._visible_job)
+        self._visible_job = self.root.after(80, self._request_visible)
+
+    def _load_more(self) -> None:
+        self._more_job = None
+        if not self._continuous() or self.photos is None or len(self.page_photos) >= self.total:
+            return
+        start = len(self.page_photos)
+        try:
+            more = self.photos.page(self.view, start, PAGE_SIZE)
+        except sqlite3.Error:
+            return
+        self.page_photos.extend(more)
+        for i in range(start, len(self.page_photos)):
+            self._draw_tile(i, self.page_photos[i])
+        rows = (len(self.page_photos) + self._columns() - 1) // self._columns()
+        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), rows * self.tile_h + 16))
+        self._update_nav()
+        self._request_visible()
+
+    def _request_visible(self) -> None:
+        """Demande les vignettes proches de la zone visible ; libère les plus éloignées."""
+        self._visible_job = None
+        if not self.page_photos:
+            return
+        cols = self._columns()
+        y0 = self.canvas.canvasy(0)
+        h = max(1, self.canvas.winfo_height())
+        first = max(0, int((y0 - 2 * h) // self.tile_h) * cols)
+        last = min(len(self.page_photos), int((y0 + 3 * h) // self.tile_h + 1) * cols)
+        gen = self.generation
+        for i in range(first, last):
+            if i not in self.tile_images and i not in self._requested and self.page_photos[i] is not None:
+                self._requested.add(i)
+                self.loader.request(gen, i, self.page_photos[i])
+        if len(self.tile_images) > 700:
+            keep_lo, keep_hi = first - 300, last + 300
+            for i in [k for k in self.tile_images if k < keep_lo or k > keep_hi]:
+                del self.tile_images[i]
+                self._requested.discard(i)
+                self._redraw_tile(i)
+
     def prev_page(self) -> None:
+        if self._continuous():
+            self.canvas.yview_scroll(-1, "pages")
+            return
         if self.page_no > 0:
             self.page_no -= 1
             self.load_page()
 
     def next_page(self) -> None:
+        if self._continuous():
+            self.canvas.yview_scroll(1, "pages")
+            return
         if self.page_no < self.page_count() - 1:
             self.page_no += 1
             self.load_page()
 
     def _update_nav(self) -> None:
         pc = self.page_count()
+        if self._continuous() and self.total:
+            self.page_label.config(text=f"{format_count(len(self.page_photos))} / {format_count(self.total)}")
+            self.btn_prev.state(["!disabled"])
+            self.btn_next.state(["!disabled"])
+            return
         self.page_label.config(text=f"Page {self.page_no + 1} / {pc}" if self.total else "")
         self.btn_prev.state(["!disabled"] if self.page_no > 0 else ["disabled"])
         self.btn_next.state(["!disabled"] if self.page_no < pc - 1 else ["disabled"])
@@ -7242,6 +7764,7 @@ class MainWindow:
         self.tile_images.clear()    # libère les images de la page précédente
         self.page_photos = []
         self.hover_index = None
+        self._requested = set()
 
     def load_page(self, message: str = "") -> None:
         self._clear_grid()
@@ -7285,18 +7808,22 @@ class MainWindow:
             return
         self.canvas.yview_moveto(0)
         self._layout()
+        if self._continuous():
+            self._update_nav()
+            self.root.after_idle(self._request_visible)
+            return
         gen = self.generation
         for i, p in enumerate(self.page_photos):
             self.loader.request(gen, i, p)
 
     def _columns(self) -> int:
-        return max(1, (self.canvas.winfo_width() - 10) // TILE_W)
+        return max(1, (self.canvas.winfo_width() - 10) // self.tile_w)
 
     def _tile_origin(self, index: int) -> tuple[int, int]:
         cols = self._columns()
         width = self.canvas.winfo_width()
-        margin = max(5, (width - cols * TILE_W) // 2)
-        return margin + (index % cols) * TILE_W, 4 + (index // cols) * TILE_H
+        margin = max(5, (width - cols * self.tile_w) // 2)
+        return margin + (index % cols) * self.tile_w, 4 + (index // cols) * self.tile_h
 
     def _layout(self) -> None:
         """Dessine (ou redessine) toutes les vignettes de la page."""
@@ -7310,7 +7837,9 @@ class MainWindow:
             else:
                 self._draw_tile(i, p)
         rows = (len(self.page_photos) + self._columns() - 1) // self._columns()
-        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), rows * TILE_H + 16))
+        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), rows * self.tile_h + 16))
+        if self._continuous():
+            self.root.after_idle(self._request_visible)
 
     def _truncate(self, text: str, font, width: int) -> str:
         if font.measure(text) <= width:
@@ -7333,13 +7862,13 @@ class MainWindow:
         look = self._tile_look(i)
         c.create_image(x, y, image=self.card_image(look), anchor="nw", tags=(tag, f"bg{i}"))
         # Zone de la miniature : carré neutre, photo centrée (proportions respectées)
-        wx, wy = x + (TILE_W - THUMB_SIZE) // 2, y + 12
-        cx, cy = wx + THUMB_SIZE // 2, wy + THUMB_SIZE // 2
+        wx, wy = x + (self.tile_w - self.thumb) // 2, y + 12
+        cx, cy = wx + self.thumb // 2, wy + self.thumb // 2
         c.create_image(wx, wy, image=self.well_image(), anchor="nw", tags=(tag,))
-        img_box = (wx, wy, wx + THUMB_SIZE, wy + THUMB_SIZE)
+        img_box = (wx, wy, wx + self.thumb, wy + self.thumb)
         if isinstance(state, dict) and state.get("img") is not None:
             c.create_image(cx, cy, image=state["img"], anchor="center", tags=(tag,))
-            iw, ih = state.get("size", (THUMB_SIZE, THUMB_SIZE))
+            iw, ih = state.get("size", (self.thumb, self.thumb))
             img_box = (cx - iw // 2, cy - ih // 2, cx + iw // 2, cy + ih // 2)
         else:
             icon, label = "photos", ""
@@ -7374,15 +7903,15 @@ class MainWindow:
         if isinstance(state, dict) and state.get("exists") is False:
             text = "Fichier introuvable"
             w = self.font_badge.measure(text) + 34
-            c.create_image(cx, wy + THUMB_SIZE - 6, image=self.pill_image(w, 22, COLORS["missing"], 235),
+            c.create_image(cx, wy + self.thumb - 6, image=self.pill_image(w, 22, COLORS["missing"], 235),
                            anchor="s", tags=(tag,))
-            c.create_image(cx - w // 2 + 14, wy + THUMB_SIZE - 17, image=self.icons.get("warning", 12, "white"),
+            c.create_image(cx - w // 2 + 14, wy + self.thumb - 17, image=self.icons.get("warning", 12, "white"),
                            tags=(tag,))
-            c.create_text(cx - w // 2 + 24, wy + THUMB_SIZE - 17, text=text, fill="#FFFFFF", font=self.font_badge,
+            c.create_text(cx - w // 2 + 24, wy + self.thumb - 17, text=text, fill="#FFFFFF", font=self.font_badge,
                           anchor="w", tags=(tag,))
         # Légende
-        text_w = TILE_W - 28
-        ty = wy + THUMB_SIZE + 10
+        text_w = self.tile_w - 28
+        ty = wy + self.thumb + 10
         c.create_text(x + 14, ty, text=self._truncate(p.label, self.font, text_w), anchor="nw",
                       fill=COLORS["text"], font=self.font, tags=(tag,))
         sub = format_date(p.date, with_time=False) if p.date is not None else ""
@@ -7436,9 +7965,9 @@ class MainWindow:
         y = self.canvas.canvasy(event.y)
         cols = self._columns()
         width = self.canvas.winfo_width()
-        margin = max(5, (width - cols * TILE_W) // 2)
-        col = int((x - margin) // TILE_W)
-        row = int((y - 4) // TILE_H)
+        margin = max(5, (width - cols * self.tile_w) // 2)
+        col = int((x - margin) // self.tile_w)
+        row = int((y - 4) // self.tile_h)
         if col < 0 or col >= cols or row < 0:
             return None
         i = row * cols + col
@@ -7562,6 +8091,24 @@ class MainWindow:
         page = absolute_index // PAGE_SIZE
         old = self.current_index
         self.current_index = absolute_index
+        if self._continuous():
+            while len(self.page_photos) <= absolute_index < self.total:
+                n = len(self.page_photos)
+                self._load_more()
+                if len(self.page_photos) == n:
+                    break
+            for idx in (old, absolute_index):
+                if idx is not None and idx < len(self.page_photos):
+                    self._redraw_tile(idx)
+            rows = (len(self.page_photos) + self._columns() - 1) // self._columns()
+            row = absolute_index // self._columns()
+            if rows:
+                y = row * self.tile_h
+                top, height = self.canvas.canvasy(0), self.canvas.winfo_height()
+                if y < top or y + self.tile_h > top + height:
+                    self.canvas.yview_moveto(max(0.0, (y - height / 3) / (rows * self.tile_h + 16)))
+                    self._request_visible()
+            return
         if page != self.page_no and 0 <= page < self.page_count():
             self.page_no = page
             self.load_page()
@@ -7585,6 +8132,11 @@ class MainWindow:
         return View("search", query=q, title=f"Recherche « {q} » dans toute la photothèque")
 
     def do_search(self) -> None:
+        if self.mode == MODE_FOLDER and self._tag_query(self.search_var.get()) is not None:
+            tagq = self._tag_query(self.search_var.get())
+            if self._pick_tag() is None and tagq:
+                self.search_tag(tagq)
+            return
         if self.mode == MODE_FOLDER:
             self._folder_search()
             return
@@ -7592,6 +8144,11 @@ class MainWindow:
             self._collection_search()
             return
         if self.photos is None:
+            return
+        tagq = self._tag_query(self.search_var.get())
+        if tagq is not None:
+            if self._pick_tag() is None and tagq:
+                self.search_tag(tagq)
             return
         q = self.search_var.get().strip()
         if not q:
@@ -7772,6 +8329,12 @@ class MainWindow:
         t.insert("", pos, iid="timeline", text=" Chronologie", values=("",), tags=("section",),
                  image=self.icons.get("event", 16, "accent"))
         pos += 1
+        if self.mode == MODE_LIBRARY:
+            if t.exists("missing"):
+                t.delete("missing")
+            t.insert("", "end", iid="missing", text=" Fichiers introuvables",
+                     values=(format_count(self._missing_count) if self._missing_count is not None else "",),
+                     tags=("section",), image=self.icons.get("warning", 16, "missing"))
         t.insert("", pos, iid="fav", text=" Mes favoris", values=(format_count(self._annotation_count(favs)),),
                  tags=("section",), image=self.icons.get("heart", 16, "favorite"))
         self._tag_names = tags
@@ -7937,7 +8500,8 @@ class MainWindow:
             items = [(ph, os.path.join(sub, rel) if rel else sub) for ph, rel in items]
         lib, original = self.library, opts["original"]
         task = CopyTask(items, lambda ph: resolve_photo_file(lib, ph, original), opts["dest"],
-                        self._protected_roots())
+                        self._protected_roots(), pattern=opts.get("pattern", ""),
+                        convert=opts.get("convert", False), max_side=opts.get("max_side", 0))
         try:
             task.check_destination()
         except OSError as exc:
@@ -8067,6 +8631,8 @@ class MainWindow:
                       image=ic.get("heart_fill" if fav else "heart", 16, "favorite"), compound="left")
         m.add_command(label="  Tags…", command=lambda: self.edit_tags(p, parent), accelerator="T",
                       image=ic.get("tag", 16), compound="left")
+        m.add_command(label="  Note personnelle…", command=lambda: self.edit_note(p, parent), accelerator="N",
+                      image=ic.get("file", 16), compound="left")
         m.add_separator()
         m.add_command(label="  Informations EXIF…", command=lambda: self.show_exif(p, parent), accelerator="I",
                       image=ic.get("info", 16), compound="left")
@@ -8081,6 +8647,8 @@ class MainWindow:
                           if not many else f"  Ajouter les {len(self.selection)} photos à un album virtuel…",
                           image=ic.get("album", 16), compound="left",
                           command=lambda: self.add_to_virtual_album(self.selected_photos() if many else [p]))
+            m.add_command(label="  Ajouter au panier d'export", accelerator="B",
+                          command=lambda: self.add_to_basket(self.selected_photos() if many else [p]))
             if self.mode == MODE_COLLECTIONS and self.view.kind == "valbum" and p.ref:
                 m.add_command(label="  Retirer de l'album virtuel (le fichier reste intact)",
                               command=lambda: self._valbum_remove_one(p))
@@ -8127,7 +8695,8 @@ class MainWindow:
             self._set_status("Placez le pointeur sur une vignette pour utiliser ce raccourci.")
             return
         {"copy": self.copy_image, "path": lambda ph: self.copy_path(ph), "to": self.copy_photo_to,
-         "fav": self.toggle_favorite, "tags": self.edit_tags, "exif": self.show_exif}[action](p)
+         "fav": self.toggle_favorite, "tags": self.edit_tags, "exif": self.show_exif,
+         "note": self.edit_note, "basket": lambda ph: self.add_to_basket([ph])}[action](p)
 
     def _on_tree_menu(self, event, tree) -> None:
         iid = tree.identify_row(event.y)
@@ -8135,6 +8704,15 @@ class MainWindow:
             return
         if iid.startswith("smart:") or iid.startswith("saved:"):
             self.smart_menu(iid, event.x_root, event.y_root, tree)
+            return
+        if iid == "missing":
+            m = tk.Menu(tree, tearoff=False)
+            m.add_command(label="  Revérifier la présence des fichiers", command=lambda: self.show_missing_files(True))
+            if self._missing_ids:
+                m.add_command(label="  Copier la liste des fichiers introuvables",
+                              command=self._copy_missing_list)
+            m.tk_popup(event.x_root, event.y_root)
+            m.grab_release()
             return
         if self.mode == MODE_FOLDER:
             ok = iid.startswith("f:") or iid in ("fav", "adv") or iid.startswith("tag:")
@@ -8152,6 +8730,8 @@ class MainWindow:
         if iid.startswith("tag:"):
             name = self._tag_names[int(iid[4:])]
             m.add_separator()
+            m.add_command(label=f"  Renommer le tag « {name} »…", command=lambda: self.rename_tag_dialog(name),
+                          image=self.icons.get("tag", 16), compound="left")
             m.add_command(label=f"Retirer le tag « {name} » de toutes les photos",
                           command=lambda: self.delete_tag(name))
         try:
@@ -8402,6 +8982,38 @@ class MainWindow:
         if self.mode == MODE_COLLECTIONS:
             self._populate_ctree()
 
+    # -- panier d'export (liste multi-sources, copiée en une fois) -------------------------------
+    BASKET_NAME = "Panier d'export"
+
+    def basket_id(self) -> int:
+        b = next((a for a in self.collections.albums("basket")), None)
+        return b.id if b else self.collections.create(self.BASKET_NAME, "basket")
+
+    def add_to_basket(self, photos: Optional[list] = None) -> None:
+        photos = photos if photos is not None else self.selected_photos()
+        if not photos:
+            return
+        try:
+            n = self.collections.add(self.basket_id(), [self.photo_ref(p) for p in photos])
+            total = self.collections.get(self.basket_id()).count
+        except (sqlite3.Error, OSError, RuntimeError) as exc:
+            messagebox.showerror("Panier", str(exc), parent=self.root)
+            return
+        self._set_status(f"{plural(n, 'photo ajoutée', 'photos ajoutées')} au panier d'export "
+                         f"({plural(total, 'photo')} au total) — Collections › Panier pour tout copier.")
+        if self.mode == MODE_COLLECTIONS:
+            self._populate_ctree()
+
+    def empty_basket(self) -> None:
+        bid = self.basket_id()
+        items = self.collections.items(bid)
+        if items and messagebox.askyesno("Panier d'export", f"Vider le panier ({plural(len(items), 'photo')}) ?\n"
+                                         "Les photos elles-mêmes ne sont pas touchées.", parent=self.root):
+            self.collections.remove(bid, [(i.scope, i.key) for i in items])
+            self._populate_ctree()
+            if self.current_valbum == bid:
+                self.open_valbum(bid)
+
     def photo_ref(self, p: Photo) -> dict:
         scope, key = self._key(p)
         path = self.source_file(p) or self.library.to_linux(p.image_path) or p.image_path
@@ -8562,6 +9174,10 @@ class MainWindow:
             def __init__(s):
                 s.fav = ann.favorites(scope)
                 s.tags = {t: ann.keys_with_tag(scope, t) for t in ann.all_tags(scope)}
+                s._notes = ann.notes(scope)
+
+            def notes(s):
+                return s._notes
 
             def favorites(s):
                 return s.fav
@@ -8714,6 +9330,243 @@ class MainWindow:
         return Photo(id=-1, guid="", caption="", comment="", rating=0, roll_id=None, media_type="Image",
                      image_path=path, original_path="", thumb_path="", date=unix_to_interval(mtime) if mtime else None,
                      mod_date=mtime, filename=os.path.basename(path), size=size, source="folder")
+
+    # -- fichiers introuvables (préparer une sauvegarde, disque externe) ---------------------
+    def show_missing_files(self, rescan: bool = False) -> None:
+        if self.mode != MODE_LIBRARY or self.photos is None:
+            return
+        if self._missing_ids is not None and not rescan:
+            self._show_missing()
+            return
+        if not self.library.is_available():
+            messagebox.showwarning("Fichiers introuvables", "La bibliothèque est inaccessible (disque débranché ?) : "
+                                   "tous ses fichiers sont actuellement introuvables.", parent=self.root)
+            return
+        index_path, lib = self.cache.index_path, self.library
+
+        def work(task):
+            con = sqlite3.connect(f"file:{index_path}?mode=ro", uri=True)
+            con.row_factory = sqlite3.Row
+            try:
+                task.total = con.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
+                out = []
+                for r in mdlib.iter_rows(con, f"SELECT {PhotoManager.COLUMNS} FROM photos p ORDER BY p.id"):
+                    if task.cancel.is_set():
+                        return None
+                    ph = PhotoManager._photo(r)
+                    if not lib.original_exists(ph) and not lib.find_display_file(ph, for_thumbnail=False)[0]:
+                        out.append(ph.id)
+                    task.done += 1
+                    if task.done % 200 == 0:
+                        task.text = (f"{format_count(task.done)} / {format_count(task.total)} photos vérifiées — "
+                                     f"{format_count(len(out))} introuvable(s)")
+                return out
+            finally:
+                con.close()
+
+        def done(ids, error):
+            if error is not None:
+                messagebox.showerror("Fichiers introuvables", str(error), parent=self.root)
+                return
+            if ids is None:
+                self._set_status("Vérification annulée.")
+                return
+            self._missing_ids, self._missing_count = ids, len(ids)
+            if self.tree.exists("missing"):
+                self.tree.set("missing", "n", format_count(len(ids)))
+            self._show_missing()
+
+        TaskDialog(self, self.root, "Fichiers introuvables", "Vérification de la présence des fichiers (lecture seule)",
+                   work, done, icon="warning")
+
+    def _copy_missing_list(self) -> None:
+        lines = []
+        for pid in self._missing_ids or []:
+            p = self.photos.get(pid)
+            if p:
+                lines.append(safe_text(self.library.to_linux(p.image_path or p.original_path)))
+        self.root.clipboard_clear()
+        self.root.clipboard_append("\n".join(lines))
+        self._set_status(f"{plural(len(lines), 'chemin copié', 'chemins copiés')} dans le presse-papiers.")
+
+    def _show_missing(self) -> None:
+        ids = self._missing_ids or []
+        self.show_ids(ids, "Fichiers introuvables", tree_iid="missing",
+                      desc="photos indexées dont aucun fichier n'est accessible — F5 ou clic droit pour revérifier")
+        self._set_status(f"{plural(len(ids), 'photo introuvable', 'photos introuvables')} sur "
+                         f"{format_count(self.total_photos())}." if ids else "Tous les fichiers sont présents.")
+
+    # -- recherche par tag (#tag) et autocomplétion --------------------------------------------
+    def _tag_query(self, q: str) -> Optional[str]:
+        q = q.strip()
+        if q.startswith("#"):
+            return q[1:].strip()
+        if q.lower().startswith("tag:"):
+            return q[4:].strip()
+        return None
+
+    def search_tag(self, name: str) -> bool:
+        tags = self.known_tags()
+        match = next((t for t in tags if normalize_text(t) == normalize_text(name)), None)
+        if match is None:
+            cands = [t for t in tags if normalize_text(name) in normalize_text(t)]
+            match = cands[0] if len(cands) == 1 else None
+        if match is None:
+            self._set_status(f"Aucun tag « {name} »." + (f" Tags existants : {', '.join(tags[:10])}" if tags else ""))
+            return True
+        self._hide_tag_popup()
+        tree = self.ftree if self.mode == MODE_FOLDER else self.tree
+        self._refresh_annotations_tree()
+        self._show_annotation_view(("tag", match))
+        if match in self._tag_names and tree.exists(f"tag:{self._tag_names.index(match)}"):
+            tree.item("sec:tags", open=True)
+            self._select_silently(tree, f"tag:{self._tag_names.index(match)}")
+        self._set_status(f"Tag « {match} » : {plural(self.total, 'photo')}.")
+        return True
+
+    def _on_search_key(self, event) -> None:
+        if event.keysym in ("Return", "Escape", "Up", "Down"):
+            return
+        name = self._tag_query(self.search_var.get())
+        if name is None or self.mode == MODE_COLLECTIONS:
+            self._hide_tag_popup()
+            return
+        tags = [t for t in self.known_tags() if normalize_text(name) in normalize_text(t)][:10]
+        if not tags:
+            self._hide_tag_popup()
+            return
+        if self._tag_popup is None or not self._tag_popup.winfo_exists():
+            pop = tk.Toplevel(self.root)
+            pop.wm_overrideredirect(True)
+            lb = tk.Listbox(pop, activestyle="none", borderwidth=1, relief="solid", highlightthickness=0,
+                            font=self.font, bg=COLORS["panel"], fg=COLORS["text"],
+                            selectbackground=COLORS["accent_soft"], selectforeground=COLORS["accent_soft_text"])
+            lb.pack(fill="both", expand=True)
+            lb.bind("<ButtonRelease-1>", lambda e: self._pick_tag())
+            pop._lb = lb
+            self._tag_popup = pop
+        lb = self._tag_popup._lb
+        lb.delete(0, "end")
+        for t in tags:
+            lb.insert("end", "# " + t)
+        lb.selection_set(0)
+        lb.configure(height=len(tags))
+        e = self.search_entry
+        self._tag_popup.geometry(f"{max(220, e.winfo_width() + 40)}x{len(tags) * 22 + 4}"
+                                 f"+{e.winfo_rootx() - 30}+{e.winfo_rooty() + e.winfo_height() + 6}")
+        self._tag_popup.lift()
+
+    def _tag_nav(self, d: int) -> Optional[str]:
+        if self._tag_popup is None or not self._tag_popup.winfo_exists():
+            return None
+        lb = self._tag_popup._lb
+        cur = lb.curselection()
+        i = max(0, min(lb.size() - 1, (cur[0] if cur else -1) + d))
+        lb.selection_clear(0, "end")
+        lb.selection_set(i)
+        return "break"
+
+    def _pick_tag(self) -> Optional[str]:
+        if self._tag_popup is None or not self._tag_popup.winfo_exists():
+            return None
+        lb = self._tag_popup._lb
+        cur = lb.curselection()
+        if not cur:
+            return None
+        name = lb.get(cur[0])[2:]
+        self.search_var.set("#" + name)
+        self.search_tag(name)
+        return "break"
+
+    def _hide_tag_popup(self, _e=None) -> None:
+        if self._tag_popup is not None and self._tag_popup.winfo_exists():
+            self._tag_popup.destroy()
+        self._tag_popup = None
+
+    # -- notes personnelles ---------------------------------------------------------------------
+    def note_of(self, p: Photo) -> str:
+        try:
+            return self.annotations.note_of(*self._key(p))
+        except (sqlite3.Error, OSError):
+            return ""
+
+    def edit_note(self, p: Photo, parent=None) -> None:
+        d = NoteDialog(self, parent or self.root, p, self.note_of(p))
+        if d.result is None:
+            return
+        try:
+            self.annotations.set_note(*self._key(p), d.result)
+        except (sqlite3.Error, OSError) as exc:
+            self._annotation_error(exc, parent)
+            return
+        self._set_status("Note enregistrée (dans iphotor, la photo n'est pas modifiée)." if d.result
+                         else "Note supprimée.")
+        self._after_annotation_change()
+
+    def rename_tag_dialog(self, name: str) -> None:
+        d = TextDialog(self, self.root, "Renommer le tag", f"Renommer le tag « {name} »",
+                       "Nouveau nom (un nom existant fusionne les deux tags)", name, icon="tag", ok_text="Renommer")
+        if not d.result or clean_tag(d.result) == name:
+            return
+        try:
+            n = self.annotations.rename_tag(self._scope(), name, d.result)
+        except (sqlite3.Error, OSError) as exc:
+            self._annotation_error(exc)
+            return
+        if self._annot_sel == ("tag", name):
+            self._annot_sel = ("tag", clean_tag(d.result))
+        self._set_status(f"Tag « {name} » renommé en « {clean_tag(d.result)} » sur {plural(n, 'photo')}.")
+        self._after_annotation_change()
+
+    # -- à propos de la photothèque --------------------------------------------------------------
+    def about_library(self) -> None:
+        if self.photos is None or self.mode == MODE_COLLECTIONS or self.total_photos() == 0:
+            messagebox.showinfo("À propos de la photothèque", "Ouvrez d'abord une bibliothèque ou un dossier.",
+                                parent=self.root)
+            return
+        photos = self.scope_photos("source")
+        dates = [p.date for p in photos if p.date is not None and -3.2e9 < p.date < 1.0e9]
+        videos = sum(1 for p in photos if p.is_video)
+        raws = sum(1 for p in photos if file_ext(p.image_path or p.filename) in RAW_EXTS)
+        total, analysed, with_exif = self.metadata_coverage()
+        metas = self.meta_records([self.meta_key(p) for p in photos]) if analysed else {}
+        name_of = {self.meta_key(p): p.label for p in photos}
+        cams: dict[str, int] = {}
+        for m in metas.values():
+            mk, md = (m.get("make") or "").strip(), (m.get("model") or "").strip()
+            cam = md if mk and md.lower().startswith(mk.split()[0].lower()) else " ".join(x for x in (mk, md) if x)
+            if cam:
+                cams[cam] = cams.get(cam, 0) + 1
+        title = os.path.basename(self.library.root) or self.library.root
+        rows = [("#", "Contenu"), ("Photos", format_count(len(photos) - videos)), ("Vidéos", format_count(videos)),
+                ("Fichiers RAW", format_count(raws)),
+                ("Période couverte", f"du {format_date(min(dates), False)} au {format_date(max(dates), False)}"
+                 if dates else "inconnue"),
+                ("Sans date", format_count(len(photos) - len(dates)))]
+        if self.mode == MODE_LIBRARY and self.albums is not None:
+            n_alb = len(self.albums.albums_flat())
+            n_ev = sum(len(e) for _y, e in self.albums.events_by_year())
+            rows += [("Albums", format_count(n_alb)), ("Événements", format_count(n_ev))]
+        rows += [("#", "Métadonnées"), ("Analysées", f"{format_count(analysed)} / {format_count(total)}"
+                                         + ("" if analysed else " — Outils › Analyser les métadonnées"),
+                                         "" if analysed else "warn")]
+        if metas:
+            sizes = sum(m.get("file_size") or 0 for m in metas.values())
+            rows.append(("Taille des fichiers analysés", format_size(sizes)))
+            rows.append(("#", "Appareils détectés (EXIF)"))
+            rows += [(c, plural(n, "photo")) for c, n in sorted(cams.items(), key=lambda kv: -kv[1])[:12]] or \
+                [("—", "aucun appareil indiqué dans les EXIF")]
+            big = sorted(metas.values(), key=lambda m: -((m.get("width") or 0) * (m.get("height") or 0)))[:8]
+            rows.append(("#", "Plus grandes photos (pixels)"))
+            rows += [(name_of.get(m["key"], os.path.basename(m.get("path") or "")),
+                      f"{m['width']} × {m['height']} px ({m['width'] * m['height'] / 1e6:.1f} Mpx)".replace(".", ","))
+                     for m in big if m.get("width")]
+            heavy = sorted(metas.values(), key=lambda m: -(m.get("file_size") or 0))[:5]
+            rows.append(("#", "Plus gros fichiers"))
+            rows += [(name_of.get(m["key"], os.path.basename(m.get("path") or "")), format_size(m["file_size"]))
+                     for m in heavy if m.get("file_size")]
+        InfoDialog(self, self.root, "À propos de la photothèque", safe_text(title),
+                   "Calculé à partir de l'index local ; les fichiers ne sont pas relus.", rows, icon="library")
 
     # -- albums intelligents et recherches enregistrées --------------------------------------
     def refresh_smart_entries(self) -> None:
@@ -8888,8 +9741,8 @@ class MainWindow:
         empty = per.level in ("gap",) or (per.level == "month" and per.count == 0)
         c.create_image(x, y, image=self.card_image("hover" if self.hover_index == i and not empty else "normal"),
                        anchor="nw", tags=(tag, f"bg{i}"))
-        wx, wy = x + (TILE_W - THUMB_SIZE) // 2, y + 12
-        cx, cy = wx + THUMB_SIZE // 2, wy + THUMB_SIZE // 2
+        wx, wy = x + (self.tile_w - self.thumb) // 2, y + 12
+        cx, cy = wx + self.thumb // 2, wy + self.thumb // 2
         c.create_image(wx, wy, image=self.well_image(), anchor="nw", tags=(tag,))
         state = self.tile_images.get(i)
         if isinstance(state, dict) and state.get("img") is not None:
@@ -8905,8 +9758,8 @@ class MainWindow:
             c.create_image(wx + 15, wy + 16, image=self.icons.get("star_fill", 10, "star"), tags=(tag,))
             c.create_text(wx + 24, wy + 16, text="LA PLUS RICHE", fill="#FFFFFF", font=self.font_badge, anchor="w",
                           tags=(tag,))
-        ty = wy + THUMB_SIZE + 10
-        c.create_text(x + 14, ty, text=self._truncate(per.label, self.font_bold, TILE_W - 28), anchor="nw",
+        ty = wy + self.thumb + 10
+        c.create_text(x + 14, ty, text=self._truncate(per.label, self.font_bold, self.tile_w - 28), anchor="nw",
                       fill=COLORS["faint"] if empty else COLORS["text"], font=self.font_bold, tags=(tag,))
         sub = ("Période sans photo" if per.level == "gap" else plural(per.count, "photo"))
         c.create_text(x + 14, ty + 19, text=sub, anchor="nw", fill=COLORS["muted"], font=self.font_small, tags=(tag,))
@@ -8922,6 +9775,13 @@ class MainWindow:
             t.insert("", "end", text=f" Collections illisibles : {exc}", tags=("error",),
                      image=self.icons.get("warning", 16, "missing"))
             return
+        try:
+            bid = self.basket_id()
+            bcount = self.collections.get(bid).count
+            t.insert("", "end", iid=f"va:{bid}", text=f" {self.BASKET_NAME}", values=(format_count(bcount),),
+                     tags=("section",), image=self.icons.get("folder_arrow", 16, "accent"))
+        except (sqlite3.Error, OSError, RuntimeError, AttributeError):
+            pass
         t.insert("", "end", iid="sec:valbums", text=" Albums virtuels", values=(format_count(len(albums)),),
                  tags=("section",), open=True, image=self.icons.get("album", 16, "accent"))
         for a in albums:
@@ -8965,8 +9825,19 @@ class MainWindow:
         m = tk.Menu(self.ctree, tearoff=False)
         ic = self.icons
         m.add_command(label="  Nouvel album virtuel…", command=self.new_valbum, image=ic.get("album", 16), compound="left")
-        if iid.startswith("va:") and iid != "va:none":
-            aid = int(iid[3:])
+        alb = self.collections.get(int(iid[3:])) if iid.startswith("va:") and iid != "va:none" else None
+        if alb is not None and alb.kind == "basket":
+            aid = alb.id
+            m.delete(0, "end")
+            m.add_command(label="  Copier tout le panier vers un dossier…", command=lambda: self._copy_valbum(aid),
+                          image=ic.get("folder_arrow", 16), compound="left")
+            m.add_command(label="  Exporter les métadonnées…", command=lambda: (self.open_valbum(aid),
+                                                                                ExportDialog(self, self.root, "view")))
+            m.add_command(label="  Diaporama", command=lambda: (self.open_valbum(aid), self.start_slideshow("view")))
+            m.add_separator()
+            m.add_command(label="  Vider le panier (les photos ne sont pas touchées)", command=self.empty_basket)
+        elif alb is not None:
+            aid = alb.id
             m.add_separator()
             m.add_command(label="  Renommer…", command=lambda: self._rename_valbum(aid))
             m.add_command(label="  Propriétés", command=lambda: self._valbum_properties(aid),
@@ -9153,6 +10024,7 @@ class MainWindow:
                        path=m.get("path") or (p.image_path if p.source == "folder" else self.library.to_linux(p.image_path)),
                        date=storage.apple_to_unix(p.date), file_size=m.get("file_size") or p.size or None,
                        favorite=ak in fav, tags=sorted(tag_of.get(ak, []), key=normalize_text),
+                       note=snap.notes().get(ak, ""),
                        keywords=sorted(terms.get(mk, [])))
             out.append(rec)
         return out
@@ -9186,6 +10058,44 @@ class MainWindow:
 
         TaskDialog(self, self.root, "Export", f"Export de {plural(len(records), 'photo')} en {fmt.upper()}", work, done,
                    icon="file")
+
+    def export_gallery(self, scope: str, dest: str) -> None:
+        photos = [p for p in self.scope_photos(scope) if not p.is_video]
+        if not photos:
+            messagebox.showinfo("Galerie", "Aucune photo à exporter.", parent=self.root)
+            return
+        records = self.build_records(photos)
+        lib, protected = self.library, self._protected_roots()
+        title = self.view.title if scope == "view" else ("Sélection" if scope == "selection" else
+                                                        (os.path.basename(lib.root) or "Photothèque"))
+
+        def work(task):
+            task.total = len(photos)
+            for rec, p in zip(records, photos):
+                rec["path"] = lib.find_display_file(p, for_thumbnail=False)[0] or ""
+
+            def prog(n):
+                task.done = n
+                task.text = f"{format_count(n)} / {format_count(len(photos))} images préparées"
+            return mexport.write_gallery(dest, safe_text(title), records,
+                                         lambda path, side: load_pil_image(path, side, side), protected,
+                                         task.cancel, prog)
+
+        def done(n, error):
+            if error is not None:
+                messagebox.showerror("Galerie", f"Création impossible :\n{error}", parent=self.root)
+                return
+            self._set_status(f"Galerie HTML : {plural(n, 'photo')} dans {safe_text(dest)}")
+            if messagebox.askyesno("Galerie créée", f"Galerie de {plural(n, 'photo')} créée dans :\n{safe_text(dest)}"
+                                   "\n\nL'ouvrir dans le navigateur ?", parent=self.root):
+                try:
+                    subprocess.Popen(["xdg-open", os.path.join(dest, "index.html")], stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                except OSError:
+                    pass
+
+        TaskDialog(self, self.root, "Galerie HTML", f"Création d'une galerie de {plural(len(photos), 'photo')}",
+                   work, done, icon="photos")
 
     # -- statistiques ------------------------------------------------------------------------
     def compute_stats(self, scope: str, done: Callable) -> None:
@@ -9243,6 +10153,28 @@ class MainWindow:
             entries.append(dupes.Entry(key=mk, path="", size=m.get("file_size") or p.size or 0, width=m.get("width"),
                                        height=m.get("height"), date=storage.apple_to_unix(p.date),
                                        label=p.filename))
+        # Autres bibliothèques récentes dont les empreintes sont déjà calculées (lecture de leur cache)
+        others = []
+        for root in self.settings.recent:
+            root = os.path.abspath(root)
+            if root == self.library.root:
+                continue
+            mp = os.path.join(library_cache_dir(root), "metadata.sqlite3")
+            if os.path.isfile(mp):
+                try:
+                    c = sqlite3.connect(f"file:{mp}?mode=ro", uri=True)
+                    n = c.execute("SELECT COUNT(*) FROM photo_meta WHERE sha256 IS NOT NULL").fetchone()[0]
+                    c.close()
+                except sqlite3.Error:
+                    n = 0
+                if n:
+                    others.append((root, mp, n))
+        if others and not messagebox.askyesno(
+                "Doublons entre bibliothèques",
+                "Comparer aussi avec les autres bibliothèques récentes dont les empreintes sont déjà calculées ?\n\n"
+                + "\n".join(f"• {os.path.basename(r)} ({format_count(n)} fichiers)" for r, _m, n in others)
+                + "\n\nSeul leur cache est lu ; ces bibliothèques ne sont pas modifiées.", parent=self.root):
+            others = []
         cached = {}
         if os.path.isfile(self.meta_path()):
             try:
@@ -9274,6 +10206,20 @@ class MainWindow:
                     except Exception:
                         pass
             usable = [e for e in entries if e.path]
+            for root, mp, _n in others:
+                task.text = f"Lecture des empreintes de « {os.path.basename(root)} »…"
+                try:
+                    c = sqlite3.connect(f"file:{mp}?mode=ro", uri=True)
+                    rows = c.execute("SELECT key, path, file_size, width, height, sha256, phash, taken "
+                                     "FROM photo_meta WHERE sha256 IS NOT NULL").fetchall()
+                    c.close()
+                except sqlite3.Error:
+                    continue
+                for k, path, size, w, h, sha, ph, taken in rows:
+                    if path and os.path.isfile(path):
+                        usable.append(dupes.Entry(key=f"ext:{root}|{k}", path=path, size=size or 0, width=w,
+                                                  height=h, date=taken, sha256=sha, phash=ph,
+                                                  label=f"[{os.path.basename(root)}] {os.path.basename(path)}"))
 
             def prog(d, n):
                 task.done = d
@@ -9287,7 +10233,8 @@ class MainWindow:
                     except sqlite3.Error:
                         pass
                     pending.clear()
-            bad = dupes.hash_entries(usable, True, prog, task.cancel, hashed)
+            bad = dupes.hash_entries([e for e in usable if not e.key.startswith("ext:")], True, prog, task.cancel,
+                                     hashed)
             if pending:
                 try:
                     idx.set_hashes(pending)

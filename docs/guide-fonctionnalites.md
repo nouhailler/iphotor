@@ -290,3 +290,25 @@ simplement parce qu'il figure dans l'index : l'existence est vérifiée à chaqu
 - **Ligne de commande** :
   - `iphotor --diagnostic` : nouveau ;
   - `--verifier`, `--reindexer`, `--bibliotheque` : inchangés.
+
+---
+
+## 16. Nouveautés de la version 2.1
+
+| Fonction | Où / comment |
+|---|---|
+| **Bibliothèques Photos 5 et suivantes** (macOS 10.15+) | *Ouvrir une bibliothèque…* : lecture partielle **expérimentale** (photos, vidéos, albums, dossiers, favoris, moments → événements). Non lus : visages, mots-clés, albums intelligents, photos iCloud non téléchargées. Un avertissement s'affiche avant l'ouverture. |
+| **Zoom dans la visionneuse** | molette ou + / − ; **0** ajuste ; **1** ou **double-clic** = 100 % ; glisser pour se déplacer. Au-delà de la résolution chargée, le fichier est relu en pleine résolution (aperçu RAW compris) pour juger la netteté. |
+| **Taille des vignettes** | curseur en bas à droite (100 à 400 px), mémorisé. Au-delà de 200 px, un cache de vignettes 400 px est utilisé. |
+| **Tri (bibliothèque)** | liste « Trier » au-dessus de la grille : ordre de la vue, date (anciennes / récentes d'abord), note, nom. |
+| **Défilement continu** | *Affichage › Défilement continu* : plus de pages ; les photos se chargent en défilant, seules les vignettes proches de la zone visible restent en mémoire. |
+| **Fichiers introuvables** | entrée du panneau gauche (bibliothèque) : vérifie la présence de chaque fichier et affiche les photos manquantes ; clic droit : revérifier, copier la liste des chemins. Utile avant de débrancher un disque. |
+| **Recherche par tag** | taper `#` puis le début du tag dans la barre de recherche : liste d'autocomplétion (↑ ↓ Entrée). `tag:nom` fonctionne aussi. |
+| **Notes personnelles** | touche **N**, bouton *Note* de la visionneuse ou clic droit. Stockées dans `annotations.sqlite3` (jamais dans la photo), affichées sous la photo, critère « Note personnelle » de la recherche avancée, champ de l'export. |
+| **Renommer un tag** | clic droit sur le tag › *Renommer le tag…* ; un nom existant fusionne les deux tags. |
+| **Panier d'export** | touche **B**, bouton *Panier* de la barre de sélection ou clic droit : photos de plusieurs albums, bibliothèques et dossiers. *Collections › Panier d'export* › clic droit : tout copier, exporter, diaporama, vider (les photos ne sont jamais touchées). |
+| **Copie renommée et convertie** | fenêtre *Copier vers un dossier* : motif de nom (`{date}`, `{AAAA}`, `{MM}`, `{JJ}`, `{heure}`, `{legende}`, `{nom}`, `{compteur:3}`), conversion en JPEG (HEIC, PNG, TIFF, RAW…), réduction à une taille maximale. EXIF conservé, orientation appliquée, aucun écrasement. |
+| **Galerie HTML** | *Exporter les métadonnées* › format *Galerie HTML* : un nouveau dossier avec `index.html`, miniatures et images réduites (les originaux ne sont pas copiés). Thème clair / sombre automatique. |
+| **Doublons entre bibliothèques** | *Rechercher les doublons* propose d'inclure les autres bibliothèques récentes dont les empreintes sont déjà calculées (seul leur cache est lu). La « fusion » consiste à copier les versions retenues : rien n'est supprimé. |
+| **À propos de la photothèque** | *Aide › À propos de la photothèque* : contenu, période couverte, appareils détectés (EXIF), plus grandes photos et plus gros fichiers. |
+
