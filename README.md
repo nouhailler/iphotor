@@ -17,7 +17,10 @@ EXIF affichées. L'interface propose un thème clair (par défaut) et un thème 
 - statistiques, carte hors ligne des photos géolocalisées, diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
-**Nouveautés de la version 2.5** : version **Windows** (exécutable autonome, sans Python à installer).
+**Nouveautés de la version 2.5** : version **Windows** (exécutable autonome, sans Python à installer) et
+**page d'accueil intégrée** (bouton *Accueil*) qui présente l'application et donne accès à ses fonctions.
+
+![Page d'accueil d'iphotor](docs/captures/v2/14_accueil.png)
 
 **Version 2.4** : barre d'outils regroupant les fonctions principales
 (explorer, analyser, partager, organiser), adaptée à la largeur de la fenêtre.
@@ -148,7 +151,8 @@ La variable d'environnement `IPHOTOR_LIBRARY` peut aussi indiquer le chemin.
 À la **première ouverture** d'une bibliothèque, son index est construit : de moins d'une
 seconde pour quelques milliers de photos à une quinzaine de secondes pour une bibliothèque
 d'environ 100 000 photos. Les ouvertures suivantes sont immédiates. Si aucune bibliothèque
-n'est trouvée au démarrage, la fenêtre « Ouvrir une bibliothèque » s'affiche.
+n'est trouvée au démarrage, la fenêtre « Ouvrir une bibliothèque » s'affiche. Au **tout premier
+lancement**, c'est la page d'accueil qui s'affiche (voir § 5).
 
 ## 5. Utilisation
 
@@ -157,6 +161,16 @@ La barre du haut propose trois sources : **Bibliothèque iPhoto**, **Explorer un
 les boutons *Ouvrir une bibliothèque…* et *Ouvrir un dossier…*, et le champ de recherche.
 Quand la fenêtre est étroite, ces boutons n'affichent plus que leur icône (une info-bulle
 rappelle leur rôle). Le titre de la vue et la pagination se trouvent au-dessus de la grille.
+
+**Accueil** (2.5) : le bouton *Accueil*, à gauche des trois sources (ou *Affichage › Accueil*,
+*Aide › Accueil d'iphotor*), affiche une page de présentation dans la même fenêtre : à quoi sert
+iphotor, ses fonctionnalités en quatre familles, les bibliothèques et formats pris en charge (avec
+les dépendances facultatives), les garanties de confidentialité, les plateformes et la version.
+Ses boutons lancent les vraies actions : *Ouvrir une photothèque*, *Explorer un dossier*, recherche
+avancée, chronologie, doublons, statistiques, carte, diaporama, export… L'explorateur garde son état :
+un clic sur une source, sur *Explorer mes photos* ou à nouveau sur *Accueil* y ramène. L'accueil
+s'affiche au premier lancement ; la case *Afficher cet accueil au démarrage* le montre à chaque fois.
+La page ne lit ni base de données ni miniature et ne demande aucune connexion.
 
 **Thème** : *Affichage › Thème sombre*, ou le bouton lune / soleil en haut à droite. Le choix
 est mémorisé dans `~/.config/iphotor/config.json`.
@@ -415,6 +429,7 @@ propre contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
 ```
 
 Compilation, tests unitaires du paquet `iphotorlib`, non-régression des fonctions 1.x, parcours
-utilisateurs de la version 2 et contrôle de cohérence. Les tests travaillent dans un dossier
+utilisateurs de la version 2, page d'accueil (`tests/test_accueil.py` : actions réelles, modes, thèmes,
+tailles de fenêtre, raccourcis, lecture seule) et contrôle de cohérence. Les tests travaillent dans un dossier
 temporaire, sur une photothèque de démonstration générée : les données réelles ne sont jamais
 touchées. Résultats et performances mesurées : [docs/rapport-tests.md](docs/rapport-tests.md).

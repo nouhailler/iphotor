@@ -7,6 +7,22 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ## [2.5.0] — 2026-12-05
 
 ### Ajouté
+- **Page d'accueil intégrée** : bouton *Accueil* de la barre supérieure, *Affichage › Accueil* ou
+  *Aide › Accueil d'iphotor*. Elle s'affiche dans la fenêtre principale, à la place de l'explorateur, qui
+  garde son état. Sections : présentation (avec une vraie capture de l'interface sur la bibliothèque de
+  démonstration, claire ou sombre selon le thème), avantages, fonctionnalités en quatre familles,
+  compatibilité des bibliothèques et des formats (dépendances facultatives précisées), confidentialité,
+  plateformes (version tirée de `APP_VERSION`), appel à l'action. Les boutons et liens déclenchent les
+  actions existantes : ouvrir une bibliothèque ou un dossier, recherche avancée, chronologie, doublons,
+  analyse des métadonnées, statistiques, carte, album virtuel, panier, export, diaporama, diagnostic,
+  emplacement des données. Mise en page adaptée à la largeur (3, 2 ou 1 colonne), thèmes clair et sombre.
+- L'accueil s'affiche au premier lancement (aucune bibliothèque ni aucun dossier ouvert auparavant), ou à
+  chaque démarrage si la case *Afficher cet accueil au démarrage* est cochée (réglage `home_startup`).
+  La dernière bibliothèque est chargée en arrière-plan comme avant. Au premier lancement, la fenêtre
+  « Ouvrir une bibliothèque » n'est plus ouverte d'office : l'accueil propose ses boutons.
+- Contenu de la page dans `iphotorlib/accueil.py` (sans Tkinter) ; captures dans `iphotorlib/assets/`,
+  installées par le paquet Debian et embarquées dans l'exécutable Windows. Nouvelles icônes : accueil,
+  bouclier, écran, hors ligne. Tests : `tests/test_accueil.py`.
 - **Version Windows** : exécutable autonome `iphotor-<version>-windows-x64.zip` (PyInstaller, Python
   non requis), fabriqué et testé par GitHub Actions sur Windows (tests unitaires, tests de l'interface,
   essai de l'exécutable : diagnostic et indexation d'une bibliothèque de démonstration), joint
@@ -19,6 +35,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
   séparateurs mêlés), URI SQLite avec espaces, `#`, `%`, `?` et accents.
 
 ### Modifié
+- Barre supérieure étroite (moins de 1180 px) : champ de recherche un peu plus court, pour laisser la
+  place au bouton *Accueil* (réduit à son icône).
 - **Garde-fou de lecture seule** : une seule implémentation, qui compare les chemins sans tenir compte
   de la casse sous Windows (`D:\Photos\Lib` et `d:\photos\lib` désignent le même dossier).
 - Noms réservés de Windows (`CON`, `NUL`, `COM1`…) évités lors des copies.

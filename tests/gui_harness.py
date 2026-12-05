@@ -19,6 +19,30 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 
+NATIVE_DIALOGS = os.name == "nt" or sys.platform == "darwin"
+
+
+def answer_native_dialogs(answers, log=None) -> None:
+    """Windows / macOS : les boîtes tkinter.messagebox y sont NATIVES, invisibles pour Tk, et
+    bloqueraient les tests. On répond donc au niveau de tkinter.messagebox, comme le fait
+    _close_messageboxes sous Linux : bouton choisi par titre (answers), sinon « ok » / « oui »."""
+    if not NATIVE_DIALOGS:
+        return
+    from tkinter import messagebox as mb
+
+    def fake_show(title=None, message=None, _icon=None, _type=None, **options):
+        t = options.get("type", _type)
+        default = "yes" if t in (mb.YESNO, mb.YESNOCANCEL) else ("retry" if t == mb.RETRYCANCEL else "ok")
+        reply = answers.get(title, default) if callable(getattr(answers, "get", None)) else default
+        if t in (mb.YESNO, mb.YESNOCANCEL) and reply == "ok":
+            reply = "yes"
+        print(f"   [boîte « {title} » → {reply}]", flush=True)
+        if log is not None:
+            log.append(title)
+        return reply
+    mb._show = fake_show
+
+
 def display_available() -> bool:
     return os.name == "nt" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
@@ -58,6 +82,7 @@ class Harness:
         self.app = ip.MainWindow(self.root, lm, cm, settings=st)
         self.root.geometry(geometry)
         self.root.after(300, self._close_messageboxes)
+        answer_native_dialogs(self.answers)
         self.wait(8, lambda: self.app.photos is not None and bool(self.app.page_photos))
         return self.app
 

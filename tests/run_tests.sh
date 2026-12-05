@@ -1,6 +1,7 @@
 #!/bin/sh
 # Suite complète des tests d'iphotor : ./tests/run_tests.sh
 # 1. compilation  2. tests unitaires (iphotorlib, cœur)  3. non-régression 1.x  4. parcours V2  5. 2.1
+# 6. page d'accueil (2.5)
 # Les tests d'interface nécessitent un affichage (ils sont ignorés sinon).
 set -e
 cd "$(dirname "$0")/.."
@@ -18,6 +19,8 @@ echo "== Parcours utilisateurs V2"
 python3 tests/test_gui_v2.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^OK$|FAILED"
 echo "== Améliorations 2.1"
 python3 tests/test_gui_21.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|FAILED"
+echo "== Page d'accueil (2.5)"
+python3 tests/test_accueil.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^Ran|^OK|FAILED"
 echo "== Cohérence de l'index (démo)"
 TMP=$(mktemp -d)
 python3 tests/fixtures.py "$TMP/src" > /dev/null

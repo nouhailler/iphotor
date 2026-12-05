@@ -17,6 +17,9 @@ install -Dm755 "$ROOT/iphotor.py"          "$D/usr/bin/iphotor"
 for f in "$ROOT"/iphotorlib/*.py; do
     install -Dm644 "$f" "$D/usr/share/iphotor/iphotorlib/$(basename "$f")"
 done
+for f in "$ROOT"/iphotorlib/assets/*.png; do      # captures de la page d'accueil (2.5)
+    [ -f "$f" ] && install -Dm644 "$f" "$D/usr/share/iphotor/iphotorlib/assets/$(basename "$f")"
+done
 install -Dm644 "$HERE/iphotor.desktop"     "$D/usr/share/applications/iphotor.desktop"
 install -Dm644 "$HERE/iphotor.svg"         "$D/usr/share/icons/hicolor/scalable/apps/iphotor.svg"
 install -Dm644 "$ROOT/README.md"           "$D/usr/share/doc/iphotor/README.md"

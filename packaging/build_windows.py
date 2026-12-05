@@ -87,6 +87,8 @@ def main() -> int:
         "--icon", icon,
         "--paths", ROOT,
         "--collect-submodules", "iphotorlib",
+        # captures de la page d'accueil (2.5) : ressources lues à côté de iphotorlib/accueil.py
+        "--add-data", f"{os.path.join(ROOT, 'iphotorlib', 'assets')}{os.pathsep}iphotorlib/assets",
         "--distpath", os.path.join(BUILD, "dist"),
         "--workpath", os.path.join(BUILD, "work"),
         "--specpath", BUILD,

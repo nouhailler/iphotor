@@ -131,6 +131,7 @@ try:
     from iphotorlib import (applemeta, collections as vcoll, deps as depcheck, duplicates as dupes,  # noqa: E402
                             export as mexport, folders as folderlib, geo, metadata as mdlib,
                             osutil, search as advsearch, stats as statlib, storage, timeline as tl)
+    from iphotorlib import accueil  # noqa: E402
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
     sys.stderr.write("iphotor : le dossier « iphotorlib » est introuvable (il doit se trouver à côté de "
@@ -1227,6 +1228,7 @@ class Settings:
         self.thumb_size: int = THUMB_SIZE
         self.continuous: bool = False
         self.toolbar: bool = True
+        self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
         self.load()
 
     def load(self) -> None:
@@ -1261,6 +1263,7 @@ class Settings:
             self.library_sort = _as_str(data.get("library_sort"))
             self.continuous = bool(data.get("continuous", False))
             self.toolbar = bool(data.get("toolbar", True))
+            self.home_startup = bool(data.get("home_startup", False))
             try:
                 self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
                 self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
@@ -1283,11 +1286,15 @@ class Settings:
                            "copy_pattern": self.copy_pattern, "copy_convert": self.copy_convert,
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
                            "thumb_size": self.thumb_size, "continuous": self.continuous,
-                           "toolbar": self.toolbar},
+                           "toolbar": self.toolbar, "home_startup": self.home_startup},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
             sys.stderr.write(f"[préférences] enregistrement impossible : {exc}\n")
+
+    def is_first_launch(self) -> bool:
+        """Aucune bibliothèque ni aucun dossier n'a encore été ouvert."""
+        return not (self.last_library or self.recent or self.last_folder or self.recent_folders)
 
     def remember(self, root: str) -> None:
         root = os.path.abspath(root.rstrip("/"))
@@ -3216,6 +3223,24 @@ def draw_icon(name: str, size: int, color: str):
         P.line((6.5, 17.5), (9.5, 14), (12, 16.5), (14, 14.5), (16.5, 17.5))
         P.line((18.5, 2.5), (18.5, 9.5))
         P.line((15, 6), (22, 6))
+    elif name == "home":          # page d'accueil (2.5)
+        P.line((3, 11.5), (12, 3.5), (21, 11.5))
+        P.line((5.5, 9.5), (5.5, 20.5), (18.5, 20.5), (18.5, 9.5))
+        P.line((10, 20.5), (10, 15), (14, 15), (14, 20.5))
+    elif name == "shield":        # confidentialité
+        P.line((12, 2.8), (19.5, 5.6), (19.5, 11), (18.2, 15.4), (15.4, 18.8), (12, 21.2), (8.6, 18.8), (5.8, 15.4),
+               (4.5, 11), (4.5, 5.6), closed=True)
+        P.line((8.6, 12), (11, 14.4), (15.6, 9.6))
+    elif name == "monitor":       # plateforme
+        P.rrect(2.5, 4, 21.5, 16.5, 2)
+        P.line((12, 16.5), (12, 20))
+        P.line((8, 20.5), (16, 20.5))
+    elif name == "cloud_off":     # local, sans nuage
+        P.line((7, 18.5), (4.8, 17.8), (3.3, 16), (3, 13.6), (4, 11.6), (6, 10.4), (6.6, 7.6), (8.6, 5.4),
+               (11.6, 4.6), (14.6, 5.4), (16.6, 7.6), (17.4, 9.8), (19.6, 10.6), (21, 12.6), (21, 15.2), (19.8, 17.4),
+               (17.6, 18.5), closed=True)
+        P.line((2, 2), (22, 22), erase=True, width=5)
+        P.line((3, 3), (21, 21))
     else:  # icône inconnue : carré discret
         P.rrect(5, 5, 19, 19, 3)
     return pen.image()
@@ -6200,11 +6225,521 @@ class SlideshowWindow:
         self.win.destroy()
 
 
+class HomePage:
+    """Page d'accueil intégrée à la fenêtre principale (2.5).
+
+    Un Canvas défilant, dessiné comme la grille : cartes arrondies (rounded_image, mises en cache par
+    taille), textes retournés à la largeur disponible, boutons ttk placés par create_window. La page est
+    redessinée quand la largeur change (3, 2 ou 1 colonne) et lors d'un changement de thème. Elle ne lit
+    ni base de données ni miniature : seulement le contenu de iphotorlib.accueil et, à l'affichage, la
+    capture d'écran fournie avec l'application.
+    """
+
+    MAX_W = 1160
+
+    def __init__(self, app: "MainWindow", parent):
+        self.app = app
+        self.frame = ttk.Frame(parent, style="Bg.TFrame")
+        self.canvas = tk.Canvas(self.frame, bg=COLORS["bg"], highlightthickness=0, yscrollincrement=24)
+        self.sb = ttk.Scrollbar(self.frame, orient="vertical", command=self.canvas.yview,
+                                style="Grid.Vertical.TScrollbar")
+        self.canvas.configure(yscrollcommand=self.sb.set)
+        self.sb.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        fam = app.fonts["family"]
+        mk = lambda size, weight="normal": tkfont.Font(root=app.root, family=fam, size=size, weight=weight)
+        self.f = {"display": mk(26, "bold"), "display_s": mk(20, "bold"), "h2": mk(18, "bold"),
+                  "h3": mk(11, "bold"), "h3l": mk(13, "bold"), "lead": mk(12), "body": mk(10),
+                  "small": mk(9), "small_b": mk(9, "bold"), "eyebrow": mk(8, "bold"), "brand": mk(17, "bold")}
+        self._imgs: dict = {}
+        self._capture_src: dict = {}
+        self._widgets: list = []
+        self.anchors: dict[str, int] = {}
+        self.actions_drawn: list[str] = []
+        self._width = 0
+        self._job = None
+        self.dirty = True
+        self.startup_var = tk.BooleanVar(value=app.settings.home_startup)
+        self.canvas.bind("<Configure>", self._on_configure)
+        self._bind_wheel(self.canvas)
+
+    # -- outils ------------------------------------------------------------------------
+    def _bind_wheel(self, w) -> None:
+        w.bind("<Button-4>", lambda e: self.canvas.yview_scroll(-3, "units"), add="+")
+        w.bind("<Button-5>", lambda e: self.canvas.yview_scroll(3, "units"), add="+")
+        w.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-3 if e.delta > 0 else 3, "units"), add="+")
+
+    def _on_configure(self, event) -> None:
+        if abs(event.width - self._width) < 2 and not self.dirty:
+            return
+        if self._job is not None:
+            self.canvas.after_cancel(self._job)
+        self._job = self.canvas.after(40, self.redraw)
+
+    def apply_theme(self) -> None:
+        self._imgs.clear()
+        self.canvas.configure(bg=COLORS["bg"])
+        self.dirty = True
+        if self.frame.winfo_ismapped():
+            self.redraw()
+
+    def _photo(self, key, build):
+        img = self._imgs.get(key)
+        if img is None:
+            if len(self._imgs) > 400:
+                self._imgs.clear()
+            img = ImageTk.PhotoImage(build(), master=self.canvas)
+            self._imgs[key] = img
+        return img
+
+    def _box(self, x, y, w, h, fill, border=None, r=14, bg=None, shadow=True, bw=1.0):
+        """Carte arrondie (image) ; renvoie l'identifiant du canvas."""
+        w, h = max(8, int(w)), max(8, int(h))
+        inset = 6 if shadow else 0
+        dark = self.app.settings.theme == "dark"
+        sh = (COLORS["shadow"], 22, 4) if (shadow and not dark) else None
+        bgc = bg or COLORS["bg"]
+        key = ("box", w, h, fill, border, r, bgc, sh, bw)
+        img = self._photo(key, lambda: rounded_image(w + 2 * inset, h + 2 * inset, r, fill, border, bw, bg=bgc,
+                                                     shadow=sh, inset=inset))
+        return self.canvas.create_image(x - inset, y - inset, image=img, anchor="nw")
+
+    def _chip(self, x, y, icon, role, size=40, bg=None):
+        """Pastille arrondie teintée portant une icône."""
+        c = COLORS
+        col = c[role] if role in c else role
+        surf = bg or c["panel"]
+        tint = mix(surf, col, 0.16 if self.app.settings.theme == "light" else 0.28)
+        key = ("chip", icon, col, size, surf)
+        def build():
+            img = rounded_image(size, size, size * 0.3, tint, None, bg=surf)
+            s = int(size * 0.55)
+            img.alpha_composite(draw_icon(icon, s, col), ((size - s) // 2, (size - s) // 2))
+            return img
+        return self.canvas.create_image(x, y, image=self._photo(key, build), anchor="nw")
+
+    def _icon(self, x, y, icon, role, size=16):
+        col = COLORS[role] if role in COLORS else role
+        img = self._photo(("icon", icon, col, size), lambda: draw_icon(icon, size, col))
+        return self.canvas.create_image(x, y, image=img, anchor="nw")
+
+    def _text(self, x, y, text, font, color, width=None, anchor="nw", justify="left", tags=()):
+        """Texte (retourné à `width`) ; renvoie (id, y du bas)."""
+        kw = {"width": int(width)} if width else {}
+        i = self.canvas.create_text(x, y, text=text, font=self.f[font], fill=COLORS[color] if color in COLORS
+                                    else color, anchor=anchor, justify=justify, tags=tags, **kw)
+        bb = self.canvas.bbox(i)
+        return i, (bb[3] if bb else y)
+
+    def _button(self, x, y, text, cmd, style="TButton", icon=None, anchor="nw", tip=None):
+        b = ttk.Button(self.canvas, text=text, style=style, command=cmd, takefocus=True,
+                       image=self.app.icons.get(icon, 16, "on_accent" if style == "Accent.TButton" else "secondary")
+                       if icon else "", compound="left" if icon else "none", padding=(14, 7))
+        self._bind_wheel(b)
+        if tip:
+            Tooltip(b, tip)
+        self._widgets.append(b)
+        b.update_idletasks()
+        self.canvas.create_window(x, y, window=b, anchor=anchor)
+        return b, b.winfo_reqwidth(), b.winfo_reqheight()
+
+    def _buttons(self, x, y, width, specs) -> int:
+        """Rangée de boutons, passée à la ligne si la largeur manque ; renvoie le bas."""
+        cx, cy, row_h = x, y, 0
+        for spec in specs:
+            b, bw, bh = self._button(cx, cy, *spec)
+            if cx > x and cx + bw > x + width:
+                cx, cy = x, cy + row_h + 10
+                self.canvas.coords(self.canvas.find_all()[-1], cx, cy)
+                row_h = 0
+            cx += bw + 10
+            row_h = max(row_h, bh)
+        return cy + row_h
+
+    def _link(self, x, y, text, cmd, color="accent", font="small_b", anchor="nw"):
+        self._nlinks = getattr(self, "_nlinks", 0) + 1
+        tag = f"link{self._nlinks}"
+        i, bottom = self._text(x, y, text, font, color, anchor=anchor, tags=(tag, "link"))
+        c = self.canvas
+        c.tag_bind(tag, "<Enter>", lambda e: (c.itemconfigure(tag, fill=COLORS["accent_hover"]),
+                                             c.configure(cursor="hand2")))
+        c.tag_bind(tag, "<Leave>", lambda e: (c.itemconfigure(tag, fill=COLORS[color]), c.configure(cursor="")))
+        c.tag_bind(tag, "<Button-1>", lambda e: cmd())
+        return i, bottom
+
+    def _section_head(self, x, y, w, key, eyebrow, title, lead=None, center=False) -> int:
+        self.anchors[key] = y
+        ax, an, js = (x + w / 2, "n", "center") if center else (x, "nw", "left")
+        _i, y = self._text(ax, y, eyebrow.upper(), "eyebrow", "accent", anchor=an, justify=js)
+        _i, y = self._text(ax, y + 6, title, "h2", "text", width=w, anchor=an, justify=js)
+        if lead:
+            _i, y = self._text(ax, y + 8, lead, "lead", "muted", width=min(w, 760), anchor=an, justify=js)
+        return y + 24
+
+    def _grid(self, x, y, w, cols, gap, cells, draw_cell) -> int:
+        """Dispose des cartes en grille ; chaque rangée prend la hauteur de sa carte la plus haute."""
+        cw = (w - gap * (cols - 1)) / cols
+        for r0 in range(0, len(cells), cols):
+            row = cells[r0:r0 + cols]
+            parts = []
+            for k, cell in enumerate(row):
+                cx = x + k * (cw + gap)
+                first = self.canvas.create_rectangle(0, 0, 0, 0, state="hidden")
+                bottom = draw_cell(cx, y, cw, cell)
+                parts.append((cx, first, bottom))
+            h = max(b for _x, _f, b in parts) - y
+            for cx, first, _b in parts:
+                card = self._box(cx, y, cw, h, COLORS["panel"], COLORS["card_border"])
+                self.canvas.tag_lower(card, first)
+            y += h + gap
+        return y - gap
+
+    def _capture(self, width: int):
+        """Capture réelle de l'interface, réduite à `width` px, coins arrondis ; None si absente."""
+        theme = self.app.settings.theme
+        path = accueil.capture_path(theme)
+        if not path:
+            return None
+        src = self._capture_src.get(path)
+        if src is None:
+            try:
+                with Image.open(path) as im:
+                    src = im.convert("RGBA")
+                    src.load()
+            except Exception:
+                return None
+            self._capture_src[path] = src
+        width = max(160, int(width) // 8 * 8)
+        def build():
+            h = round(src.height * width / src.width)
+            img = src.resize((width, h), Image.LANCZOS)
+            mask = Image.new("L", (width * 2, h * 2), 0)
+            ImageDraw.Draw(mask).rounded_rectangle([0, 0, width * 2 - 1, h * 2 - 1], 20, fill=255)
+            img.putalpha(mask.resize((width, h), Image.LANCZOS))
+            return img
+        return self._photo(("capture", path, width), build)
+
+    # -- dessin ------------------------------------------------------------------------
+    def scroll_to(self, key: str) -> None:
+        y = self.anchors.get(key)
+        region = str(self.canvas.cget("scrollregion")).split()
+        total = float(region[-1]) if len(region) == 4 else 0.0
+        if y is not None and total > 0:
+            self.canvas.yview_moveto(max(0.0, (y - 24) / total))
+
+    def redraw(self) -> None:
+        self._job = None
+        c = self.canvas
+        W = c.winfo_width()
+        if W < 50:
+            return
+        frac = c.yview()[0]
+        self._width = W
+        self.dirty = False
+        for w in self._widgets:
+            w.destroy()
+        self._widgets = []
+        c.delete("all")
+        self.anchors = {}
+        self.actions_drawn = []
+        a = self.app
+        col = COLORS
+        pad = 36 if W >= 900 else 18
+        cw = min(self.MAX_W, W - 2 * pad)
+        x0 = (W - cw) // 2
+        narrow = cw < 640
+        y = 22
+
+        # -- barre de navigation interne --------------------------------------------------
+        self._icon(x0, y + 2, "home", "accent", 18)
+        _i, _b = self._text(x0 + 26, y + 2, "Accueil", "h3", "text")
+        bx = x0 + 26 + self.f["h3"].measure("Accueil") + 22
+        if cw >= 820:
+            for key, label in accueil.SECTIONS:
+                if key == "platforms" and cw < 980:
+                    continue
+                self._link(bx, y + 4, label, lambda k=key: self.scroll_to(k), color="muted", font="body")
+                bx += self.f["body"].measure(label) + 20
+        back, _bw, bh = self._button(x0 + cw, y - 4, "Explorer mes photos", a.leave_home, "TButton",
+                                     "chev_right", anchor="ne", tip="Revenir à l'explorateur (bibliothèque, "
+                                     "dossier ou collections)")
+        back.configure(compound="right")
+        y += max(bh, 26) + 18
+
+        # -- 1. Hero ---------------------------------------------------------------------
+        hero_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+        ip = 44 if not narrow else 22
+        two = cw >= 940
+        tw = (cw - 2 * ip) * (0.47 if two else 1.0)
+        tx, ty = x0 + ip, y + ip
+        c.create_image(tx, ty, image=a.icons.get("logo", 48), anchor="nw")
+        self._text(tx + 60, ty + 2, "Iphotor", "brand", "text")
+        self._text(tx + 60, ty + 30, f"Explorateur de photothèques  ·  version {APP_VERSION}", "small", "muted")
+        ty += 72
+        _i, ty = self._text(tx, ty, accueil.HERO_TITLE, "display" if cw >= 700 else "display_s", "text", width=tw)
+        _i, ty = self._text(tx, ty + 12, accueil.HERO_SUBTITLE, "lead", "muted", width=tw)
+        ty += 18
+        for point in accueil.HERO_POINTS:
+            self._icon(tx, ty + 1, "check", "success", 16)
+            _i, ty = self._text(tx + 24, ty, point, "body", "text", width=tw - 24)
+            ty += 8
+        ty = self._buttons(tx, ty + 14, tw, [
+            ("Ouvrir une photothèque", a.open_library_dialog, "Accent.TButton", "album",
+             "nw", "Ouvrir une bibliothèque iPhoto ou Photos (Ctrl+O)"),
+            ("Explorer un dossier", a.open_folder_dialog, "TButton", "folder_open",
+             "nw", "Explorer les images d'un dossier (Ctrl+Maj+O)"),
+        ])
+        self.actions_drawn += ["open_library", "open_folder"]
+        text_bottom = ty
+        iw = (cw - 2 * ip - tw - 40) if two else min(cw - 2 * ip, 760)
+        img = self._capture(iw)
+        if img is not None:
+            ih = img.height()
+            if two:
+                ix = x0 + cw - ip - img.width()
+                iy = y + ip + max(0, (text_bottom - (y + ip) - ih - 22) // 2)
+            else:
+                ix = x0 + (cw - img.width()) // 2
+                iy = text_bottom + 30
+            self._box(ix, iy, img.width(), ih, col["panel"], col["card_border"], r=10, bg=col["panel"])
+            c.create_image(ix, iy, image=img, anchor="nw")
+            _i, cap_b = self._text(ix + img.width() / 2, iy + ih + 10, "Capture réelle d'iphotor, bibliothèque de "
+                                   "démonstration", "small", "faint", anchor="n", justify="center")
+            bottom = max(text_bottom, cap_b)
+        else:
+            bottom = text_bottom
+        hero_h = bottom + ip - y
+        hero = self._box(x0, y, cw, hero_h, col["panel"], col["card_border"], r=18)
+        c.tag_lower(hero, hero_first)
+        y += hero_h + 64
+
+        cols3 = 3 if cw >= 900 else (2 if cw >= 600 else 1)
+
+        # -- 2. Pourquoi Iphotor ? --------------------------------------------------------
+        y = self._section_head(x0, y, cw, "why", "Avantages", "Pourquoi Iphotor ?",
+                               "Un explorateur pensé pour les photothèques que l'on ne veut pas perdre, "
+                               "et qui ne touche jamais à vos fichiers.")
+
+        def why_cell(cx, cy, w, item):
+            self._chip(cx + 22, cy + 22, item.icon, "accent")
+            _i, b = self._text(cx + 22, cy + 76, item.title, "h3", "text", width=w - 44)
+            _i, b = self._text(cx + 22, b + 6, item.text, "body", "muted", width=w - 44)
+            return b + 22
+        y = self._grid(x0, y, cw, cols3, 16, list(accueil.WHY), why_cell) + 72
+
+        # -- 3. Fonctionnalités -----------------------------------------------------------
+        y = self._section_head(x0, y, cw, "features", "Fonctionnalités", "Les fonctionnalités principales",
+                               "Quatre familles d'outils, toutes accessibles depuis l'explorateur, la barre "
+                               "d'outils et les menus.")
+        fcols = 3 if cw >= 900 else (2 if cw >= 560 else 1)
+        for fam in accueil.FAMILIES:
+            self._chip(x0, y, fam.icon, fam.color, 44, bg=col["bg"])
+            _i, b1 = self._text(x0 + 58, y + 1, fam.name.upper(), "h3l", fam.color)
+            _i, b2 = self._text(x0 + 58, b1 + 2, fam.tagline, "body", "muted", width=cw - 58)
+            y = max(y + 44, b2) + 14
+
+            def feat_cell(cx, cy, w, item, fam=fam):
+                self._icon(cx + 18, cy + 18, item.icon, fam.color, 20)
+                _i, b = self._text(cx + 48, cy + 18, item.title, "h3", "text", width=w - 66)
+                _i, b = self._text(cx + 48, b + 4, item.text, "small", "muted", width=w - 66)
+                cmd = a.home_action(item.action) if item.action else None
+                if cmd is not None:
+                    _i, b = self._link(cx + 48, b + 8, f"{item.action_label} ›", cmd)
+                    self.actions_drawn.append(item.action)
+                return b + 18
+            y = self._grid(x0, y, cw, fcols, 12, list(fam.items), feat_cell) + 36
+        y += 36
+
+        # -- 4. Compatibilité -------------------------------------------------------------
+        y = self._section_head(x0, y, cw, "compat", "Compatibilité", "Compatible avec vos bibliothèques",
+                               "Des anciennes photothèques iPhoto aux bibliothèques Photos récentes, toujours "
+                               "ouvertes en lecture seule.")
+        lcols = 4 if cw >= 1000 else (2 if cw >= 560 else 1)
+
+        def lib_cell(cx, cy, w, item):
+            self._chip(cx + 20, cy + 20, item.icon, "accent", 36)
+            _i, b = self._text(cx + 20, cy + 68, item.title, "h3l", "text", width=w - 40)
+            _i, b = self._text(cx + 20, b + 6, item.text, "small", "muted", width=w - 40)
+            return b + 20
+        y = self._grid(x0, y, cw, lcols, 16, list(accueil.LIBRARIES), lib_cell) + 28
+
+        tbl_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+        tp = 24
+        ty = y + tp
+        _i, ty = self._text(x0 + tp, ty, "Formats pris en charge", "h3l", "text")
+        ty += 14
+        stack = cw < 760
+        c1 = 260 if not stack else cw - 2 * tp
+        badge_roles = {"Natif": "success", "Facultatif": "video", "Aperçu intégré": "accent", "Vignette": "secondary"}
+        for k, (fmt, level, note) in enumerate(accueil.FORMATS):
+            if k:
+                c.create_line(x0 + tp, ty, x0 + cw - tp, ty, fill=col["separator"])
+                ty += 12
+            _i, b1 = self._text(x0 + tp, ty, fmt, "body", "text", width=c1 - 12)
+            role = badge_roles.get(level, "accent")
+            bx = x0 + tp + (0 if stack else c1)
+            by = (b1 + 6) if stack else ty
+            bw_ = self.f["small_b"].measure(level) + 20
+            pill = self._photo(("pill", bw_, col[role], col["panel"]),
+                               lambda: rounded_image(bw_, 22, 11, mix(col["panel"], col[role], 0.16), None,
+                                                     bg=col["panel"]))
+            c.create_image(bx, by, image=pill, anchor="nw")
+            self._text(bx + bw_ / 2, by + 11, level, "small_b", role, anchor="center")
+            nx = x0 + tp + (0 if stack else c1 + 140)
+            ny = (by + 30) if stack else ty
+            _i, b3 = self._text(nx, ny, note, "small", "muted", width=x0 + cw - tp - nx)
+            ty = max(b1, by + 22, b3) + 12
+        _i, ty = self._link(x0 + tp, ty + 4, "Vérifier les dépendances installées sur cet ordinateur ›",
+                            a.show_diagnostic)
+        self.actions_drawn.append("diagnostic")
+        _i, ty = self._text(x0 + tp, ty + 8, "Les formats facultatifs ne sont décodés que si la dépendance "
+                            "correspondante est installée ; sinon la vignette l'indique.", "small", "faint",
+                            width=cw - 2 * tp)
+        tbl = self._box(x0, y, cw, ty + tp - y, col["panel"], col["card_border"])
+        c.tag_lower(tbl, tbl_first)
+        y = ty + tp + 72
+
+        # -- 5. Confidentialité (bande pleine largeur) --------------------------------------
+        band_top = y
+        band_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+        self.anchors["privacy"] = y
+        y += 56
+        soft = col["accent_soft"]
+        self._chip(x0 + cw / 2 - 28, y, "shield", "accent", 56, bg=soft)
+        y += 72
+        _i, y = self._text(x0 + cw / 2, y, "CONFIDENTIALITÉ ET SÉCURITÉ", "eyebrow", "accent_soft_text",
+                           anchor="n", justify="center")
+        _i, y = self._text(x0 + cw / 2, y + 6, accueil.PRIVACY_TITLE, "display_s", "accent_soft_text", width=cw,
+                           anchor="n", justify="center")
+        _i, y = self._text(x0 + cw / 2, y + 12, accueil.PRIVACY_TEXT, "lead", "text", width=min(cw, 720),
+                           anchor="n", justify="center")
+        y += 30
+        pcols = 2 if cw >= 640 else 1
+        gap = 12
+        pw = (cw - gap * (pcols - 1)) / pcols
+        for r0 in range(0, len(accueil.PRIVACY), pcols):
+            row = accueil.PRIVACY[r0:r0 + pcols]
+            parts = []
+            for k, txt in enumerate(row):
+                cx = x0 + k * (pw + gap)
+                first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+                self._icon(cx + 16, y + 14, "check", "success", 18)
+                _i, b = self._text(cx + 44, y + 14, txt, "body", "text", width=pw - 60)
+                parts.append((cx, first, b))
+            h = max(max(b for _x, _f, b in parts) + 14, y + 46) - y
+            for cx, first, _b in parts:
+                card = self._box(cx, y, pw, h, col["panel"], None, r=10, bg=soft, shadow=False)
+                c.tag_lower(card, first)
+            y += h + gap
+        y += 10
+        _i, y = self._text(x0 + cw / 2, y, "Copier des photos n'est ni une synchronisation ni une sauvegarde "
+                           "automatique : une copie n'a lieu que lorsque vous la demandez, vers le dossier que vous "
+                           "choisissez.", "small", "muted", width=min(cw, 720), anchor="n", justify="center")
+        _i, y = self._link(x0 + cw / 2, y + 14, "Où iphotor enregistre-t-il ses données ? ›", a.show_cache_info,
+                           color="accent_soft_text", anchor="n")
+        self.actions_drawn.append("cache_info")
+        y += 56
+        band = c.create_rectangle(0, band_top, W, y, fill=soft, outline="")
+        c.tag_lower(band, band_first)
+        y += 72
+
+        # -- 6. Plateformes ---------------------------------------------------------------
+        y = self._section_head(x0, y, cw, "platforms", "Plateformes", "Une application multiplateforme",
+                               "Le même logiciel, les mêmes garanties, sous Linux et sous Windows.")
+        current = "Windows 10 / 11" if osutil.IS_WINDOWS else "Debian 13"
+
+        def plat_cell(cx, cy, w, plat):
+            name, bullets = plat
+            self._chip(cx + 22, cy + 22, "monitor", "accent", 40)
+            _i, b = self._text(cx + 76, cy + 32, name, "h3l", "text")
+            if name == current:
+                lw = self.f["small_b"].measure("Cet ordinateur") + 20
+                pill = self._photo(("pill", lw, col["success"], col["panel"]),
+                                   lambda: rounded_image(lw, 22, 11, mix(col["panel"], col["success"], 0.16), None,
+                                                         bg=col["panel"]))
+                px = cx + 76 + self.f["h3l"].measure(name) + 12
+                if px + lw <= cx + w - 16:
+                    c.create_image(px, cy + 31, image=pill, anchor="nw")
+                    self._text(px + lw / 2, cy + 42, "Cet ordinateur", "small_b", "success", anchor="center")
+            b = cy + 80
+            for bl in bullets:
+                self._icon(cx + 22, b + 1, "check", "accent", 16)
+                _i, b = self._text(cx + 48, b, bl, "body", "text", width=w - 70)
+                b += 8
+            return b + 14
+        y = self._grid(x0, y, cw, 2 if cw >= 640 else 1, 16, list(accueil.PLATFORMS), plat_cell)
+        plat = "Windows" if osutil.IS_WINDOWS else ("Linux" if sys.platform.startswith("linux") else sys.platform)
+        _i, y = self._text(x0 + cw / 2, y + 18, f"iphotor {APP_VERSION}  ·  {plat}  ·  Python "
+                           f"{sys.version_info.major}.{sys.version_info.minor}", "small", "muted", anchor="n",
+                           justify="center")
+        y += 72
+
+        # -- 7. Appel à l'action ----------------------------------------------------------
+        cta_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+        cp = 48 if not narrow else 24
+        cy = y + cp
+        c.create_rectangle(x0 + cw / 2 - 28, y + 1, x0 + cw / 2 + 28, y + 5, fill=col["accent_fill"], outline="")
+        _i, cy = self._text(x0 + cw / 2, cy, accueil.CTA_TITLE, "h2" if narrow else "display_s", "text",
+                            width=cw - 2 * cp, anchor="n", justify="center")
+        _i, cy = self._text(x0 + cw / 2, cy + 12, accueil.CTA_TEXT, "lead", "muted", width=min(cw - 2 * cp, 700),
+                            anchor="n", justify="center")
+        cy += 26
+        specs = [("Ouvrir une bibliothèque", a.open_library_dialog, "Accent.TButton", "album"),
+                 ("Explorer un dossier", a.open_folder_dialog, "TButton", "folder_open"),
+                 ("Découvrir les fonctionnalités", lambda: self.scroll_to("features"), "TButton", "chev_down")]
+        self.actions_drawn.append("features")
+        # centrage : mesure préalable des boutons
+        probe = [ttk.Button(c, text=t, style=s, image=a.icons.get(i, 16), compound="left", padding=(14, 7))
+                 for t, _f, s, i in specs]
+        widths = []
+        for p in probe:
+            p.update_idletasks()
+            widths.append(p.winfo_reqwidth())
+            p.destroy()
+        total_w = sum(widths) + 10 * (len(widths) - 1)
+        if total_w <= cw - 2 * cp:
+            bx = x0 + (cw - total_w) / 2
+            cy = self._buttons(bx, cy, total_w + 1, specs)
+        else:
+            for spec, bw_ in zip(specs, widths):
+                _b, _w, bh = self._button(x0 + (cw - bw_) / 2, cy, *spec)
+                cy += bh + 10
+            cy -= 10
+        cta = self._box(x0, y, cw, cy + cp - y, col["panel"], col["card_border"], r=18)
+        c.tag_lower(cta, cta_first)
+        y = cy + cp + 28
+
+        # -- pied de page ----------------------------------------------------------------
+        foot_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+        chk = ttk.Checkbutton(c, text="Afficher cet accueil au démarrage", variable=self.startup_var,
+                              command=self._toggle_startup)
+        self._widgets.append(chk)
+        self._bind_wheel(chk)
+        chk.update_idletasks()
+        c.create_window(x0 + 18, y + 12, window=chk, anchor="nw")
+        fb = y + 12 + chk.winfo_reqheight()
+        hint = "Accueil : bouton de la barre supérieure, menu Affichage ou Aide"
+        if cw - chk.winfo_reqwidth() - 60 > self.f["small"].measure(hint):
+            self._text(x0 + cw - 18, y + 14, hint, "small", "faint", anchor="ne")
+        else:
+            _i, fb = self._text(x0 + 18, fb + 6, hint, "small", "faint", width=cw - 36)
+        foot = self._box(x0, y, cw, fb + 12 - y, col["panel"], col["card_border"], r=12, shadow=False)
+        c.tag_lower(foot, foot_first)
+        y = fb + 12 + 32
+        c.configure(scrollregion=(0, 0, W, y))
+        if frac:
+            c.yview_moveto(frac)
+
+    def _toggle_startup(self) -> None:
+        self.app.settings.home_startup = bool(self.startup_var.get())
+        self.app.settings.save()
+
+
 class MainWindow:
     """Fenêtre principale : arborescence, grille de vignettes, recherche."""
 
     def __init__(self, root: "tk.Tk", library: LibraryManager, cache: CacheManager,
-                 settings: Optional[Settings] = None, force_reindex: bool = False):
+                 settings: Optional[Settings] = None, force_reindex: bool = False, show_home: bool = False):
         self.root = root
         self.library = library
         self.cache = cache
@@ -6266,11 +6801,15 @@ class MainWindow:
         self._missing_count: Optional[int] = None
         self._missing_ids: Optional[list] = None
         self._tag_popup = None
+        self.home: Optional[HomePage] = None        # 2.5 : page d'accueil, créée au premier affichage
+        self.home_visible = False
         self.set_thumb_size(self.settings.thumb_size, reload=False)
 
         self._setup_style()
         self._build_ui()
         self._update_title()
+        if show_home:
+            self.show_home()
         self.root.after(30, self._poll_thumbnails)
         self.root.after(100, lambda: self.start(force_reindex))
         self.root.after(5000, self._watch_tick)
@@ -6445,6 +6984,8 @@ class MainWindow:
             self._show_grid_message(*self._last_grid_msg)
         if self.viewer is not None and self.viewer.win.winfo_exists():
             self.viewer.apply_theme()
+        if self.home is not None:
+            self.home.apply_theme()
         self._set_status("Thème sombre activé." if name == "dark" else "Thème clair activé.")
 
     def toggle_theme(self) -> None:
@@ -6539,6 +7080,9 @@ class MainWindow:
         m_edit.add_command(label="Propriétés de la sélection", command=self.batch_properties)
         menubar.add_cascade(label="Édition", menu=m_edit)
         m_view = tk.Menu(menubar, tearoff=False)
+        self.home_var = tk.BooleanVar(value=False)
+        m_view.add_checkbutton(label="Accueil", variable=self.home_var, command=self._on_home_button)
+        m_view.add_separator()
         self.theme_var = tk.BooleanVar(value=self.settings.theme == "dark")
         m_view.add_checkbutton(label="Thème sombre", variable=self.theme_var,
                                command=lambda: self.set_theme("dark" if self.theme_var.get() else "light"))
@@ -6570,6 +7114,8 @@ class MainWindow:
         m_tools.add_command(label="Importer mots-clés, personnes et lieux Apple…", command=self.import_apple_terms)
         menubar.add_cascade(label="Outils", menu=m_tools)
         m_help = tk.Menu(menubar, tearoff=False)
+        m_help.add_command(label="Accueil d'iphotor", command=self.show_home)
+        m_help.add_separator()
         m_help.add_command(label="Raccourcis clavier", command=self.show_shortcuts)
         m_help.add_command(label="Diagnostic", command=self.show_diagnostic)
         m_help.add_command(label="À propos de la photothèque", command=self.about_library)
@@ -6604,15 +7150,21 @@ class MainWindow:
         self.brand_label.pack(side="left", padx=(SPACE_S, 0))
 
         self.mode_var = tk.StringVar(value=MODE_LIBRARY)
+        hseg = ttk.Frame(top_left, style="Segment.TFrame", padding=3)
+        hseg.pack(side="left", padx=(SPACE_XL, 0))
+        self.btn_home = ttk.Checkbutton(hseg, text="Accueil", variable=self.home_var, image=ic.get("home", 16),
+                                        compound="left", style="Segment.Toolbutton", command=self._on_home_button)
+        self.btn_home.pack(side="left")
+        Tooltip(self.btn_home, "Présentation d'iphotor et accès rapide aux fonctions")
         seg = ttk.Frame(top_left, style="Segment.TFrame", padding=3)
-        seg.pack(side="left", padx=(SPACE_XL, 0))
+        seg.pack(side="left", padx=(SPACE_S, 0))
         self.mode_buttons = {}
         for mode, label, short, icon in ((MODE_LIBRARY, "Bibliothèque iPhoto", "Bibliothèque", "library"),
                                          (MODE_FOLDER, "Explorer un dossier", "Dossier", "folder_open"),
                                          (MODE_COLLECTIONS, "Collections", "Collections", "album")):
             b = ttk.Radiobutton(seg, text=label, value=mode, variable=self.mode_var, image=ic.get(icon, 16),
                                 compound="left", style="Segment.Toolbutton",
-                                command=lambda: self.set_mode(self.mode_var.get()))
+                                command=self._on_mode_button)
             b.pack(side="left", padx=(0 if mode == MODE_LIBRARY else 2, 0))
             b._labels = (label, short)
             self.mode_buttons[mode] = b
@@ -6966,6 +7518,8 @@ class MainWindow:
     def toggle_toolbar(self) -> None:
         self.settings.toolbar = bool(self.toolbar_var.get())
         self.settings.save()
+        if self.home_visible:          # rétablie au retour dans l'explorateur
+            return
         if self.settings.toolbar:
             self.toolbar.pack(side="top", fill="x", after=self.topbar_sep)
             self.toolbar_sep.pack(side="top", fill="x", after=self.toolbar)
@@ -7035,13 +7589,14 @@ class MainWindow:
         self._compact_level = level
         for b in self.mode_buttons.values():
             b.configure(text=b._labels[0] if level == 0 else b._labels[1])
+        self.btn_home.configure(compound="left" if level < 2 else "image")
         for b in (self.btn_open_lib, self.btn_open_dir):
             b.configure(compound="left" if level == 0 else "image",
                         style="Ghost.TButton" if level == 0 else "Icon.TButton")
         self.brand_label.pack_forget() if level == 2 else self.brand_label.pack(side="left", padx=(SPACE_S, 0))
-        self.search_entry.configure(width={0: 28, 1: 22, 2: 16}[level]
+        self.search_entry.configure(width={0: 28, 1: 22, 2: 10}[level]
                                     + (6 if self.mode == MODE_FOLDER else 0))
-        self.scope.configure(width=19 if level < 2 else 14)
+        self.scope.configure(width=19 if level < 2 else 12)
         self.btn_search.configure(compound="none" if level < 2 else "image",
                                   style="Accent.TButton" if level < 2 else "AccentIcon.TButton")
         for b in getattr(self, "_selbar_buttons", []):
@@ -7051,11 +7606,75 @@ class MainWindow:
             b.configure(text=txt if level < 2 else "", compound=("left" if b is self.btn_prev else "right")
                         if level < 2 else "image")
 
+    # -- page d'accueil (2.5) ------------------------------------------------------------
+    def show_home(self) -> None:
+        """Affiche l'accueil à la place de l'explorateur (même fenêtre ; l'état de l'explorateur est conservé)."""
+        if self.home is None:
+            self.home = HomePage(self, self.root)
+        self.home_var.set(True)
+        self.mode_var.set("")          # aucun mode en surbrillance tant que l'accueil est affiché
+        if self.home_visible:
+            return
+        self.home_visible = True
+        self.body_pane.pack_forget()
+        self.toolbar.pack_forget()
+        self.toolbar_sep.pack_forget()
+        self.home.frame.pack(side="top", fill="both", expand=True)
+        self.root.title(f"Accueil — iphotor {APP_VERSION}")
+
+    def leave_home(self) -> None:
+        """Revient à l'explorateur, dans le mode et la vue où on l'avait laissé."""
+        if not self.home_visible:
+            return
+        self.home_visible = False
+        self.home_var.set(False)
+        self.mode_var.set(self.mode)
+        self.home.frame.pack_forget()
+        if self.settings.toolbar:
+            self.toolbar.pack(side="top", fill="x", after=self.topbar_sep)
+            self.toolbar_sep.pack(side="top", fill="x", after=self.toolbar)
+            self._toolbar_width = -999
+            self._layout_toolbar(self.root.winfo_width())
+        self.body_pane.pack(side="top", fill="both", expand=True)
+        self._update_title()
+
+    def _on_home_button(self) -> None:
+        if self.home_var.get():
+            self.show_home()
+        else:
+            self.leave_home()
+
+    def _on_mode_button(self) -> None:
+        target = self.mode_var.get() or self.mode
+        self.leave_home()
+        self.set_mode(target)
+
+    def home_action(self, key: Optional[str]) -> Optional[Callable]:
+        """Action réelle associée à une clé du contenu de l'accueil (None : pas de lien affiché)."""
+        actions = {
+            "open_library": self.open_library_dialog,
+            "open_folder": self.open_folder_dialog,
+            "search": self.open_advanced_search,
+            "timeline": lambda: self._select_tree_entry("timeline"),
+            "library_mode": lambda: self.set_mode(MODE_LIBRARY),
+            "duplicates": self.find_duplicates,
+            "analyze": self.analyze_metadata,
+            "stats": self.open_stats,
+            "map": self.open_map,
+            "new_valbum": self.new_valbum,
+            "basket": self.toolbar_basket,
+            "export": lambda: ExportDialog(self, self.root),
+            "slideshow": self.start_slideshow,
+        }
+        return actions.get(key)
+
     def _focus_in_entry(self) -> bool:
         return self.root.focus_get() is self.search_entry
 
     # -- choix de la bibliothèque -----------------------------------------------
     def _update_title(self) -> None:
+        if self.home_visible:
+            return
         name = os.path.basename(self.library.root) or self.library.root
         if self.mode == MODE_COLLECTIONS:
             name = "Collections"
@@ -7106,6 +7725,7 @@ class MainWindow:
             messagebox.showerror("Cache inaccessible", f"Impossible de préparer le cache local :\n{exc}",
                                  parent=self.root)
             return
+        self.leave_home()
         if self.mode != MODE_LIBRARY:
             self.set_mode(MODE_LIBRARY, restore=False)
         if self.viewer is not None and self.viewer.win.winfo_exists():
@@ -7166,6 +7786,7 @@ class MainWindow:
 
     def set_mode(self, mode: str, restore: bool = True) -> None:
         """Passe d'un mode à l'autre en conservant l'état de navigation de chacun."""
+        self.leave_home()
         if mode == self.mode:
             self.mode_var.set(mode)
             return
@@ -7231,18 +7852,18 @@ class MainWindow:
             self.ftree_frame.pack(fill="both", expand=True)
             self.scope.pack_forget()
             self.folder_opts.pack(side="top", fill="x", before=self.grid_frame)
-            self.search_entry.configure(width={0: 28, 1: 22, 2: 16}[level] + 6)
+            self.search_entry.configure(width={0: 28, 1: 22, 2: 10}[level] + 6)
         elif self.mode == MODE_COLLECTIONS:
             self.ctree_frame.pack(fill="both", expand=True)
             self.scope.pack_forget()
             self.folder_opts.pack_forget()
-            self.search_entry.configure(width={0: 28, 1: 22, 2: 16}[level] + 6)
+            self.search_entry.configure(width={0: 28, 1: 22, 2: 10}[level] + 6)
             self._populate_ctree()
         else:
             self.tree_frame.pack(fill="both", expand=True)
             self.folder_opts.pack_forget()
             self.scope.pack(side="left", padx=(SPACE_S, 0), before=self.btn_search)
-            self.search_entry.configure(width={0: 28, 1: 22, 2: 16}[level])
+            self.search_entry.configure(width={0: 28, 1: 22, 2: 10}[level])
         self._update_title()
 
     def reload_current(self) -> None:
@@ -7283,6 +7904,7 @@ class MainWindow:
 
     def open_folder(self, path: str) -> None:
         """Analyse un dossier (lecture seule) dans un thread, puis affiche ses images."""
+        self.leave_home()
         path = os.path.abspath(path)
         if not os.path.isdir(path):
             messagebox.showerror("Dossier inaccessible",
@@ -7565,7 +8187,8 @@ class MainWindow:
                 self._set_status("Bibliothèque inaccessible et aucun index en cache : "
                                  "choisissez une bibliothèque (Fichier › Ouvrir une bibliothèque…) "
                                  "ou explorez un dossier.")
-                self.root.after(400, self.open_library_dialog)
+                if not self.home_visible:    # l'accueil propose déjà d'ouvrir une bibliothèque
+                    self.root.after(400, self.open_library_dialog)
             return
         self._open_db()
 
@@ -7779,6 +8402,7 @@ class MainWindow:
         return handled
 
     def _select_tree_entry(self, iid: str) -> None:
+        self.leave_home()
         if self.mode == MODE_COLLECTIONS:
             self.set_mode(MODE_LIBRARY)
         t = self.ftree if self.mode == MODE_FOLDER else self.tree
@@ -8356,6 +8980,7 @@ class MainWindow:
         return View("search", query=q, title=f"Recherche « {q} » dans toute la photothèque")
 
     def do_search(self) -> None:
+        self.leave_home()
         if self.mode == MODE_FOLDER and self._tag_query(self.search_var.get()) is not None:
             tagq = self._tag_query(self.search_var.get())
             if self._pick_tag() is None and tagq:
@@ -9504,6 +10129,7 @@ class MainWindow:
     def show_ids(self, ids: list, title: str, tree_iid: str = "adv", tree_label: str = "Recherche avancée",
                  desc: str = "") -> None:
         """Affiche une liste d'identifiants dans la grille (et une entrée dans l'arborescence)."""
+        self.leave_home()
         self._annot_sel = None
         self.current_album_id = None
         if self.mode == MODE_LIBRARY:
@@ -9534,6 +10160,7 @@ class MainWindow:
 
     def show_keys_in_grid(self, keys: set, title: str) -> None:
         """Affiche des photos désignées par leurs clés de métadonnées (doublons, carte)."""
+        self.leave_home()
         if self.mode == MODE_LIBRARY:
             ids = []
             for k in keys:
@@ -11124,7 +11751,9 @@ def main() -> int:
         return 3
 
     root = tk.Tk(className="iphotor")
-    MainWindow(root, library, cache, settings=settings, force_reindex=args.reindexer)
+    first = settings.is_first_launch() and not (args.bibliotheque or os.environ.get("IPHOTOR_LIBRARY"))
+    MainWindow(root, library, cache, settings=settings, force_reindex=args.reindexer,
+               show_home=settings.home_startup or first)
 
     def report_callback_exception(exc, val, tb):
         traceback.print_exception(exc, val, tb)

@@ -11,6 +11,7 @@ Toutes les captures ont été faites sur une photothèque de démonstration gén
 
 | Où | Quoi |
 |---|---|
+| **Bouton Accueil** (2.5) | Page de présentation intégrée : fonctionnalités, compatibilité, confidentialité, plateformes ; boutons vers les vraies actions. Un clic sur une source y revient. Aussi *Affichage › Accueil* et *Aide › Accueil d'iphotor* |
 | **Sélecteur de la barre supérieure** | Trois sources : **Bibliothèque**, **Dossier**, **Collections** (albums virtuels) |
 | **Barre d'outils** (2.4) | Les fonctions principales en un clic, en quatre groupes : *Explorer* (recherche avancée, chronologie, carte, statistiques), *Analyser* (doublons, comparer, analyser les métadonnées), *Partager* (diaporama, exporter, panier), *Organiser* (album virtuel, infos Apple) ; *À propos* à droite. Libellés raccourcis puis icônes seules quand la fenêtre est étroite (info-bulles). Boutons grisés quand ils sont sans objet. *Affichage › Barre d'outils* la masque. |
 | **Panneau latéral** | **Chronologie**, *Mes favoris*, *Tags*, *Albums intelligents* et *Recherches enregistrées* (s'il y en a), *Recherche avancée* (dernier résultat) |

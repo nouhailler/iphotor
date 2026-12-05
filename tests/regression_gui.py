@@ -16,7 +16,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from fixtures import build_demo  # noqa: E402
 
-if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+from gui_harness import answer_native_dialogs, display_available  # noqa: E402
+
+if not display_available():
     print("Aucun affichage : test ignoré.")
     sys.exit(0)
 APP = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(HERE), "iphotor.py")
@@ -133,7 +135,9 @@ def run():
         app.next_page()
         wait(0.5)
         check("page suivante", app.page_no == 1 and len(app.page_photos) == 48)
-        root.event_generate("<Prior>")
+        root.focus_force()
+        wait(0.3)
+        root.event_generate("<Prior>", when="tail")
         wait(0.3)
         check("touche Page préc.", app.page_no == 0)
         # Navigation arborescence
@@ -160,7 +164,9 @@ def run():
         v = app.viewer
         check("visionneuse ouverte et image chargée", v.pil is not None and v.index == 3)
         check("photo courante mise en évidence dans la grille", app.current_index == 3)
-        v.win.event_generate("<Right>")
+        v.win.focus_force()
+        wait(0.3)
+        v.win.event_generate("<Right>", when="tail")
         wait(0.3)
         check("visionneuse : photo suivante (→)", v.index == 4)
         v.next()
@@ -350,6 +356,7 @@ def close_messageboxes():
 
 MSGS = []
 root.after(300, close_messageboxes)
+answer_native_dialogs({}, MSGS)      # Windows / macOS : boîtes natives
 
 
 root.after(300, close_messageboxes)

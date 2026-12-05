@@ -39,6 +39,10 @@ La version 2.5 ajoute Windows : tout ce qui dépend du système passe par `iphot
 (dossiers, ouverture externe, lecteurs, presse-papiers, URI SQLite, comparaison de chemins pour le
 garde-fou). L'exécutable est construit par `packaging/build_windows.py` (PyInstaller, `--windowed`)
 dans `.github/workflows/windows.yml`, qui lance aussi toute la suite de tests sous Windows.
+Toujours en 2.5, une page d'accueil intégrée (`HomePage`) : contenu dans `iphotorlib/accueil.py`, dessin
+sur un Canvas défilant comme la grille, affichée à la place de `body_pane` (`MainWindow.show_home` /
+`leave_home`). Captures réelles dans `iphotorlib/assets/` (ajoutées explicitement au `.deb` et à
+PyInstaller, qui n'embarquent sinon que les `.py`).
 
 ## 2. Contraintes non négociables
 
@@ -217,6 +221,8 @@ iphotor.py
 ├── CollectionBrowser, CollectionLibrary   source « Collections » (albums virtuels), sur le modèle du mode dossier
 ├── TaskDialog, AdvancedSearchDialog, ExportDialog, StatsWindow, DuplicatesWindow, CompareWindow,
 │   GeoWindow, SlideshowWindow, InfoDialog   fenêtres de la version 2
+├── HomePage         page d'accueil (2.5) : Canvas défilant, cartes rounded_image en cache, boutons ttk
+│                    (create_window), redessinée à la largeur et au thème ; actions = MainWindow.home_action()
 └── verify()         contrôle de cohérence en ligne de commande (--verifier)
 
 iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
@@ -228,6 +234,7 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── duplicates       SHA-256, pHash, regroupement multi-index + fenêtre temporelle
 ├── photos5          Photos 5 à 10 (Photos.sqlite) : version et tables Core Data détectées, base copiée dans le cache
 ├── stats, export (CSV/JSON, motifs de noms, galerie HTML), geo, folders, applemeta, deps
+├── accueil          contenu de la page d'accueil (textes, familles, formats, garanties) ; assets/ : captures
 ```
 
 Tests : `tests/run_tests.sh` (unitaires `test_lib.py`, non-régression `regression_gui.py`,
@@ -271,6 +278,12 @@ parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données généré
   Le dessin des 100 cartes prend environ 35 ms.
 - **Frames ttk :** l'option `padding` d'un style n'est pas appliquée aux `ttk.Frame` ; la passer
   au widget (sinon les enfants recouvrent le fond arrondi).
+- **Page d'accueil :** elle remplace `body_pane` (et masque la barre d'outils) sans rien recharger.
+  Tout ce qui affiche quelque chose dans l'explorateur appelle `leave_home()` (`set_mode`,
+  `switch_library`, `open_folder`, `do_search`, `_select_tree_entry`, `show_ids`, `show_keys_in_grid`) ;
+  le chargement initial de la bibliothèque, lui, ne la quitte pas. Une clé d'action du contenu sans
+  méthode dans `home_action()` n'affiche aucun lien. Affichée au démarrage seulement si `main()` le
+  demande (premier lancement ou réglage `home_startup`) : le banc d'essai des tests n'est pas concerné.
 - **Version du schéma :** `INDEX_SCHEMA_VERSION`. À incrémenter à chaque modification du
   schéma, ce qui force la reconstruction de l'index.
 

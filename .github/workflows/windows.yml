@@ -47,6 +47,7 @@ jobs:
           python tests/regression_gui.py
           python -m unittest discover -s tests -p "test_gui_v2.py"
           python -m unittest discover -s tests -p "test_gui_21.py"
+          python -m unittest discover -s tests -p "test_accueil.py"
 
       - name: Fabrication de l'exécutable
         run: python packaging/build_windows.py
