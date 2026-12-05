@@ -83,7 +83,7 @@ def import_terms(root: str, workdir: str, protected: Iterable[str]) -> ImportRes
         try:
             with storage.SourceDBCopy(path, workdir, protected) as con:
                 t = storage.tables(con)
-                res.sources.append(os.path.relpath(path, root))
+                res.sources.append(os.path.relpath(path, root).replace(os.sep, "/"))
                 if "RKVersion" in t:
                     vc = storage.columns(con, "RKVersion")
                     mcol = _first(vc, "masterId")
@@ -102,7 +102,7 @@ def import_terms(root: str, workdir: str, protected: Iterable[str]) -> ImportRes
                 _places(con, t, version_uuid, res)
                 _persons(con, t, version_uuid, master_versions, pending_faces, res)
         except (sqlite3.Error, OSError) as exc:
-            res.notes.append(f"{os.path.relpath(path, root)} illisible : {exc}")
+            res.notes.append(f"{os.path.relpath(path, root).replace(os.sep, "/")} illisible : {exc}")
     for muuid, name in pending_faces:
         for vu in master_uuid_versions.get(muuid, []):
             res.persons.append((vu, name))

@@ -108,7 +108,7 @@ class PhotosVersions(unittest.TestCase):
         self.assertEqual(ip.verify(lm, cm), 0)
         # Mots-clés et personnes (Outils › Informations Apple)
         res = applemeta.import_terms(lib, cm.cache_dir, [lib])
-        self.assertEqual(res.sources, ["database/Photos.sqlite"])
+        self.assertEqual(res.sources, ["database/Photos.sqlite"])   # séparateur « / » sur tous les systèmes
         self.assertIn((guid9, "Plage"), res.keywords)
         self.assertIn((guid10, "Coucher de soleil"), res.keywords)
         self.assertEqual(len(res.keywords), 3)                      # le mot-clé de la photo masquée est sans objet

@@ -29,7 +29,7 @@ def _iso(ts) -> str:
     if ts is None:
         return ""
     try:
-        return _dt.datetime.fromtimestamp(ts).isoformat(timespec="seconds")
+        return storage.local_datetime(ts).isoformat(timespec="seconds")
     except (OverflowError, OSError, ValueError):
         return ""
 
@@ -124,7 +124,7 @@ def format_name(pattern: str, *, date_unix=None, caption: str = "", stem: str = 
     d = None
     if date_unix is not None:
         try:
-            d = _dt.datetime.fromtimestamp(date_unix)
+            d = storage.local_datetime(date_unix)
         except (OverflowError, OSError, ValueError):
             d = None
     values = {

@@ -10,6 +10,8 @@ import datetime as _dt
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
+from . import storage
+
 MONTHS_FR = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
              "septembre", "octobre", "novembre", "décembre")
 MIN_YEAR = 1900
@@ -46,7 +48,7 @@ def _valid(ts: Optional[float]) -> Optional[_dt.datetime]:
     if ts is None:
         return None
     try:
-        d = _dt.datetime.fromtimestamp(ts)
+        d = storage.local_datetime(ts)
     except (OverflowError, OSError, ValueError):
         return None
     if d.year < MIN_YEAR or d.year > _dt.date.today().year + 1:

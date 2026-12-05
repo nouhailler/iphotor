@@ -14,6 +14,27 @@ from . import osutil
 APPLE_EPOCH_OFFSET = 978307200.0      # 2001-01-01 (Apple) -> 1970-01-01 (Unix)
 
 
+def local_datetime(ts: float):
+    """Date Unix -> datetime locale (naïve). Windows refuse fromtimestamp() avant 1970 (OSError) :
+    repli sur l'époque + durée, au décalage horaire actuel. Lève OverflowError/ValueError si hors limites."""
+    import datetime as _dt
+    try:
+        return _dt.datetime.fromtimestamp(ts)
+    except OSError:
+        offset = _dt.datetime.now() - _dt.datetime.utcnow()
+        return _dt.datetime(1970, 1, 1) + _dt.timedelta(seconds=float(ts)) + offset
+
+
+def local_timestamp(d) -> float:
+    """datetime locale (naïve) -> date Unix, avant 1970 compris (inverse de local_datetime)."""
+    import datetime as _dt
+    try:
+        return d.timestamp()
+    except (OSError, OverflowError, ValueError):
+        offset = _dt.datetime.now() - _dt.datetime.utcnow()
+        return (d - offset - _dt.datetime(1970, 1, 1)).total_seconds()
+
+
 def cache_root() -> str:
     return os.path.join(osutil.cache_home(), "photoexplorer_iphoto")
 

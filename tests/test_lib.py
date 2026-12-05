@@ -284,7 +284,7 @@ class SearchTests(TmpCase):
 
 class TimelineTests(unittest.TestCase):
     def test_build(self):
-        ts = lambda *a: dt.datetime(*a).timestamp()
+        ts = lambda *a: storage.local_timestamp(dt.datetime(*a))   # 1850 : Windows refuse .timestamp()
         items = [(1, ts(2010, 5, 3, 10)), (2, ts(2010, 5, 3, 11)), (3, ts(2010, 7, 1)), (4, ts(2013, 1, 1)),
                  (5, None), (6, ts(1850, 1, 1)), (7, ts(2010, 5, 4))]
         t = timeline.Timeline.build(items)
@@ -490,7 +490,9 @@ class GeoFoldersDepsTests(TmpCase):
         self.assertIn("1 nouvelle", d.summary())
         with self.assertRaises(PermissionError):
             folders.save_snapshot(self.src, self.src, {}, False)
-        self.assertEqual(folders.remember(["/a", "/b"], "/b"), ["/b", "/a"])
+        a, b = os.path.abspath("/a"), os.path.abspath("/b")
+        self.assertEqual(folders.remember([a, b], b), [b, a])
+        self.assertEqual(folders.remember([a, b], b.upper() if os.name == "nt" else b), [b.upper() if os.name == "nt" else b, a])
 
     def test_deps(self):
         names = {d.name: d for d in deps.check()}

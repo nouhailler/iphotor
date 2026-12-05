@@ -124,6 +124,16 @@ class Dirs(unittest.TestCase):
             self.assertTrue(os.path.isdir(r), r)
 
 
+class Dates(unittest.TestCase):
+    def test_before_1970(self):
+        import datetime as dt
+        for d in (dt.datetime(1850, 6, 1, 12), dt.datetime(1965, 3, 2, 8, 30), dt.datetime(2010, 5, 3, 10)):
+            ts = storage.local_timestamp(d)
+            back = storage.local_datetime(ts)
+            self.assertLess(abs((back - d).total_seconds()), 3600 * 2, (d, back))   # décalage horaire historique
+            self.assertEqual(back.year, d.year)
+
+
 class Names(unittest.TestCase):
     def test_reserved(self):
         self.assertEqual(osutil.safe_windows_name("CON.jpg"), "CON_.jpg")

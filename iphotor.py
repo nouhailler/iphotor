@@ -1915,7 +1915,7 @@ def safe_text(value: str) -> str:
 def unix_to_interval(ts: float) -> Optional[float]:
     """Date Unix -> « TimerInterval » Apple (heure locale), pour réutiliser format_date."""
     try:
-        return (_dt.datetime.fromtimestamp(ts) - APPLE_EPOCH).total_seconds()
+        return (storage.local_datetime(ts) - APPLE_EPOCH).total_seconds()
     except (OverflowError, OSError, ValueError):
         return None
 

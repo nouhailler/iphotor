@@ -10,6 +10,7 @@ import os
 from collections import Counter
 from typing import Iterable, Optional
 
+from . import storage
 from .metadata import RAW_EXTS, VIDEO_EXTS
 from .timeline import MONTHS_FR
 
@@ -57,7 +58,7 @@ def compute(records: Iterable[dict]) -> dict:
         d = None
         if ts is not None:
             try:
-                d = _dt.datetime.fromtimestamp(ts)
+                d = storage.local_datetime(ts)
                 if d.year < 1900 or d.year > _dt.date.today().year + 1:
                     d = None
             except (OverflowError, OSError, ValueError):

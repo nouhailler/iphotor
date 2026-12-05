@@ -194,14 +194,17 @@ class Collections:
 
     def relocate(self, album_id: Optional[int], old_prefix: str, new_prefix: str) -> int:
         """Remplace un préfixe de chemin (disque ou bibliothèque déplacés). Ne touche qu'aux références."""
-        old_prefix, new_prefix = old_prefix.rstrip("/"), new_prefix.rstrip("/")
+        seps = "/" + (os.sep if os.sep != "/" else "")
+        old_prefix, new_prefix = old_prefix.rstrip(seps), new_prefix.rstrip(seps)
+        old_cmp = os.path.normcase(old_prefix)          # Windows : casse ignorée, « / » = « \\ »
         n = 0
         rows = self.con.execute("SELECT album_id, scope, key, path FROM items" +
                                 (" WHERE album_id = ?" if album_id is not None else ""),
                                 (album_id,) if album_id is not None else ()).fetchall()
         for r in rows:
             p = r["path"] or ""
-            if p == old_prefix or p.startswith(old_prefix + "/"):
+            pc = os.path.normcase(p)
+            if pc == old_cmp or (pc.startswith(old_cmp) and pc[len(old_cmp):len(old_cmp) + 1] in seps):
                 newp = new_prefix + p[len(old_prefix):]
                 if os.path.isfile(newp):
                     key = r["key"]

@@ -85,4 +85,5 @@ def save_snapshot(cache_dir: str, root: str, files: dict, recursive: bool) -> No
 
 def remember(lst: list, path: str, limit: int = MAX_RECENT) -> list:
     path = os.path.abspath(path)
-    return ([path] + [p for p in lst if p != path])[:limit]
+    key = os.path.normcase(path)                       # Windows : même dossier quelle que soit la casse
+    return ([path] + [p for p in lst if os.path.normcase(os.path.abspath(p)) != key])[:limit]
