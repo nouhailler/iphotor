@@ -35,6 +35,10 @@ La version 2.4 ajoute une barre d'outils (`MainWindow._toolbar_spec` / `_build_t
 « icône au-dessus du libellé » groupés, mise en page choisie par mesure de la largeur requise
 (`_layout_toolbar` : libellés, libellés courts, icônes seules), états selon le mode
 (`_update_toolbar`), masquable (réglage `toolbar`).
+La version 2.5 ajoute Windows : tout ce qui dépend du système passe par `iphotorlib/osutil.py`
+(dossiers, ouverture externe, lecteurs, presse-papiers, URI SQLite, comparaison de chemins pour le
+garde-fou). L'exécutable est construit par `packaging/build_windows.py` (PyInstaller, `--windowed`)
+dans `.github/workflows/windows.yml`, qui lance aussi toute la suite de tests sous Windows.
 
 ## 2. Contraintes non négociables
 

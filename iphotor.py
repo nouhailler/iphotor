@@ -83,6 +83,41 @@ try:
 except Exception:
     rawpy = None  # type: ignore
 
+def _setup_streams() -> None:
+    """Sorties standard sûres sur tous les systèmes.
+
+    Exécutable Windows sans console (PyInstaller --windowed) : sys.stdout et sys.stderr valent None ;
+    les options en ligne de commande (--diagnostic…) s'affichent alors dans la console qui a lancé
+    le programme, sinon les messages sont ignorés. IPHOTOR_STDOUT=<fichier> redirige tout vers un
+    fichier (tests de l'exécutable). Un caractère non représentable n'interrompt jamais l'affichage.
+    """
+    target = os.environ.get("IPHOTOR_STDOUT")
+    if target:
+        sys.stdout = sys.stderr = open(target, "w", encoding="utf-8", buffering=1)
+        return
+    if sys.stdout is None or sys.stderr is None:
+        stream = None
+        if os.name == "nt" and len(sys.argv) > 1:
+            try:
+                import ctypes
+                if ctypes.windll.kernel32.AttachConsole(-1):     # console du programme appelant
+                    stream = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)
+            except (OSError, AttributeError):
+                stream = None
+        stream = stream or open(os.devnull, "w", encoding="utf-8")
+        if sys.stdout is None:
+            sys.stdout = stream
+        if sys.stderr is None:
+            sys.stderr = stream
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+_setup_streams()
+
 # Logique des fonctionnalités d'iphotor 2 (paquet iphotorlib, sans interface graphique),
 # cherché à côté du script puis dans /usr/share/iphotor (paquet Debian).
 _here = os.path.dirname(os.path.realpath(__file__))
@@ -95,7 +130,7 @@ for _dir in (_here, os.path.normpath(os.path.join(_here, "..", "share", "iphotor
 try:
     from iphotorlib import (applemeta, collections as vcoll, deps as depcheck, duplicates as dupes,  # noqa: E402
                             export as mexport, folders as folderlib, geo, metadata as mdlib,
-                            search as advsearch, stats as statlib, storage, timeline as tl)
+                            osutil, search as advsearch, stats as statlib, storage, timeline as tl)
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
     sys.stderr.write("iphotor : le dossier « iphotorlib » est introuvable (il doit se trouver à côté de "
@@ -108,20 +143,15 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
 XML_NAME = "AlbumData.xml"
 
-CACHE_DIR = os.path.join(
-    os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
-    "photoexplorer_iphoto",
-)
-CONFIG_PATH = os.path.join(
-    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
-    "iphotor", "config.json",
-)
+# Linux : ~/.cache, ~/.config (ou variables XDG) ; Windows : %LOCALAPPDATA% et %APPDATA%
+CACHE_DIR = os.path.join(osutil.cache_home(), "photoexplorer_iphoto")
+CONFIG_PATH = os.path.join(osutil.config_home(), "iphotor", "config.json")
 MAX_RECENT = 10
 INDEX_SCHEMA_VERSION = "6"
 
@@ -199,13 +229,9 @@ def file_ext(path: Optional[str]) -> str:
 
 
 def is_inside(path: str, directory: str) -> bool:
-    """Vrai si `path` se trouve dans `directory` (après résolution)."""
-    try:
-        p = os.path.realpath(path)
-        d = os.path.realpath(directory)
-        return os.path.commonpath([p, d]) == d
-    except ValueError:
-        return False
+    """Vrai si `path` se trouve dans `directory` (après résolution ; casse ignorée sous Windows).
+    Garde-fou de lecture seule : une seule implémentation, osutil.is_inside."""
+    return osutil.is_inside(path, directory)
 
 
 def _as_int(value) -> Optional[int]:
@@ -346,15 +372,15 @@ class LibraryManager:
             return ""
         p = mac_path
         if p == self.mac_root or p.startswith(self.mac_root + "/"):
-            return self.root + p[len(self.mac_root):]
+            return osutil.local_path(self.root + p[len(self.mac_root):])
         # Variante : même volume, mais casse ou nom de volume différent.
         marker = "/" + self._lib_dirname + "/"
         idx = p.find(marker)
         if p.startswith("/Volumes/") and idx >= 0:
-            return self.root + p[idx + len(marker) - 1:]
-        # Chemin relatif à la bibliothèque (cas rares).
+            return osutil.local_path(self.root + p[idx + len(marker) - 1:])
+        # Chemin relatif à la bibliothèque (Photos 5+, cas rares d'iPhoto).
         if not p.startswith("/"):
-            return os.path.join(self.root, p)
+            return osutil.local_path(os.path.join(self.root, p))
         return p
 
     @staticmethod
@@ -909,7 +935,7 @@ class CacheManager:
         if not os.path.isfile(self.index_path):
             return {}
         try:
-            con = sqlite3.connect(f"file:{self.index_path}?mode=ro", uri=True)
+            con = sqlite3.connect(osutil.sqlite_uri(self.index_path), uri=True)
             try:
                 return dict(con.execute("SELECT key, value FROM meta").fetchall())
             finally:
@@ -1155,7 +1181,7 @@ def migrate_legacy_cache() -> None:
     if not os.path.isfile(legacy_index):
         return
     try:
-        con = sqlite3.connect(f"file:{legacy_index}?mode=ro", uri=True)
+        con = sqlite3.connect(osutil.sqlite_uri(legacy_index), uri=True)
         try:
             row = con.execute("SELECT value FROM meta WHERE key='library_root'").fetchone()
         finally:
@@ -1304,10 +1330,8 @@ def library_kind(path: str) -> Optional[str]:
 
 
 def default_search_roots() -> list[str]:
-    user = os.environ.get("USER") or os.path.basename(os.path.expanduser("~"))
-    roots = [f"/media/{user}", f"/run/media/{user}", "/mnt", os.path.expanduser("~/Images"),
-             os.path.expanduser("~/Pictures"), os.path.expanduser("~")]
-    return [r for r in roots if os.path.isdir(r)]
+    """Linux : /media, /run/media, /mnt, Images, Pictures ; Windows : Images, puis les autres lecteurs."""
+    return osutil.search_roots()
 
 
 def find_libraries(roots: Optional[list[str]] = None, max_depth: int = 3, time_limit: float = 20.0,
@@ -1364,7 +1388,7 @@ def library_status(root: str) -> str:
     cache = os.path.join(library_cache_dir(root), "index.sqlite3")
     if os.path.isfile(cache):
         try:
-            con = sqlite3.connect(f"file:{cache}?mode=ro", uri=True)
+            con = sqlite3.connect(osutil.sqlite_uri(cache), uri=True)
             try:
                 meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
                 n = meta.get("photo_count")
@@ -2188,8 +2212,7 @@ class FolderThumbCache:
 # Favoris et tags (stockés hors des bibliothèques et des dossiers consultés)
 # ---------------------------------------------------------------------------
 
-DATA_DIR = os.path.join(
-    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "iphotor")
+DATA_DIR = os.path.join(osutil.data_home(), "iphotor")
 ANNOTATIONS_PATH = os.path.join(DATA_DIR, "annotations.sqlite3")
 FILES_SCOPE = "fichiers"   # images des dossiers indépendants (clé = chemin absolu)
 
@@ -2544,7 +2567,8 @@ def _read_exif_tool(tool: str, path: str) -> dict:
     result: dict = {"summary": [], "groups": [], "gps": None, "error": ""}
     try:
         out = subprocess.run([tool, "-json", "-G1", "-s", "--", path], capture_output=True,
-                             timeout=30, check=False).stdout
+                             timeout=30, check=False,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         data = json.loads(out.decode("utf-8", "replace"))[0]
     except (OSError, subprocess.SubprocessError, ValueError, IndexError) as exc:
         result["error"] = f"Lecture des informations impossible : {exc}"
@@ -2606,6 +2630,8 @@ def image_to_png(path: str) -> bytes:
 
 
 def clipboard_methods() -> list[str]:
+    if osutil.IS_WINDOWS:
+        return ["windows"]
     methods = []
     if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
         methods.append("wl-copy")
@@ -2621,6 +2647,9 @@ def copy_png_to_clipboard(png: bytes) -> str:
     errors = []
     for method in clipboard_methods():
         try:
+            if method == "windows":
+                osutil.windows_copy_image(png)
+                return method
             if method == "wl-copy":
                 cmd, env = ["wl-copy", "--type", "image/png"], None
             elif method == "xclip":
@@ -2673,7 +2702,7 @@ _BAD_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 def safe_filename(name: str, fallback: str = "Sans titre") -> str:
     """Nom de fichier ou de dossier valide aussi sur les clés USB (FAT/exFAT)."""
     name = _BAD_NAME_CHARS.sub("_", safe_text(name)).strip().rstrip(".").strip()
-    return name[:120] or fallback
+    return osutil.safe_windows_name(name[:120]) if name else fallback
 
 
 def unique_path(directory: str, name: str, taken: Optional[set[str]] = None) -> str:
@@ -2901,7 +2930,7 @@ THEMES = ("light", "dark")
 COLORS: dict[str, str] = dict(PALETTES["light"])
 
 # Polices système courantes sous Debian, par ordre de préférence.
-FONT_FAMILIES = ("Inter", "Cantarell", "Noto Sans", "Ubuntu", "Open Sans", "DejaVu Sans", "Liberation Sans")
+FONT_FAMILIES = ("Inter", "Segoe UI", "Cantarell", "Noto Sans", "Ubuntu", "Open Sans", "DejaVu Sans", "Liberation Sans")
 
 # Espacements (px) : une seule échelle pour toute l'interface.
 SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL = 4, 8, 12, 16, 24
@@ -4098,7 +4127,7 @@ class PhotoViewer:
             path = self.app.library.existing(self.app.library.to_linux(mp))
             if path:
                 try:
-                    subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    osutil.open_external(path)
                 except OSError as exc:
                     messagebox.showerror("Ouverture impossible", f"Impossible de lancer l'application par défaut :\n{exc}", parent=self.win)
                 return
@@ -4451,7 +4480,7 @@ class ExifDialog:
         lat, lon = self.data["gps"]
         url = f"https://www.openstreetmap.org/?mlat={lat:.6f}&mlon={lon:.6f}#map=15/{lat:.6f}/{lon:.6f}"
         try:
-            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            osutil.open_external(url)
         except OSError as exc:
             messagebox.showerror("Carte", f"Impossible d'ouvrir le navigateur :\n{exc}", parent=self.win)
 
@@ -4646,7 +4675,7 @@ class CopyProgress:
             messagebox.showinfo("Copie terminée", "\n".join(lines), parent=self.app.root)
         if self.open_dir and t.copied and os.path.isdir(self.open_dir):
             try:
-                subprocess.Popen(["xdg-open", self.open_dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                osutil.open_external(self.open_dir)
             except OSError:
                 pass
 
@@ -5341,6 +5370,7 @@ class StatsWindow:
         sb.pack(side="right", fill="y")
         for seq, d in (("<Button-4>", -3), ("<Button-5>", 3)):
             self.canvas.bind(seq, lambda e, d=d: self.canvas.yview_scroll(d, "units"))
+        self.canvas.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-3 if e.delta > 0 else 3, "units"))
         self.canvas.bind("<Configure>", lambda e: self.stats and self.render(self.stats))
         self.stats = None
         self.win.bind("<Escape>", lambda e: self.win.destroy())
@@ -5996,8 +6026,7 @@ class GeoWindow:
                                    "site. Continuer ?", parent=self.win):
             return
         try:
-            subprocess.Popen(["xdg-open", geo.osm_url(cl.lat, cl.lon)], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+            osutil.open_external(geo.osm_url(cl.lat, cl.lon))
         except OSError as exc:
             messagebox.showerror("Carte", f"Impossible d'ouvrir le navigateur :\n{exc}", parent=self.win)
 
@@ -9231,7 +9260,7 @@ class MainWindow:
             total = self.total_photos()
 
             def gen():
-                con = sqlite3.connect(f"file:{index_path}?mode=ro", uri=True)
+                con = sqlite3.connect(osutil.sqlite_uri(index_path), uri=True)
                 con.row_factory = sqlite3.Row
                 try:
                     for r in mdlib.iter_rows(con, f"SELECT {PhotoManager.COLUMNS} FROM photos p ORDER BY p.id"):
@@ -9429,7 +9458,7 @@ class MainWindow:
             sql = advsearch.build_query(compiled, advsearch.LIBRARY, True)
 
             def work():
-                con = sqlite3.connect(f"file:{index_path}?mode=ro", uri=True)
+                con = sqlite3.connect(osutil.sqlite_uri(index_path), uri=True)
                 try:
                     advsearch.install_functions(con)
                     advsearch.attach_meta(con, meta_path)
@@ -9545,7 +9574,7 @@ class MainWindow:
         index_path, lib = self.cache.index_path, self.library
 
         def work(task):
-            con = sqlite3.connect(f"file:{index_path}?mode=ro", uri=True)
+            con = sqlite3.connect(osutil.sqlite_uri(index_path), uri=True)
             con.row_factory = sqlite3.Row
             try:
                 task.total = con.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
@@ -10297,8 +10326,7 @@ class MainWindow:
             if messagebox.askyesno("Galerie créée", f"Galerie de {plural(n, 'photo')} créée dans :\n{safe_text(dest)}"
                                    "\n\nL'ouvrir dans le navigateur ?", parent=self.root):
                 try:
-                    subprocess.Popen(["xdg-open", os.path.join(dest, "index.html")], stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL)
+                    osutil.open_external(os.path.join(dest, "index.html"))
                 except OSError:
                     pass
 
@@ -10370,7 +10398,7 @@ class MainWindow:
             mp = os.path.join(library_cache_dir(root), "metadata.sqlite3")
             if os.path.isfile(mp):
                 try:
-                    c = sqlite3.connect(f"file:{mp}?mode=ro", uri=True)
+                    c = sqlite3.connect(osutil.sqlite_uri(mp), uri=True)
                     n = c.execute("SELECT COUNT(*) FROM photo_meta WHERE sha256 IS NOT NULL").fetchone()[0]
                     c.close()
                 except sqlite3.Error:
@@ -10417,7 +10445,7 @@ class MainWindow:
             for root, mp, _n in others:
                 task.text = f"Lecture des empreintes de « {os.path.basename(root)} »…"
                 try:
-                    c = sqlite3.connect(f"file:{mp}?mode=ro", uri=True)
+                    c = sqlite3.connect(osutil.sqlite_uri(mp), uri=True)
                     rows = c.execute("SELECT key, path, file_size, width, height, sha256, phash, taken "
                                      "FROM photo_meta WHERE sha256 IS NOT NULL").fetchall()
                     c.close()
@@ -10791,7 +10819,7 @@ class MainWindow:
             if not os.path.isfile(idx):
                 continue
             try:
-                c = sqlite3.connect(f"file:{idx}?mode=ro", uri=True)
+                c = sqlite3.connect(osutil.sqlite_uri(idx), uri=True)
                 root = dict(c.execute("SELECT key, value FROM meta").fetchall()).get("library_root", "")
                 c.close()
             except sqlite3.Error:

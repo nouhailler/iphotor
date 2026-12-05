@@ -1,0 +1,95 @@
+name: Windows
+
+# Tests sur Windows et fabrication de l'exécutable (iphotor-<version>-windows-x64.zip).
+# Sur une étiquette v*, l'archive est jointe à la release GitHub du même nom.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances
+        run: python -m pip install --upgrade pip pillow pillow-heif pyinstaller
+
+      - name: Compilation
+        run: python -m compileall -q iphotor.py iphotorlib tests
+
+      - name: Tests de portabilité (garde-fou de lecture seule, chemins Windows)
+        run: python tests/test_osutil.py
+
+      - name: Tests unitaires
+        run: |
+          python -m unittest discover -s tests -p "test_lib.py"
+          python -m unittest discover -s tests -p "test_core.py"
+          python -m unittest discover -s tests -p "test_photos_versions.py"
+
+      - name: Tests de l'interface
+        run: |
+          python tests/regression_gui.py
+          python -m unittest discover -s tests -p "test_gui_v2.py"
+          python -m unittest discover -s tests -p "test_gui_21.py"
+
+      - name: Fabrication de l'exécutable
+        run: python packaging/build_windows.py
+
+      - name: Essai de l'exécutable (diagnostic et indexation d'une bibliothèque de démonstration)
+        shell: pwsh
+        run: |
+          $exe = "build\windows\dist\iphotor\iphotor.exe"
+          $tmp = Join-Path $env:RUNNER_TEMP "iphotor-essai"
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          python tests/fixtures.py "$tmp\src" | Out-Null
+          $env:XDG_CACHE_HOME  = "$tmp\cache"
+          $env:XDG_CONFIG_HOME = "$tmp\config"
+          $env:XDG_DATA_HOME   = "$tmp\data"
+          $env:IPHOTOR_STDOUT  = "$tmp\diagnostic.txt"
+          $p = Start-Process $exe -ArgumentList "--diagnostic" -Wait -PassThru
+          Get-Content "$tmp\diagnostic.txt"
+          if ($p.ExitCode -ne 0) { throw "--diagnostic : code $($p.ExitCode)" }
+          $version = (Select-String -Path iphotor.py -Pattern '^APP_VERSION = "(.+)"').Matches[0].Groups[1].Value
+          if (-not (Select-String -Path "$tmp\diagnostic.txt" -SimpleMatch "iphotor $version")) { throw "version absente" }
+          $env:IPHOTOR_STDOUT  = "$tmp\verifier.txt"
+          $p = Start-Process $exe -ArgumentList "--verifier", "-b", "`"$tmp\src\iPhoto Library`"" -Wait -PassThru
+          Get-Content "$tmp\verifier.txt" -Tail 15
+          if ($p.ExitCode -ne 0) { throw "--verifier : code $($p.ExitCode)" }
+          if (-not (Select-String -Path "$tmp\verifier.txt" -SimpleMatch "Résultat : cohérent")) { throw "index incohérent" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphotor-windows
+          path: dist/iphotor-*-windows-x64.zip
+          if-no-files-found: error
+
+      - name: Joindre l'archive à la release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zip = Get-ChildItem dist\iphotor-*-windows-x64.zip | Select-Object -First 1
+          for ($i = 0; $i -lt 20; $i++) {
+            gh release view $tag *> $null
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 30
+          }
+          gh release upload $tag $zip.FullName --clobber

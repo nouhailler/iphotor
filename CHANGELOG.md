@@ -4,6 +4,30 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.5.0] — 2026-12-05
+
+### Ajouté
+- **Version Windows** : exécutable autonome `iphotor-<version>-windows-x64.zip` (PyInstaller, Python
+  non requis), fabriqué et testé par GitHub Actions sur Windows (tests unitaires, tests de l'interface,
+  essai de l'exécutable : diagnostic et indexation d'une bibliothèque de démonstration), joint
+  automatiquement aux releases. Script `packaging/build_windows.py` ; icône générée depuis le logo.
+- Module `iphotorlib/osutil` : différences entre systèmes en un seul endroit — dossiers de l'application
+  (`%LOCALAPPDATA%` / `%APPDATA%` sous Windows, XDG ailleurs), ouverture avec l'application par défaut
+  (`os.startfile` / `xdg-open`), lecteurs à explorer (`C:\`, `E:\`…), copie d'image dans le
+  presse-papiers de Windows, URI SQLite.
+- `tests/test_osutil.py` : garde-fou de lecture seule avec des chemins Windows (casse, lecteurs,
+  séparateurs mêlés), URI SQLite avec espaces, `#`, `%`, `?` et accents.
+
+### Modifié
+- **Garde-fou de lecture seule** : une seule implémentation, qui compare les chemins sans tenir compte
+  de la casse sous Windows (`D:\Photos\Lib` et `d:\photos\lib` désignent le même dossier).
+- Noms réservés de Windows (`CON`, `NUL`, `COM1`…) évités lors des copies.
+- Molette de la souris dans la fenêtre des statistiques sous Windows.
+- Exécutable sans console : `--diagnostic` et `--verifier` s'affichent dans la console qui l'a lancé.
+
+### Corrigé
+- Ouverture en lecture seule d'une base SQLite dont le chemin contient `#` ou `?` (URI mal formée).
+
 ## [2.4.0] — 2026-11-28
 
 ### Ajouté

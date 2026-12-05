@@ -9,6 +9,7 @@ python3 -m py_compile iphotor.py iphotorlib/*.py tests/*.py
 echo "== Tests unitaires"
 python3 -m unittest discover -s tests -p "test_lib.py" 2>&1 | tail -n 3
 python3 -m unittest discover -s tests -p "test_core.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"
+python3 tests/test_osutil.py 2>&1 | grep -E "^(Ran|OK|FAILED)"
 echo "== Bibliothèques Photos 5 à 10"
 python3 -m unittest discover -s tests -p "test_photos_versions.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"
 echo "== Non-régression (interface 1.x)"

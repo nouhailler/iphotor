@@ -7,32 +7,25 @@ import shutil
 import sqlite3
 import time
 import unicodedata
-import urllib.parse
 from typing import Callable, Iterable, Optional
+
+from . import osutil
 
 APPLE_EPOCH_OFFSET = 978307200.0      # 2001-01-01 (Apple) -> 1970-01-01 (Unix)
 
 
 def cache_root() -> str:
-    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
-                        "photoexplorer_iphoto")
+    return os.path.join(osutil.cache_home(), "photoexplorer_iphoto")
 
 
 def data_root() -> str:
-    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
-                        "iphotor")
+    return os.path.join(osutil.data_home(), "iphotor")
 
 
 def is_inside(path: str, directory: str) -> bool:
-    """path est-il dans directory (ou égal) ? Chemins résolus (liens symboliques compris)."""
-    if not path or not directory:
-        return False
-    try:
-        p = os.path.realpath(path)
-        d = os.path.realpath(directory)
-    except (OSError, ValueError):
-        return False
-    return p == d or p.startswith(d.rstrip(os.sep) + os.sep)
+    """path est-il dans directory (ou égal) ? Chemins résolus (liens symboliques compris), casse
+    ignorée sous Windows. Implémentation unique : osutil.is_inside."""
+    return osutil.is_inside(path, directory)
 
 
 def assert_outside(path: str, protected: Iterable[str]) -> None:
@@ -52,7 +45,7 @@ def norm(text) -> str:
 
 def source_ro_uri(path: str) -> str:
     """URI SQLite en lecture seule stricte (aucun verrou, aucun fichier -wal/-shm créé)."""
-    return "file:" + urllib.parse.quote(os.path.abspath(path)) + "?mode=ro&immutable=1"
+    return osutil.sqlite_uri(path, "ro", immutable=True)
 
 
 def open_source_db(path: str) -> sqlite3.Connection:

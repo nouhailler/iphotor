@@ -17,7 +17,9 @@ EXIF affichées. L'interface propose un thème clair (par défaut) et un thème 
 - statistiques, carte hors ligne des photos géolocalisées, diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
-**Nouveautés de la version 2.4** : barre d'outils regroupant les fonctions principales
+**Nouveautés de la version 2.5** : version **Windows** (exécutable autonome, sans Python à installer).
+
+**Version 2.4** : barre d'outils regroupant les fonctions principales
 (explorer, analyser, partager, organiser), adaptée à la largeur de la fenêtre.
 
 **Version 2.2** : bibliothèques Photos 5 à 10 (version détectée, originaux
@@ -29,7 +31,7 @@ recherche `#tag`, notes personnelles, panier d'export, copie renommée et conver
 
 ![Fenêtre principale d'iphotor](docs/captures/v2/00_barre_outils.png)
 
-Version actuelle : **2.4.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
+Version actuelle : **2.5.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
 [CONTEXT.md](CONTEXT.md) pour le contexte, les contraintes et la structure des bibliothèques
 (AlbumData.xml d'iPhoto, base SQLite de Photos).
 
@@ -65,15 +67,34 @@ indique les modules facultatifs présents.
 
 `plistlib`, `sqlite3`, `threading`… font partie de la bibliothèque standard.
 
-## 3. Installation (Debian 13)
+## 3. Installation
+
+### Windows 10 / 11
+
+Téléchargez `iphotor-2.5.0-windows-x64.zip` depuis la [page des releases](../../releases),
+décompressez-le, puis double-cliquez sur `iphotor\iphotor.exe`. Python n'est pas nécessaire.
+
+- **Avertissement au premier lancement** : l'exécutable n'est pas signé ; Windows affiche
+  « Windows a protégé votre ordinateur ». Cliquez sur *Informations complémentaires*, puis
+  *Exécuter quand même*.
+- **Disques formatés pour Mac** (HFS+, APFS) : Windows ne les lit pas sans logiciel
+  supplémentaire. Copiez la bibliothèque sur un disque NTFS ou exFAT, ou utilisez un pilote
+  qui lit ces formats.
+- **Données d'iphotor** : cache dans `%LOCALAPPDATA%\photoexplorer_iphoto`, préférences, favoris,
+  tags et albums virtuels dans `%APPDATA%\iphotor`. La lecture seule est garantie de la même façon
+  que sous Linux (comparaison des chemins sans tenir compte de la casse, comme Windows).
+- L'exécutable est fabriqué et testé automatiquement sur une machine Windows de GitHub
+  (`.github/workflows/windows.yml`) ; pour le construire soi-même : `packaging\build_windows.py`.
+
+### Debian 13
 
 ### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.4.0_all.deb` depuis la
+Téléchargez `iphotor_2.5.0_all.deb` depuis la
 [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.4.0_all.deb
+sudo apt install ./iphotor_2.5.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu

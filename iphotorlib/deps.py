@@ -6,6 +6,8 @@ import importlib
 import shutil
 from dataclasses import dataclass
 
+from . import osutil
+
 
 @dataclass
 class Dep:
@@ -33,6 +35,8 @@ def check() -> list[Dep]:
     out.append(Dep("Pillow", "lecture des images, EXIF, miniatures, empreintes", ok, v, True, "python3-pil"))
     ok, v = _module("PIL.ImageTk")
     out.append(Dep("Pillow ImageTk", "affichage des images", ok, v, True, "python3-pil.imagetk"))
+    if osutil.IS_WINDOWS:
+        return out + _windows_extras()
     heif_gdk = False
     try:
         import gi
@@ -55,6 +59,21 @@ def check() -> list[Dep]:
                             ("xdg-open", "ouvrir un fichier, un dossier, OpenStreetMap", "xdg-utils")):
         p = shutil.which(tool)
         out.append(Dep(tool, role, p is not None, p or "absent", False, pkg))
+    return out
+
+
+def _windows_extras() -> list[Dep]:
+    out = []
+    ok, v = _module("pillow_heif")
+    out.append(Dep("pillow-heif", "HEIC (affichage et EXIF) via Pillow", ok, v, False, "pip : pillow-heif"))
+    ok, v = _module("rawpy")
+    out.append(Dep("rawpy", "développement des RAW sans aperçu intégré", ok, v, False, "pip : rawpy"))
+    p = shutil.which("exiftool")
+    out.append(Dep("exiftool", "EXIF des HEIC et formats rares", p is not None, p or "absent", False,
+                   "exiftool.org (exiftool.exe dans le PATH)"))
+    out.append(Dep("Presse-papiers", "copie d'image (format DIB de Windows)", True, "intégré", False, ""))
+    out.append(Dep("Ouverture des fichiers", "application par défaut, navigateur", True, "intégré (Windows)",
+                   False, ""))
     return out
 
 
