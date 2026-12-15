@@ -1,0 +1,29 @@
+Vos anciennes photos dorment dans une photothèque Apple ou dans des dossiers ? Avec iphotor, retrouvez-les, triez-les et organisez-les sans Mac et sans jamais toucher aux originaux.
+
+Dans ce tutoriel complet, vous apprendrez à parcourir une photothèque iPhoto ou Photos, à regarder une photo et sa fiche technique, à remonter le temps avec la chronologie, puis à faire une recherche simple et une recherche avancée que l'on enregistre. Vous verrez ensuite comment ajouter un tag à plusieurs photos, créer un album virtuel, analyser votre collection, repérer les doublons dans un dossier et comparer deux images. La vidéo se termine par les formats d'export et le thème sombre. Toutes les photos montrées sont des images de démonstration.
+
+Les fonctions présentées :
+• Albums, tri et taille des vignettes
+• Visionneuse, favoris, zoom et informations de prise de vue
+• Chronologie par année, mois et jour
+• Recherche par mot, recherche avancée et recherches enregistrées
+• Tags et albums virtuels, sans copie ni déplacement de fichiers
+• Statistiques et carte des photos géolocalisées, calculées sur votre ordinateur
+• Recherche de doublons et comparaison côte à côte
+• Export CSV, JSON ou galerie HTML, et thème sombre
+
+iphotor est disponible pour Debian et pour Windows.
+Télécharger iphotor : [lien à compléter]
+
+Chapitres :
+00:00 Introduction
+00:14 Découvrir iphotor
+00:50 Parcourir sa photothèque
+01:37 Regarder une photo
+02:32 Remonter le temps
+03:16 Rechercher
+04:19 Organiser sans rien déplacer
+05:21 Analyser sa collection
+06:32 Doublons et comparaison
+07:22 Partager et régler
+08:09 Conclusion

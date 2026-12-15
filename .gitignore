@@ -6,3 +6,11 @@ venv/
 .claude/settings.local.json
 dist/
 build/
+
+# video-studio — fichiers générés
+video/audio/
+video/cache/
+video/recordings/
+video/build/
+video/output/
+video/rejoueur/

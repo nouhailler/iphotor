@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>iphotor</title>
+<style>
+  html, body { margin: 0; background: #fff; overflow: hidden; }
+  section { position: absolute; inset: 0; width: 1360px; height: 850px; display: none; }
+  section.actif { display: block; }
+  img { display: block; }
+  img[hidden] { display: none; }
+  section > button, section > input { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0;
+    background: transparent; color: transparent; caret-color: transparent; outline: none; }
+</style>
+</head>
+<body>
+<!-- Écrans réels d'iphotor enchaînés par les clics (généré par video/capture/capturer.py) -->
+<!--SCENES-->
+<script>
+  const sections = [...document.querySelectorAll('section')]
+  document.querySelectorAll('img').forEach((i) => i.decode?.().catch(() => {}))
+  let minuterie
+  function montrer(id) {
+    clearTimeout(minuterie)
+    const s = document.getElementById(id)
+    sections.forEach((x) => x.classList.toggle('actif', x === s))
+    const suivante = s.nextElementSibling
+    if (+s.dataset.suite) minuterie = setTimeout(() => montrer(suivante.id), +s.dataset.suite)
+  }
+  document.querySelectorAll('[data-vers]').forEach((b) => b.addEventListener('click', () => montrer(b.dataset.vers)))
+  document.querySelectorAll('section > input').forEach((c) => c.addEventListener('input', () => {
+    // Une image réelle par caractère saisi.
+    const imgs = [...c.parentElement.querySelectorAll('img')]
+    imgs.forEach((im, i) => { im.hidden = i !== Math.min(c.value.length, imgs.length - 1) })
+  }))
+  montrer(sections[0].id)
+</script>
+</body>
+</html>
