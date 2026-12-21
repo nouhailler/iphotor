@@ -20,6 +20,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ### Corrigé
 - Panneau gauche : les nombres à partir de 1 000 ne sont plus coupés.
 
+### Problèmes connus
+- Le panneau en accordéon n'a pas encore été essayé dans l'application ni couvert par les tests.
+- Pas d'archive Windows : la fabrication de l'exécutable échoue depuis la 2.5.0 (le README le signale).
+- Tests d'interface en échec : débordement de la page d'accueil en 900x560 (déjà présent en 2.5.0) et
+  barre d'outils étroite (« icônes seules », origine non établie).
+
 ## [2.5.0] — 2026-12-05
 
 ### Ajouté

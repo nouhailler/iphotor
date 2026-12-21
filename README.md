@@ -17,7 +17,11 @@ EXIF affichées. L'interface propose un thème clair (par défaut) et un thème 
 - statistiques, carte hors ligne des photos géolocalisées, diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
-**Nouveautés de la version 2.5** : version **Windows** (exécutable autonome, sans Python à installer) et
+**Nouveautés de la version 2.6** : panneau gauche en **accordéon** (un clic déplie une rubrique et
+referme les autres) ; *Toutes les photos* par année et par mois, *Albums* rangés dans leurs dossiers,
+*Dossiers* du disque avec leurs sous-dossiers. En mode dossier, les sous-dossiers sont toujours inclus.
+
+**Version 2.5** : version **Windows** (exécutable autonome, sans Python à installer) et
 **page d'accueil intégrée** (bouton *Accueil*) qui présente l'application et donne accès à ses fonctions.
 
 ![Page d'accueil d'iphotor](docs/captures/v2/14_accueil.png)
@@ -74,8 +78,13 @@ indique les modules facultatifs présents.
 
 ### Windows 10 / 11
 
-Téléchargez `iphotor-2.6.0-windows-x64.zip` depuis la [page des releases](../../releases),
-décompressez-le, puis double-cliquez sur `iphotor\iphotor.exe`. Python n'est pas nécessaire.
+> **Indisponible pour le moment** : la fabrication automatique de l'exécutable échoue depuis la
+> 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 et 2.6.0. En attendant, la
+> version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
+
+Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
+[page des releases](../../releases), décompressez-le, puis double-cliquez sur
+`iphotor\iphotor.exe`. Python n'est pas nécessaire.
 
 - **Avertissement au premier lancement** : l'exécutable n'est pas signé ; Windows affiche
   « Windows a protégé votre ordinateur ». Cliquez sur *Informations complémentaires*, puis
@@ -438,3 +447,7 @@ utilisateurs de la version 2, page d'accueil (`tests/test_accueil.py` : actions 
 tailles de fenêtre, raccourcis, lecture seule) et contrôle de cohérence. Les tests travaillent dans un dossier
 temporaire, sur une photothèque de démonstration générée : les données réelles ne sont jamais
 touchées. Résultats et performances mesurées : [docs/rapport-tests.md](docs/rapport-tests.md).
+
+État au 21 décembre 2026 : la suite n'a pas été relancée depuis le panneau en accordéon (2.6.0), et
+deux vérifications d'interface échouent (débordement de l'accueil en 900x560, barre d'outils étroite).
+Détail dans [CONTEXT.md](CONTEXT.md), section « Reste à faire ».

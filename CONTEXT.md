@@ -43,6 +43,13 @@ Toujours en 2.5, une page d'accueil intégrée (`HomePage`) : contenu dans `ipho
 sur un Canvas défilant comme la grille, affichée à la place de `body_pane` (`MainWindow.show_home` /
 `leave_home`). Captures réelles dans `iphotorlib/assets/` (ajoutées explicitement au `.deb` et à
 PyInstaller, qui n'embarquent sinon que les `.py`).
+La version 2.6 fait du panneau gauche un accordéon (`_on_tree_click`, `_accordion_open`) : un clic
+déplie ou replie une ligne et referme ses voisines. *Toutes les photos* se déplie par année et par mois
+(`_fill_all_dates`, au premier dépliage, d'après `timeline`) ; *Albums* suit la hiérarchie des
+dossiers d'albums (iid `a:N:tree` pour un dossier, `a:N:flat` pour un album, comme avant) ;
+*Dossiers* montre les dossiers du disque des originaux (`_read_disk_dirs`, d'après l'index seul,
+préfixe `Masters` / `originals` retiré ; iid `d:N`). Vues de ces branches : `_branch_view`. En mode
+dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 
 ## 2. Contraintes non négociables
 
@@ -299,7 +306,33 @@ parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données généré
 | 100 vignettes, cache vide                          | quelques s  |
 | 100 vignettes depuis le cache local                | ≈ 0,1 s     |
 
-## 8. Pistes pour les versions suivantes
+## 8. Reste à faire (état au 21 décembre 2026, après la 2.6.0)
+
+1. **Essayer la 2.6.0 dans l'application** : l'accordéon du panneau gauche n'a encore jamais été
+   lancé (le code compile et le `.deb` se construit, c'est tout). À vérifier : dépliage de *Toutes
+   les photos* (années, mois, « Sans date »), *Albums* emboîtés, *Dossiers* du disque, fermeture des
+   branches voisines, clic droit › copier, nombres non coupés. Essayer aussi sur une grande
+   bibliothèque (environ 85 000 photos, 200 dossiers d'albums) : le temps de construction de
+   *Dossiers* (`_read_disk_dirs`, lu dans l'index à chaque ouverture) n'a pas été mesuré.
+2. **Relancer la suite de tests** (`tests/run_tests.sh`), qui n'a pas tourné depuis l'accordéon.
+   `test_gui_21.py` cherche « Italie » et « Favoris » directement sous `sec:albums` (Photos 5+) : avec
+   les albums désormais rangés dans leurs dossiers, ce test est peut-être à adapter. Ajouter des tests
+   de l'accordéon (`_accordion_open`, `_branch_view`, `_read_disk_dirs`, `_copy_spec` des entrées
+   `ty:`, `tm:`, `tu`, `d:`).
+3. **Deux échecs de tests connus** :
+   - `test_accueil.py` : « accueil 900x560 : aucun élément ne déborde » (un texte dépasse de 75 px).
+     Échec antérieur à la 2.6 : il existe aussi sur le code de la 2.5.0.
+   - `test_gui_21.py` : « barre d'outils étroite : icônes seules », vu sur un écran virtuel (Xephyr) ;
+     on ne sait pas encore s'il vient de cet écran ou du code.
+4. **Version Windows cassée depuis la 2.5.0** : l'étape « Fabrication de l'exécutable » de
+   `.github/workflows/windows.yml` échoue (`AttributeError: 'NoneType' object has no attribute
+   '__dict__'` dans `dataclasses`). Cause probable : `packaging/build_windows.py` (lignes 66-69) charge
+   `iphotor.py` par `importlib` sans l'inscrire dans `sys.modules` avant `exec_module`, ce que les
+   `@dataclass` exigent. Aucune archive Windows n'est jointe aux releases 2.5.0 et 2.6.0.
+5. **Captures et tutoriel vidéo à refaire** : le panneau gauche a changé (albums emboîtés, *Dossiers*
+   du disque) ; `video/capture/parcours.py` et les captures de `docs/captures/` montrent l'ancien.
+
+## 9. Pistes pour les versions suivantes
 
 - Valider l'import des mots-clés, personnes et lieux Apple (`applemeta`) sur des bibliothèques
   réelles de chaque génération (testé seulement sur des bases synthétiques).
