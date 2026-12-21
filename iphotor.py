@@ -1208,7 +1208,6 @@ class Settings:
         self.last_library: str = ""
         self.recent: list[str] = []
         self.last_folder: str = ""
-        self.folder_recursive: bool = False
         self.folder_sort: str = ""
         self.copy_dest: str = ""
         self.copy_original: bool = False
@@ -1241,7 +1240,6 @@ class Settings:
             self.last_library = _as_str(data.get("last_library"))
             self.recent = [_as_str(p) for p in data.get("recent", []) if p][:MAX_RECENT]
             self.last_folder = _as_str(data.get("last_folder"))
-            self.folder_recursive = bool(data.get("folder_recursive", False))
             self.folder_sort = _as_str(data.get("folder_sort"))
             self.copy_dest = _as_str(data.get("copy_dest"))
             self.copy_original = bool(data.get("copy_original", False))
@@ -1276,7 +1274,7 @@ class Settings:
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump({"last_library": self.last_library, "recent": self.recent,
-                           "last_folder": self.last_folder, "folder_recursive": self.folder_recursive,
+                           "last_folder": self.last_folder,
                            "folder_sort": self.folder_sort, "copy_dest": self.copy_dest,
                            "copy_original": self.copy_original, "copy_open": self.copy_open,
                            "theme": self.theme, "recent_folders": self.recent_folders,
@@ -7333,7 +7331,7 @@ class MainWindow:
         self.folder_opts = ttk.Frame(content, style="Header.TFrame", padding=(SPACE_XL, 0, SPACE_L, SPACE_S))
         opts_inner = ttk.Frame(self.folder_opts, style="Panel.TFrame", padding=(SPACE_M, 3, 4, 3))
         opts_inner.pack(side="left")
-        self.recursive_var = tk.BooleanVar(value=self.settings.folder_recursive)
+        self.recursive_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(opts_inner, text="Inclure les sous-dossiers", variable=self.recursive_var,
                         command=self._on_recursive_toggle).pack(side="left")
         ttk.Label(opts_inner, text="Trier par", style="Muted.TLabel").pack(side="left", padx=(SPACE_L, SPACE_S))
@@ -7869,7 +7867,7 @@ class MainWindow:
     def reload_current(self) -> None:
         if self.mode == MODE_FOLDER:
             if self.library.root:
-                self.open_folder(self.library.root)
+                self.open_folder(self.library.root, bool(self.recursive_var.get()))
             else:
                 self.open_folder_dialog()
         else:
@@ -7902,8 +7900,12 @@ class MainWindow:
                 return
         self.open_folder(path)
 
-    def open_folder(self, path: str) -> None:
-        """Analyse un dossier (lecture seule) dans un thread, puis affiche ses images."""
+    def open_folder(self, path: str, recursive: bool = True) -> None:
+        """Analyse un dossier (lecture seule) dans un thread, puis affiche ses images.
+
+        Les sous-dossiers sont toujours inclus à l'ouverture ; seules la case « Inclure les
+        sous-dossiers » et l'actualisation (F5) du dossier affiché passent un autre choix.
+        """
         self.leave_home()
         path = os.path.abspath(path)
         if not os.path.isdir(path):
@@ -7940,9 +7942,8 @@ class MainWindow:
         self._update_nav()
         self._update_title()
 
-        recursive = bool(self.recursive_var.get())
+        self.recursive_var.set(recursive)
         self.settings.last_folder = path
-        self.settings.folder_recursive = recursive
         self.settings.recent_folders = folderlib.remember(self.settings.recent_folders, path)
         self.settings.save()
         self._rebuild_folder_menus()
@@ -8154,10 +8155,8 @@ class MainWindow:
             self.set_view(self._folder_view())
 
     def _on_recursive_toggle(self) -> None:
-        self.settings.folder_recursive = bool(self.recursive_var.get())
-        self.settings.save()
         if self.mode == MODE_FOLDER and self.library.root:
-            self.open_folder(self.library.root)
+            self.open_folder(self.library.root, bool(self.recursive_var.get()))
 
     # -- démarrage / indexation ----------------------------------------------
     def start(self, force_reindex: bool) -> None:

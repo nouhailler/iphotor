@@ -298,12 +298,20 @@ def run():
         root.after(300, lambda: None)
         app.open_folder(FOLDER)
         wait(5, until=lambda: app.photos is not None and app.total > 0)
-        check("mode dossier : analyse", app.total == 11, str(app.total))
-        app.recursive_var.set(True)
-        app._on_recursive_toggle()
-        wait(5, until=lambda: app.total == 44)
-        check("mode dossier : sous-dossiers inclus", app.total == 44 and app.ftree.exists("f:Randonnées/Alpes"),
+        check("mode dossier : sous-dossiers inclus dès l'ouverture",
+              app.total == 44 and app.recursive_var.get() and app.ftree.exists("f:Randonnées/Alpes"),
               str(app.total))
+        app.recursive_var.set(False)
+        app._on_recursive_toggle()
+        wait(5, until=lambda: app.total == 11)
+        check("mode dossier : case décochée, dossier seul", app.total == 11, str(app.total))
+        app.reload_current()
+        wait(5, until=lambda: app.photos is not None and app.total > 0)
+        check("mode dossier : l'actualisation garde le choix", app.total == 11, str(app.total))
+        app.open_folder(FOLDER)
+        wait(5, until=lambda: app.total == 44)
+        check("mode dossier : réouverture, sous-dossiers de nouveau inclus",
+              app.total == 44 and app.recursive_var.get(), str(app.total))
         check("mode dossier : options visibles", app.folder_opts.winfo_ismapped())
         app.search_var.set("photo_0")
         app.do_search()

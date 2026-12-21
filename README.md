@@ -221,9 +221,11 @@ passe de l'un à l'autre.
 - **Formats** : JPG, JPEG, PNG, GIF, BMP et TIFF. Les fichiers et dossiers cachés (dont les
   fichiers `._*` laissés par macOS sur les disques externes) sont ignorés, ainsi que les liens
   symboliques vers des dossiers.
-- **Inclure les sous-dossiers** : case à cocher de la barre du haut. Le panneau gauche affiche
-  alors l'arborescence des sous-dossiers qui contiennent des images ; un clic sur un
-  sous-dossier n'affiche que ses images (et celles de ses propres sous-dossiers).
+- **Sous-dossiers inclus** : ouvrir un dossier affiche ses images et celles de tous ses
+  sous-dossiers. Le panneau gauche affiche l'arborescence des sous-dossiers qui contiennent des
+  images ; un clic sur un sous-dossier n'affiche que ses images (et celles de ses propres
+  sous-dossiers). Décocher *Inclure les sous-dossiers* limite l'affichage au dossier lui-même,
+  jusqu'à la prochaine ouverture d'un dossier.
 - **Tri** : par nom (ordre naturel : `IMG_2` avant `IMG_10`), par date de modification ou par
   taille, dans les deux sens. Le tri choisi est mémorisé.
 - **Recherche** (Ctrl+F, puis Entrée) : sur le nom de fichier, insensible à la casse et aux

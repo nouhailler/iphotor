@@ -4,6 +4,14 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Modifié
+- **Mode « Explorer un dossier »** : ouvrir un dossier affiche toujours ses images et celles de tous ses
+  sous-dossiers. La case *Inclure les sous-dossiers* est cochée à chaque ouverture ; la décocher limite
+  l'affichage au dossier en cours (choix conservé par F5, mais plus mémorisé d'un dossier ou d'une session
+  à l'autre : le réglage `folder_recursive` disparaît).
+
 ## [2.5.0] — 2026-12-05
 
 ### Ajouté
