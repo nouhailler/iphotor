@@ -34,7 +34,7 @@ recherche `#tag`, notes personnelles, panier d'export, copie renommée et conver
 
 ![Fenêtre principale d'iphotor](docs/captures/v2/00_barre_outils.png)
 
-Version actuelle : **2.5.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
+Version actuelle : **2.6.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
 [CONTEXT.md](CONTEXT.md) pour le contexte, les contraintes et la structure des bibliothèques
 (AlbumData.xml d'iPhoto, base SQLite de Photos).
 
@@ -74,7 +74,7 @@ indique les modules facultatifs présents.
 
 ### Windows 10 / 11
 
-Téléchargez `iphotor-2.5.0-windows-x64.zip` depuis la [page des releases](../../releases),
+Téléchargez `iphotor-2.6.0-windows-x64.zip` depuis la [page des releases](../../releases),
 décompressez-le, puis double-cliquez sur `iphotor\iphotor.exe`. Python n'est pas nécessaire.
 
 - **Avertissement au premier lancement** : l'exécutable n'est pas signé ; Windows affiche
@@ -93,11 +93,11 @@ décompressez-le, puis double-cliquez sur `iphotor\iphotor.exe`. Python n'est pa
 
 ### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.5.0_all.deb` depuis la
+Téléchargez `iphotor_2.6.0_all.deb` depuis la
 [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.5.0_all.deb
+sudo apt install ./iphotor_2.6.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -192,13 +192,16 @@ passe de l'un à l'autre.
   (macOS 10.15 à 15, base `Photos.sqlite`) s'ouvrent aussi : la version est détectée, les photos
   dont l'original n'est que dans iCloud sont montrées par leur aperçu local, les photos masquées
   ne sont pas affichées.
-- **Panneau gauche** (un clic sur une rubrique la déplie ou la replie)
-  - *Toutes les photos* : toute la photothèque, par date de prise de vue.
-  - *Albums* : tous les albums, triés par nom. Le chemin du dossier parent est affiché entre
-    parenthèses ; quand plusieurs albums ont le même nom au même endroit, la date de leur
-    première photo est ajoutée pour les distinguer.
+- **Panneau gauche** en accordéon : un clic sur une ligne affiche ses photos et la déplie ou la
+  replie ; en ouvrir une referme les autres du même niveau.
+  - *Toutes les photos* : toute la photothèque, par date de prise de vue ; dépliée, une entrée
+    par année puis par mois.
+  - *Albums* : l'arborescence d'origine (iPhoto ou Photos), dossiers d'albums puis albums, triés
+    par nom. Quand plusieurs albums ont le même nom au même endroit, la date de leur première
+    photo est ajoutée pour les distinguer.
   - *Événements* : regroupés par année (cliquer sur une année affiche toutes ses photos).
-  - *Dossiers* : l'arborescence d'origine (iPhoto ou Photos), dossiers et sous-albums dépliables.
+  - *Dossiers* : les dossiers du disque où se trouvent les fichiers originaux, avec leurs
+    sous-dossiers. Un clic affiche les photos du dossier et de tous ses sous-dossiers.
 - **Grille** : 100 vignettes par page maximum, boutons *Précédent / Suivant* (ou touches
   Page préc. / Page suiv.). Un bandeau rouge « Fichier introuvable » signale une photo
   absente du disque ; un badge orange signale une vidéo.

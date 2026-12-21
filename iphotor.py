@@ -144,7 +144,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -6776,6 +6776,8 @@ class MainWindow:
         self._annot_sel = None          # "fav", ("tag", nom) ou None
         self._tag_names: list[str] = []
         self._tree_silent = False
+        self._disk_dirs: dict = {}       # dossiers du disque : morceaux du chemin -> photos
+        self._disk_nodes: dict = {}      # entrée de l'arborescence -> morceaux du chemin
 
         # iphotor 2
         self.selection: dict[str, Photo] = {}
@@ -7257,34 +7259,38 @@ class MainWindow:
         tree_frame = ttk.Frame(left_pane, style="Panel.TFrame")
         tree_frame.pack(fill="both", expand=True)
         self.tree_frame = tree_frame
+        count_w = max(56, self.font_bold.measure("888 888") + 14)      # « 84 716 » en gras, sans coupure
         self.tree = ttk.Treeview(tree_frame, columns=("n",), show="tree", selectmode="browse",
                                  style="Sidebar.Treeview")
         self.tree.column("#0", width=200, stretch=True)
-        self.tree.column("n", width=56, anchor="e", stretch=False)
+        self.tree.column("n", width=count_w, anchor="e", stretch=False)
         tsb = ttk.Scrollbar(tree_frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=tsb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         tsb.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
         self.tree.bind("<ButtonRelease-1>", self._on_tree_click)
+        self.tree.bind("<<TreeviewOpen>>", lambda e: self._accordion_open(self.tree, self.tree.focus()))
         self.tree.bind("<Button-3>", lambda e: self._on_tree_menu(e, self.tree))
 
         self.ftree_frame = ttk.Frame(left_pane, style="Panel.TFrame")
         self.ftree = ttk.Treeview(self.ftree_frame, columns=("n",), show="tree", selectmode="browse",
                                   style="Sidebar.Treeview")
         self.ftree.column("#0", width=200, stretch=True)
-        self.ftree.column("n", width=56, anchor="e", stretch=False)
+        self.ftree.column("n", width=count_w, anchor="e", stretch=False)
         fsb = ttk.Scrollbar(self.ftree_frame, orient="vertical", command=self.ftree.yview)
         self.ftree.configure(yscrollcommand=fsb.set)
         self.ftree.pack(side="left", fill="both", expand=True)
         fsb.pack(side="right", fill="y")
         self.ftree.bind("<<TreeviewSelect>>", self._on_ftree_select)
+        self.ftree.bind("<ButtonRelease-1>", self._on_tree_click)
+        self.ftree.bind("<<TreeviewOpen>>", lambda e: self._accordion_open(self.ftree, self.ftree.focus()))
         self.ftree.bind("<Button-3>", lambda e: self._on_tree_menu(e, self.ftree))
         self.ctree_frame = ttk.Frame(left_pane, style="Panel.TFrame")
         self.ctree = ttk.Treeview(self.ctree_frame, columns=("n",), show="tree", selectmode="browse",
                                   style="Sidebar.Treeview")
         self.ctree.column("#0", width=200, stretch=True)
-        self.ctree.column("n", width=56, anchor="e", stretch=False)
+        self.ctree.column("n", width=count_w, anchor="e", stretch=False)
         csb = ttk.Scrollbar(self.ctree_frame, orient="vertical", command=self.ctree.yview)
         self.ctree.configure(yscrollcommand=csb.set)
         self.ctree.pack(side="left", fill="both", expand=True)
@@ -8288,24 +8294,40 @@ class MainWindow:
         t.insert("", "end", iid="all", text=" Toutes les photos", values=(format_count(total),), tags=("section",),
                  image=ic.get("photos", 16, "accent"))
 
-        # Albums (liste à plat, avec le chemin des dossiers pour lever les homonymies)
+        t.insert("all", "end", iid="all:lazy")      # années et mois : calculés au premier dépliage
+
+        # Albums : hiérarchie d'origine (dossiers d'albums, puis albums), triée par nom
         flat = am.albums_flat()
         t.insert("", "end", iid="sec:albums", text=" Albums", values=(format_count(len(flat)),), tags=("section",),
                  image=ic.get("album", 16, "accent"))
-        homonyms: dict[tuple[str, str], int] = {}
-        for a in flat:
-            key = (a.name, am.path_label(a))
-            homonyms[key] = homonyms.get(key, 0) + 1
-        for a in flat:
-            label = a.name
-            path = am.path_label(a)
-            if homonyms[(a.name, path)] > 1:
-                label += self._homonym_hint(a)
-            if path:
-                label += f"   ({path})"
-            t.insert("sec:albums", "end", iid=f"a:{a.id}:flat", text=" " + label,
+
+        def add_album(parent_iid: str, a: Album, hint: bool) -> None:
+            t.insert(parent_iid, "end", iid=f"a:{a.id}:flat",
+                     text=" " + a.name + (self._homonym_hint(a) if hint else ""),
                      image=ic.get("smart" if a.kind == KIND_SMART else "album", 16),
                      values=(format_count(a.photo_count),), tags=("empty",) if a.photo_count == 0 else ())
+
+        def add_children(parent_iid: str, parent_id: Optional[int]) -> None:
+            kids = [c for c in am.children(parent_id)
+                    if c.kind in (KIND_FOLDER, KIND_ALBUM, KIND_SMART, KIND_SPECIAL)]
+            kids.sort(key=lambda c: (c.kind != KIND_FOLDER, normalize_text(c.name), c.first_date or 0, c.id))
+            names: dict[str, int] = {}
+            for c in kids:
+                names[c.name] = names.get(c.name, 0) + 1
+            for c in kids:
+                if c.kind == KIND_FOLDER:
+                    iid = f"a:{c.id}:tree"
+                    t.insert(parent_iid, "end", iid=iid, image=ic.get("folder", 16),
+                             text=" " + c.name + (self._homonym_hint(c) if names[c.name] > 1 else ""),
+                             values=(format_count(c.photo_count),), tags=("folder",))
+                    add_children(iid, c.id)
+                else:
+                    add_album(parent_iid, c, names[c.name] > 1)
+
+        add_children("sec:albums", None)
+        for a in flat:                              # albums rattachés à un parent inattendu : jamais perdus
+            if not t.exists(f"a:{a.id}:flat"):
+                add_album("sec:albums", a, False)
 
         # Événements, groupés par année
         groups = am.events_by_year()
@@ -8322,35 +8344,90 @@ class MainWindow:
                 t.insert(yid, "end", iid=f"a:{e.id}:ev", text=" " + e.name,
                          values=(format_count(e.photo_count),), tags=("empty",) if e.photo_count == 0 else ())
 
-        # Dossiers : hiérarchie complète
-        t.insert("", "end", iid="sec:folders", text=" Dossiers", values=("",), tags=("section",),
-                 image=ic.get("folder", 16, "accent"))
-
-        def add_children(parent_iid: str, parent_id: Optional[int]) -> int:
-            n = 0
-            kids = am.children(parent_id)
-            names: dict[str, int] = {}
-            for child in kids:
-                names[child.name] = names.get(child.name, 0) + 1
-            for child in kids:
-                name = child.name + (self._homonym_hint(child) if names[child.name] > 1 else "")
-                if child.kind == KIND_FOLDER:
-                    iid = f"a:{child.id}:tree"
-                    t.insert(parent_iid, "end", iid=iid, text=" " + name, image=ic.get("folder", 16),
-                             values=(format_count(child.photo_count),), tags=("folder",))
-                    add_children(iid, child.id)
-                    n += 1
-                elif child.kind in (KIND_ALBUM, KIND_SMART, KIND_SPECIAL) and parent_id is not None:
-                    t.insert(parent_iid, "end", iid=f"a:{child.id}:tree", text=" " + name,
-                             image=ic.get("smart" if child.kind == KIND_SMART else "album", 16),
-                             values=(format_count(child.photo_count),),
-                             tags=("empty",) if child.photo_count == 0 else ())
-            return n
-
-        n_top = add_children("sec:folders", None)
-        t.set("sec:folders", "n", format_count(n_top))
-        t.item("sec:events", open=False)
+        # Dossiers : emplacement réel des fichiers originaux
+        self._disk_dirs = self._read_disk_dirs()
+        t.insert("", "end", iid="sec:folders", text=" Dossiers", values=(format_count(len(self._disk_dirs)),),
+                 tags=("section",), image=ic.get("folder", 16, "accent"))
+        self._disk_nodes = {}
+        totals: dict[tuple, int] = {}
+        for key, ids in self._disk_dirs.items():
+            for k in range(1, len(key) + 1):
+                totals[key[:k]] = totals.get(key[:k], 0) + len(ids)
+        node_iids: dict[tuple, str] = {(): "sec:folders"}
+        for i, key in enumerate(sorted(totals, key=lambda k: (len(k), natural_key(k[-1])))):
+            iid = node_iids[key] = f"d:{i}"
+            self._disk_nodes[iid] = key
+            t.insert(node_iids[key[:-1]], "end", iid=iid, text=" " + safe_text(key[-1]),
+                     values=(format_count(totals[key]),), tags=("folder",), image=ic.get("folder", 16))
         self._refresh_annotations_tree()
+
+    def _read_disk_dirs(self) -> dict:
+        """{chemin du dossier (morceaux) : identifiants des photos}, d'après l'index seul (aucun accès disque).
+
+        Dans la bibliothèque, le chemin part de « Masters » ou « originals » (non affiché). Pour les
+        photos restées ailleurs, il part du dernier dossier commun à toutes.
+        """
+        marker = "/" + os.path.basename(self.library.root) + "/"
+        roots = [r.rstrip("/") + "/" for r in (getattr(self.library, "mac_root", ""), self.library.root) if r]
+        inside: dict[tuple, list] = {}
+        outside: dict[tuple, list] = {}
+        for pid, path in self.con.execute(
+                "SELECT id, COALESCE(NULLIF(original_path, ''), image_path) FROM photos ORDER BY date, id"):
+            if not path:
+                continue
+            rel = next((path[len(r):] for r in roots if path.startswith(r)), path)
+            if rel.startswith("/Volumes/") and marker in rel:      # même bibliothèque, autre nom de disque
+                rel = rel.split(marker, 1)[1]
+            parts = tuple(x for x in rel.split("/")[:-1] if x)
+            if rel.startswith("/"):
+                outside.setdefault(parts, []).append(pid)
+                continue
+            if parts and parts[0].lower() in ("masters", "originals"):
+                parts = parts[1:]
+            inside.setdefault(parts or ("(racine)",), []).append(pid)
+        if outside:
+            cut = max(0, len(os.path.commonprefix(list(outside))) - 1)
+            for parts, ids in outside.items():
+                inside.setdefault(parts[cut:] or ("/",), []).extend(ids)
+        return inside
+
+    def _fill_all_dates(self) -> None:
+        """Années (les plus récentes d'abord) et mois sous « Toutes les photos »."""
+        t = self.tree
+        if self.photos is None or not t.exists("all:lazy"):
+            return
+        t.delete("all:lazy")
+        data = self._timeline_data()
+        for per in reversed(data.year_periods(show_gaps=False)):
+            if per.level != "year":
+                continue
+            yid = f"ty:{per.year}"
+            t.insert("all", "end", iid=yid, text=f" {per.year}", values=(format_count(per.count),),
+                     image=self.icons.get("event", 16))
+            for m in data.month_periods(per.year):
+                if m.count:
+                    t.insert(yid, "end", iid=f"tm:{m.year}:{m.month}", values=(format_count(m.count),),
+                             text=" " + tl.MONTHS_FR[m.month - 1].capitalize())
+        if data.unknown:
+            t.insert("all", "end", iid="tu", text=" Sans date", values=(format_count(data.unknown),),
+                     image=self.icons.get("event", 16))
+
+    def _branch_view(self, iid: str) -> Optional[View]:
+        """Vue d'une branche « année / mois » de Toutes les photos, ou d'un dossier du disque."""
+        if iid.startswith(("ty:", "tm:")):
+            nums = [int(x) for x in iid.split(":")[1:]]
+            start, end = tl._bounds(*nums)
+            title = str(nums[0]) if len(nums) == 1 else f"{tl.MONTHS_FR[nums[1] - 1].capitalize()} {nums[0]}"
+            return View("date", start=storage.unix_to_apple(start), end=storage.unix_to_apple(end),
+                        title=f"Photos : {title}")
+        if iid == "tu":
+            self._timeline_data()
+            return View("ids", ids=tuple(self._tl_unknown), title="Photos : sans date")
+        key = self._disk_nodes.get(iid)
+        if key is None:
+            return None
+        ids = tuple(i for k, v in self._disk_dirs.items() if k[:len(key)] == key for i in v)
+        return View("ids", ids=ids, title=f"Dossier : {safe_text(key[-1])}", query=safe_text(" › ".join(key)))
 
     @staticmethod
     def _homonym_hint(a: Album) -> str:
@@ -8410,13 +8487,35 @@ class MainWindow:
             t.see(iid)
 
     def _on_tree_click(self, event) -> None:
-        """Un clic sur le libellé d'une rubrique (Albums, Événements…) la déplie ou la replie."""
-        iid = self.tree.identify_row(event.y)
-        if not iid.startswith("sec:"):
+        """Accordéon : un clic sur une ligne qui a un contenu la déplie ou la replie."""
+        t = event.widget
+        iid = t.identify_row(event.y)
+        if not iid or iid in ("search", "f:") or not t.get_children(iid):
             return
-        if self.tree.identify_element(event.x, event.y) == "Treeitem.indicator":
+        if t.identify_element(event.x, event.y) == "Treeitem.indicator":
             return   # la flèche est déjà gérée par Tk
-        self.tree.item(iid, open=not self.tree.item(iid, "open"))
+        if t.item(iid, "open"):
+            t.item(iid, open=False)
+        else:
+            t.item(iid, open=True)
+            self._accordion_open(t, iid)
+
+    def _accordion_open(self, t, iid: str) -> None:
+        """Une branche s'ouvre : les autres branches du même niveau se referment."""
+        if not iid or not t.exists(iid):
+            return
+        if iid == "all":
+            self._fill_all_dates()
+        for other in t.get_children(t.parent(iid)):
+            if other not in (iid, "search", "f:") and t.item(other, "open"):
+                t.item(other, open=False)
+        # Dossiers emboîtés un à un (2015 › 05 › 23) : dépliés d'un seul clic
+        if iid == "sec:folders" or iid.startswith("d:"):
+            kids = t.get_children(iid)
+            while len(kids) == 1 and t.get_children(kids[0]):
+                t.item(kids[0], open=True)
+                kids = t.get_children(kids[0])
+        t.see(iid)
 
     def _on_tree_select(self, _event=None) -> None:
         if self.photos is None or self._tree_silent or self.mode != MODE_LIBRARY:
@@ -8447,6 +8546,11 @@ class MainWindow:
             self.current_album_id = album_id
             kind_label = {KIND_FOLDER: "Dossier", KIND_EVENT: "Événement", KIND_SMART: "Album intelligent"}.get(a.kind, "Album")
             self.set_view(View("album", album_id=album_id, title=f"{kind_label} : {a.name}"))
+        elif iid.startswith(("ty:", "tm:", "d:")) or iid == "tu":
+            self.current_album_id = None
+            view = self._branch_view(iid)
+            if view is not None:
+                self.set_view(view)
         elif iid.startswith("y:"):
             ys = iid[2:]
             year = None if ys == "none" else int(ys)
@@ -8458,7 +8562,7 @@ class MainWindow:
                 "sec:tags": "Sélectionnez un tag pour afficher ses photos.",
                 "sec:albums": "Sélectionnez un album dans la liste à gauche.",
                 "sec:events": "Dépliez une année puis sélectionnez un événement.",
-                "sec:folders": "Dépliez un dossier pour voir ses albums.",
+                "sec:folders": "Sélectionnez un dossier dans la liste à gauche pour afficher ses photos.",
             }.get(iid, "")
             self.set_view(View("empty", title=self.tree.item(iid, "text").strip()), message=hint)
         elif iid == "search":
@@ -9416,6 +9520,20 @@ class MainWindow:
         am = self.albums
         if iid == "all":
             return [(p, "") for p in self._photos_of_view(View("all"))], "toutes les photos", "Toutes les photos"
+        if iid.startswith("d:"):
+            key = self._disk_nodes.get(iid)
+            if key is None:
+                return None
+            items = []
+            for k, ids in self._disk_dirs.items():
+                if k[:len(key)] == key:
+                    sub = "/".join(safe_filename(x) for x in k[len(key):])
+                    items += [(p, sub) for p in self._photos_of_view(View("ids", ids=tuple(ids)))]
+            return items, f"le dossier « {safe_text(key[-1])} »", safe_text(key[-1])
+        if iid.startswith(("ty:", "tm:")) or iid == "tu":
+            view = self._branch_view(iid)
+            return ([(p, "") for p in self._photos_of_view(view)], f"« {view.title} »",
+                    view.title.replace(" : ", " "))
         if iid == "fav" or iid.startswith("tag:"):
             sel = "fav" if iid == "fav" else ("tag", self._tag_names[int(iid[4:])])
             view = View("keys", keys=tuple(self._annotation_keys(sel)))
@@ -9570,7 +9688,8 @@ class MainWindow:
         if self.mode == MODE_FOLDER:
             ok = iid.startswith("f:") or iid in ("fav", "adv") or iid.startswith("tag:")
         else:
-            ok = (iid in ("all", "fav", "search", "adv") or iid.startswith("tag:") or iid.startswith("y:")
+            ok = (iid in ("all", "fav", "search", "adv", "tu")
+                  or iid.startswith(("tag:", "y:", "ty:", "tm:", "d:"))
                   or self._album_from_iid(iid) is not None)
         if not ok:
             return

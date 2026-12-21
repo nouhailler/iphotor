@@ -4,13 +4,21 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [2.6.0] — 2026-12-21
 
 ### Modifié
+- **Panneau gauche en accordéon** : un clic sur une ligne la déplie ou la replie, et referme les autres
+  branches du même niveau. *Toutes les photos* se déplie par année puis par mois ; *Albums* suit la
+  hiérarchie des dossiers d'albums (au lieu d'une liste à plat) ; *Dossiers* montre désormais les dossiers
+  du disque contenant les originaux, avec leurs sous-dossiers (les dossiers d'albums d'iPhoto et de Photos
+  sont sous *Albums*). Chaque branche peut être copiée par un clic droit.
 - **Mode « Explorer un dossier »** : ouvrir un dossier affiche toujours ses images et celles de tous ses
   sous-dossiers. La case *Inclure les sous-dossiers* est cochée à chaque ouverture ; la décocher limite
   l'affichage au dossier en cours (choix conservé par F5, mais plus mémorisé d'un dossier ou d'une session
   à l'autre : le réglage `folder_recursive` disparaît).
+
+### Corrigé
+- Panneau gauche : les nombres à partir de 1 000 ne sont plus coupés.
 
 ## [2.5.0] — 2026-12-05
 
