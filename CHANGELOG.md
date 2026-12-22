@@ -4,6 +4,21 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Documentation
+- **README** remis en forme : logo, badges, sommaire, icônes, encadrés (note, avertissement,
+  important), tableaux du panneau gauche, des fichiers de données et des tests, sections *Tutoriel
+  vidéo* et *État du projet*. La capture de la page d'accueil pointait vers un fichier inexistant
+  (`docs/captures/v2/14_accueil.png`) : elle utilise désormais `iphotorlib/assets/accueil-clair.png`.
+  La mention de l'option des sous-dossiers parmi les préférences enregistrées est retirée.
+- **CONTEXT** : historique complet des versions et des commits, détail du travail des 21 et
+  22 décembre, méthode de travail convenue (tests à la fin, sur demande), identifiants et règles du
+  panneau en accordéon, liste détaillée et priorisée de ce qu'il reste à faire (§ 8 : essai de la
+  2.6.0, tests à relancer et à écrire, échecs connus, version Windows, captures et vidéo,
+  documentation, points à surveiller).
+- **CHANGELOG** : titres des versions 2.0.0 et 1.5.0 réparés ; tutoriel vidéo ajouté à la 2.6.0.
+
 ## [2.6.0] — 2026-12-21
 
 ### Modifié
@@ -17,6 +32,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
   l'affichage au dossier en cours (choix conservé par F5, mais plus mémorisé d'un dossier ou d'une session
   à l'autre : le réglage `folder_recursive` disparaît).
 
+### Ajouté
+- **Tutoriel vidéo** (dossier `video/`, 15/12/2026) : scénario complet en français (environ 8 min 30,
+  `video/scenarios/tutoriel-fr.ts`), capture des écrans réels de l'application sur la photothèque de
+  démonstration (`video/capture/parcours.py`, `capturer.py`, `modele.html`), configuration video-studio
+  et description YouTube.
+
 ### Corrigé
 - Panneau gauche : les nombres à partir de 1 000 ne sont plus coupés.
 
@@ -24,7 +45,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - Le panneau en accordéon n'a pas encore été essayé dans l'application ni couvert par les tests.
 - Pas d'archive Windows : la fabrication de l'exécutable échoue depuis la 2.5.0 (le README le signale).
 - Tests d'interface en échec : débordement de la page d'accueil en 900x560 (déjà présent en 2.5.0) et
-  barre d'outils étroite (« icônes seules », origine non établie).
+  barre d'outils étroite (« icônes seules », origine non établie). Le test « Photos 5+ : albums et
+  favoris » (`test_gui_21.py`) échouera probablement : il cherche un album au premier niveau de
+  *Albums*, or cet album est désormais rangé dans son dossier.
+- Les captures d'écran et le tutoriel vidéo montrent encore l'ancien panneau gauche.
 
 ## [2.5.0] — 2026-12-05
 
@@ -147,7 +171,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ### Corrigé
 - `iphotorlib` installé ne masque plus la copie située à côté du script.
 
- — 2026-11-27
+## [2.0.0] — 2026-11-27
 
 Évolution fonctionnelle majeure. Détails : [docs/guide-fonctionnalites.md](docs/guide-fonctionnalites.md),
 [docs/rapport-final-v2.md](docs/rapport-final-v2.md).
@@ -165,7 +189,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - RAW et HEIC en mode dossier ; rawpy et pillow-heif facultatifs.
 - Paquet `iphotorlib` et suite de tests (`tests/`).
 
- — 2026-11-27
+## [1.5.0] — 2026-11-27
 
 Modernisation complète de l'interface. Aucune fonctionnalité, aucun raccourci et aucune règle
 de lecture seule ne change. Détails et captures avant/après :

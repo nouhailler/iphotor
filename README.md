@@ -1,13 +1,107 @@
-# iphotor — Explorateur de bibliothèques iPhoto et Photos
+<p align="center">
+  <img src="packaging/iphotor.svg" alt="Logo d'iphotor" width="96" height="96">
+</p>
 
-Application de bureau Python/Tkinter qui permet de parcourir sous Debian 13, **en lecture
-seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une bibliothèque
-de l'app Photos 1 à 4 (macOS 10.10 à 10.14), ainsi que **n'importe quel dossier d'images**
-de l'ordinateur ou d'un disque externe. Les photos peuvent être copiées (presse-papiers ou
-dossier de destination), marquées comme favorites, classées par tags, et leurs informations
-EXIF affichées. L'interface propose un thème clair (par défaut) et un thème sombre.
+<h1 align="center">iphotor</h1>
 
-**Nouveautés de la version 2** (détails : [guide des fonctionnalités](docs/guide-fonctionnalites.md)) :
+<p align="center">
+  <strong>Explorateur en lecture seule de bibliothèques iPhoto et Photos, et de dossiers d'images</strong>
+</p>
+
+<p align="center">
+  <a href="../../releases"><img alt="Version 2.6.0" src="https://img.shields.io/badge/version-2.6.0-3978D5"></a>
+  <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
+  <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
+  <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Interface Tkinter" src="https://img.shields.io/badge/interface-Tkinter%20%2F%20ttk-555555">
+  <img alt="Lecture seule" src="https://img.shields.io/badge/biblioth%C3%A8que-lecture%20seule-2E7D32">
+  <img alt="Hors ligne" src="https://img.shields.io/badge/r%C3%A9seau-aucun-2E7D32">
+</p>
+
+<p align="center">
+  <img src="docs/captures/v2/00_barre_outils.png" alt="Fenêtre principale d'iphotor" width="820">
+</p>
+
+iphotor est une application de bureau Python/Tkinter. Elle permet de parcourir sous Debian 13, **en
+lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une bibliothèque de l'app Photos
+(1 à 10), ainsi que **n'importe quel dossier d'images** de l'ordinateur ou d'un disque externe.
+
+- 🔒 **Rien n'est jamais modifié** dans la bibliothèque ni dans le dossier consulté.
+- 📴 **Tout reste sur l'ordinateur** : aucun compte, aucun serveur, aucune connexion Internet.
+- 🗂️ **Le classement d'origine est conservé** : albums, dossiers, événements, légendes,
+  commentaires et notes.
+- 📋 **Partage** : les photos peuvent être copiées dans le presse-papiers ou vers un dossier.
+- ⭐ **Organisation** : favoris, tags et notes personnelles, sans toucher aux photos.
+- 🔎 **Analyse** : recherche avancée, chronologie, doublons, statistiques, carte et EXIF.
+- 🌓 **Thèmes** : clair (par défaut) et sombre.
+
+> [!NOTE]
+> Version actuelle : **2.6.0**. Les nouveautés en détail sont dans le
+> [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
+> [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
+> **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
+
+## 📑 Sommaire
+
+- [✨ Nouveautés](#nouveautes)
+- [🗂 1. Formats pris en charge](#formats)
+- [📦 2. Dépendances](#dependances)
+- [💾 3. Installation](#installation)
+- [🚀 4. Lancement](#lancement)
+- [🧭 5. Utilisation](#utilisation)
+- [🔒 6. Règle de lecture seule](#lecture-seule)
+- [🗃 7. Organisation du cache](#cache)
+- [🛠 8. Choix techniques](#choix-techniques)
+- [⚠ 9. Messages d'erreur](#erreurs)
+- [✅ 10. Vérification de cohérence](#verification)
+- [🧪 11. Tests](#tests)
+- [🎬 12. Tutoriel vidéo](#video)
+- [🗺 13. État du projet](#etat)
+
+<a id="nouveautes"></a>
+
+## ✨ Nouveautés
+
+### 🆕 Version 2.6 — panneau gauche en accordéon
+
+- 🪗 **Accordéon** : un clic sur une rubrique la déplie ou la replie. En ouvrir une referme les
+  autres du même niveau.
+- 📅 **Toutes les photos** se déplie par année, puis par mois.
+- 📚 **Albums** : les albums sont rangés dans leurs dossiers d'albums, comme dans iPhoto ou Photos.
+- 📁 **Dossiers** : les dossiers du disque où se trouvent les originaux (par exemple
+  `2017 › 07 › 14`), avec leurs sous-dossiers.
+- 📂 **Mode dossier** : ouvrir un dossier affiche toujours ses images et celles de tous ses
+  sous-dossiers.
+- 🔢 Les nombres à partir de 1 000 ne sont plus coupés dans le panneau gauche.
+
+> [!WARNING]
+> La 2.6.0 n'a pas encore été essayée dans l'application ni couverte par les tests. Voir
+> [🗺 13. État du projet](#etat).
+
+<details>
+<summary><strong>Versions précédentes (2.0 à 2.5)</strong></summary>
+
+**Version 2.5** : version **Windows** (exécutable autonome, sans Python à installer) et
+**page d'accueil intégrée** (bouton *Accueil*) qui présente l'application et donne accès à ses
+fonctions.
+
+<p align="center">
+  <img src="iphotorlib/assets/accueil-clair.png" alt="Page d'accueil d'iphotor" width="620">
+</p>
+
+**Version 2.4** : barre d'outils regroupant les fonctions principales (explorer, analyser,
+partager, organiser), adaptée à la largeur de la fenêtre.
+
+**Version 2.3** : lieux géocodés et coordonnées GPS de la base Photos sur la carte.
+
+**Version 2.2** : bibliothèques Photos 5 à 10 (version détectée, originaux restés dans iCloud,
+photothèque partagée, mots-clés et personnes).
+
+**Version 2.1** : bibliothèques Photos 5+ (expérimental), zoom dans la visionneuse, taille des
+vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables », recherche
+`#tag`, notes personnelles, panier d'export, copie renommée et convertie, galerie HTML.
+
+**Version 2.0** (détails : [guide des fonctionnalités](docs/guide-fonctionnalites.md)) :
 - sélection multiple (Ctrl+clic, Maj+clic) et actions groupées ;
 - recherche avancée multicritère (dates, appareil, objectif, ISO, GPS, tags…), recherches
   enregistrées et albums intelligents ;
@@ -17,93 +111,53 @@ EXIF affichées. L'interface propose un thème clair (par défaut) et un thème 
 - statistiques, carte hors ligne des photos géolocalisées, diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
-**Nouveautés de la version 2.6** : panneau gauche en **accordéon** (un clic déplie une rubrique et
-referme les autres) ; *Toutes les photos* par année et par mois, *Albums* rangés dans leurs dossiers,
-*Dossiers* du disque avec leurs sous-dossiers. En mode dossier, les sous-dossiers sont toujours inclus.
+</details>
 
-**Version 2.5** : version **Windows** (exécutable autonome, sans Python à installer) et
-**page d'accueil intégrée** (bouton *Accueil*) qui présente l'application et donne accès à ses fonctions.
+<a id="formats"></a>
 
-![Page d'accueil d'iphotor](docs/captures/v2/14_accueil.png)
+## 🗂 1. Formats pris en charge
 
-**Version 2.4** : barre d'outils regroupant les fonctions principales
-(explorer, analyser, partager, organiser), adaptée à la largeur de la fenêtre.
+| Élément | Prise en charge |
+|---|---|
+| 🍎 Bibliothèque iPhoto (9.x) | ✅ via `AlbumData.xml` |
+| 🖼 Bibliothèque Photos 1 à 4 (macOS 10.10 à 10.14) | ✅ via `database/photos.db` ou `Library.apdb` |
+| 🖼 Bibliothèque Photos 5 à 10 (macOS 10.15 à 15) | ✅ via `Photos.sqlite` (version détectée) : photos, vidéos, albums, dossiers, favoris, moments, photothèque partagée, mots-clés, personnes, lieux, coordonnées GPS ; originaux iCloud montrés par leur aperçu local. Vérifié sur des bibliothèques de test |
+| 📷 JPEG, PNG, BMP, GIF, TIFF | ✅ |
+| 📱 HEIC (iPhone) | ✅ si les paquets HEIC facultatifs sont installés |
+| 🎞 RAW (CR2, NEF, ARW, DNG, PEF, SRW) | ✅ JPEG généré par iPhoto/Photos, sinon aperçu intégré au fichier, sinon `rawpy` (facultatif) |
+| 🎬 Vidéos (MOV, MP4, AVI, MPG…) | ⚠ vignette seulement ; lecture avec l'application par défaut |
+| 📂 Dossier quelconque | ✅ mode « Explorer un dossier » : JPG, PNG, GIF, BMP, TIFF, RAW, HEIC |
 
-**Version 2.2** : bibliothèques Photos 5 à 10 (version détectée, originaux
-restés dans iCloud, photothèque partagée, mots-clés et personnes) ; 2.3 : lieux géocodés et coordonnées GPS de la base Photos sur la carte.
+<a id="dependances"></a>
 
-**Version 2.1** : bibliothèques Photos 5+ (expérimental), zoom dans la visionneuse,
-taille des vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables »,
-recherche `#tag`, notes personnelles, panier d'export, copie renommée et convertie, galerie HTML.
+## 📦 2. Dépendances
 
-![Fenêtre principale d'iphotor](docs/captures/v2/00_barre_outils.png)
+| Paquet Debian | Rôle |
+|---|---|
+| `python3` (≥ 3.10) | interpréteur (Debian 13 : 3.13) |
+| `python3-tk` | interface graphique Tkinter / ttk |
+| `python3-pil` | Pillow, décodage des images |
+| `python3-pil.imagetk` | affichage des images Pillow dans Tk |
+| `python3-gi`, `gir1.2-gdkpixbuf-2.0`, `heif-gdk-pixbuf` | *facultatifs* : photos HEIC (iPhone) |
+| `gir1.2-gtk-3.0`, ou `wl-clipboard` / `xclip` | *facultatifs* : copier une image dans le presse-papiers |
+| `libimage-exiftool-perl` | *facultatif* : informations EXIF des fichiers HEIC |
+| `python3-pillow-heif` | *facultatif* : HEIC via Pillow (affichage et EXIF) |
+| `rawpy` (pip) | *facultatif* : développement des RAW sans aperçu intégré |
 
-Version actuelle : **2.6.0** (nouveautés : [guide des fonctionnalités](docs/guide-fonctionnalites.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour l'historique et
-[CONTEXT.md](CONTEXT.md) pour le contexte, les contraintes et la structure des bibliothèques
-(AlbumData.xml d'iPhoto, base SQLite de Photos).
+> [!TIP]
+> *Aide › Diagnostic* (ou `iphotor --diagnostic`) indique les modules facultatifs présents.
+> `plistlib`, `sqlite3`, `threading`… font partie de la bibliothèque standard. Aucune nouvelle
+> dépendance obligatoire depuis la version 2.
 
-## 1. Formats pris en charge
+<a id="installation"></a>
 
-| Élément                        | Prise en charge                                              |
-|--------------------------------|--------------------------------------------------------------|
-| Bibliothèque iPhoto (9.x)      | oui, via `AlbumData.xml`                                     |
-| Bibliothèque Photos 1 à 4 (macOS 10.10 à 10.14) | oui, via `database/photos.db` ou `Library.apdb` |
-| Bibliothèque Photos 5 à 10 (macOS 10.15 à 15) | oui, via `Photos.sqlite` (version détectée) : photos, vidéos, albums, dossiers, favoris, moments, photothèque partagée, mots-clés, personnes, lieux, coordonnées GPS ; originaux iCloud montrés par leur aperçu local. Vérifié sur des bibliothèques de test |
-| JPEG, PNG, BMP, GIF, TIFF      | oui                                                          |
-| HEIC (iPhone)                  | oui, si les paquets HEIC facultatifs sont installés          |
-| RAW (CR2, NEF, ARW, DNG, PEF, SRW) | oui : JPEG généré par iPhoto/Photos, sinon aperçu intégré au fichier, sinon `rawpy` (facultatif) |
-| Vidéos (MOV, MP4, AVI, MPG…)   | vignette seulement ; lecture avec l'application par défaut   |
-| Dossier quelconque             | oui (mode « Explorer un dossier ») : JPG, PNG, GIF, BMP, TIFF, RAW, HEIC |
+## 💾 3. Installation
 
-## 2. Dépendances
+### 🐧 Debian 13
 
-| Paquet Debian          | Rôle                                  |
-|------------------------|---------------------------------------|
-| `python3` (≥ 3.10)     | interpréteur (Debian 13 : 3.13)       |
-| `python3-tk`           | interface graphique Tkinter / ttk     |
-| `python3-pil`          | Pillow, décodage des images           |
-| `python3-pil.imagetk`  | affichage des images Pillow dans Tk   |
-| `python3-gi`, `gir1.2-gdkpixbuf-2.0`, `heif-gdk-pixbuf` | facultatifs : photos HEIC (iPhone) |
-| `gir1.2-gtk-3.0`, ou `wl-clipboard` / `xclip` | facultatifs : copier une image dans le presse-papiers |
-| `libimage-exiftool-perl` | facultatif : informations EXIF des fichiers HEIC                |
-| `python3-pillow-heif`  | facultatif : HEIC via Pillow (affichage et EXIF)                  |
-| `rawpy` (pip)          | facultatif : développement des RAW sans aperçu intégré            |
+#### Option A : paquet .deb (recommandé)
 
-Aucune nouvelle dépendance obligatoire en version 2. *Aide › Diagnostic* (ou `iphotor --diagnostic`)
-indique les modules facultatifs présents.
-
-`plistlib`, `sqlite3`, `threading`… font partie de la bibliothèque standard.
-
-## 3. Installation
-
-### Windows 10 / 11
-
-> **Indisponible pour le moment** : la fabrication automatique de l'exécutable échoue depuis la
-> 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 et 2.6.0. En attendant, la
-> version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
-
-Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
-[page des releases](../../releases), décompressez-le, puis double-cliquez sur
-`iphotor\iphotor.exe`. Python n'est pas nécessaire.
-
-- **Avertissement au premier lancement** : l'exécutable n'est pas signé ; Windows affiche
-  « Windows a protégé votre ordinateur ». Cliquez sur *Informations complémentaires*, puis
-  *Exécuter quand même*.
-- **Disques formatés pour Mac** (HFS+, APFS) : Windows ne les lit pas sans logiciel
-  supplémentaire. Copiez la bibliothèque sur un disque NTFS ou exFAT, ou utilisez un pilote
-  qui lit ces formats.
-- **Données d'iphotor** : cache dans `%LOCALAPPDATA%\photoexplorer_iphoto`, préférences, favoris,
-  tags et albums virtuels dans `%APPDATA%\iphotor`. La lecture seule est garantie de la même façon
-  que sous Linux (comparaison des chemins sans tenir compte de la casse, comme Windows).
-- L'exécutable est fabriqué et testé automatiquement sur une machine Windows de GitHub
-  (`.github/workflows/windows.yml`) ; pour le construire soi-même : `packaging\build_windows.py`.
-
-### Debian 13
-
-### Option A : paquet .deb (recommandé)
-
-Téléchargez `iphotor_2.6.0_all.deb` depuis la
-[page des releases](../../releases), puis :
+Téléchargez `iphotor_2.6.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
 sudo apt install ./iphotor_2.6.0_all.deb
@@ -116,10 +170,10 @@ sudo apt install ./iphotor_2.6.0_all.deb
 sudo apt remove iphotor
 ```
 
-Pour reconstruire le paquet depuis les sources : `./packaging/build-deb.sh`
-(résultat dans `dist/`).
+Pour reconstruire le paquet depuis les sources : `./packaging/build-deb.sh` (résultat dans
+`dist/`).
 
-### Option B : script seul
+#### Option B : script seul
 
 ```bash
 sudo apt install python3-tk python3-pil python3-pil.imagetk
@@ -136,57 +190,83 @@ chmod +x iphotor.py
 ```
 
 Gardez le dossier `iphotorlib/` à côté de `iphotor.py` : il contient la logique des
-fonctionnalités de la version 2.
+fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est nécessaire.
 
-Aucune connexion Internet ni serveur n'est nécessaire.
+### 🪟 Windows 10 / 11
 
-## 4. Lancement
+> [!WARNING]
+> **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 et 2.6.0. En attendant,
+> la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
+
+Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
+[page des releases](../../releases), décompressez-le, puis double-cliquez sur
+`iphotor\iphotor.exe`. Python n'est pas nécessaire.
+
+- 🛡 **Avertissement au premier lancement** : l'exécutable n'est pas signé ; Windows affiche
+  « Windows a protégé votre ordinateur ». Cliquez sur *Informations complémentaires*, puis
+  *Exécuter quand même*.
+- 💽 **Disques formatés pour Mac** (HFS+, APFS) : Windows ne les lit pas sans logiciel
+  supplémentaire. Copiez la bibliothèque sur un disque NTFS ou exFAT, ou utilisez un pilote
+  qui lit ces formats.
+- 📁 **Données d'iphotor** : cache dans `%LOCALAPPDATA%\photoexplorer_iphoto`, préférences,
+  favoris, tags et albums virtuels dans `%APPDATA%\iphotor`. La lecture seule est garantie de la
+  même façon que sous Linux (comparaison des chemins sans tenir compte de la casse, comme
+  Windows).
+- ⚙ L'exécutable est fabriqué et testé sur une machine Windows de GitHub
+  (`.github/workflows/windows.yml`) ; pour le construire soi-même :
+  `packaging\build_windows.py`.
+
+<a id="lancement"></a>
+
+## 🚀 4. Lancement
 
 ```bash
 ./iphotor.py
 ```
 
-Options :
-
-| Option                          | Effet                                                        |
-|---------------------------------|--------------------------------------------------------------|
-| `--bibliotheque CHEMIN` (`-b`)  | bibliothèque à ouvrir (défaut : la dernière ouverte, sinon `~/Pictures/iPhoto Library`) |
-| `--reindexer`                   | force la reconstruction de l'index au démarrage              |
-| `--verifier`                    | contrôle de cohérence albums/dossiers/événements/photos, sans interface |
-| `--diagnostic`                  | dépendances facultatives et emplacements des données, sans interface |
+| Option | Effet |
+|---|---|
+| `--bibliotheque CHEMIN` (`-b`) | bibliothèque à ouvrir (défaut : la dernière ouverte, sinon `~/Pictures/iPhoto Library`) |
+| `--reindexer` | force la reconstruction de l'index au démarrage |
+| `--verifier` | contrôle de cohérence albums/dossiers/événements/photos, sans interface |
+| `--diagnostic` | dépendances facultatives et emplacements des données, sans interface |
 
 La variable d'environnement `IPHOTOR_LIBRARY` peut aussi indiquer le chemin.
 
-À la **première ouverture** d'une bibliothèque, son index est construit : de moins d'une
-seconde pour quelques milliers de photos à une quinzaine de secondes pour une bibliothèque
-d'environ 100 000 photos. Les ouvertures suivantes sont immédiates. Si aucune bibliothèque
-n'est trouvée au démarrage, la fenêtre « Ouvrir une bibliothèque » s'affiche. Au **tout premier
-lancement**, c'est la page d'accueil qui s'affiche (voir § 5).
+> [!NOTE]
+> À la **première ouverture** d'une bibliothèque, son index est construit : de moins d'une
+> seconde pour quelques milliers de photos à une quinzaine de secondes pour une bibliothèque
+> d'environ 100 000 photos. Les ouvertures suivantes sont immédiates. Si aucune bibliothèque
+> n'est trouvée au démarrage, la fenêtre « Ouvrir une bibliothèque » s'affiche. Au **tout
+> premier lancement**, c'est la page d'accueil qui s'affiche (voir § 5).
 
-## 5. Utilisation
+<a id="utilisation"></a>
+
+## 🧭 5. Utilisation
 
 La barre du haut propose trois sources : **Bibliothèque iPhoto**, **Explorer un dossier** et
-**Collections** (albums virtuels),
-les boutons *Ouvrir une bibliothèque…* et *Ouvrir un dossier…*, et le champ de recherche.
-Quand la fenêtre est étroite, ces boutons n'affichent plus que leur icône (une info-bulle
-rappelle leur rôle). Le titre de la vue et la pagination se trouvent au-dessus de la grille.
+**Collections** (albums virtuels), les boutons *Ouvrir une bibliothèque…* et *Ouvrir un
+dossier…*, et le champ de recherche. Quand la fenêtre est étroite, ces boutons n'affichent plus
+que leur icône (une info-bulle rappelle leur rôle). Le titre de la vue et la pagination se
+trouvent au-dessus de la grille.
 
-**Accueil** (2.5) : le bouton *Accueil*, à gauche des trois sources (ou *Affichage › Accueil*,
-*Aide › Accueil d'iphotor*), affiche une page de présentation dans la même fenêtre : à quoi sert
-iphotor, ses fonctionnalités en quatre familles, les bibliothèques et formats pris en charge (avec
-les dépendances facultatives), les garanties de confidentialité, les plateformes et la version.
-Ses boutons lancent les vraies actions : *Ouvrir une photothèque*, *Explorer un dossier*, recherche
-avancée, chronologie, doublons, statistiques, carte, diaporama, export… L'explorateur garde son état :
-un clic sur une source, sur *Explorer mes photos* ou à nouveau sur *Accueil* y ramène. L'accueil
-s'affiche au premier lancement ; la case *Afficher cet accueil au démarrage* le montre à chaque fois.
-La page ne lit ni base de données ni miniature et ne demande aucune connexion.
+🏠 **Accueil** (2.5) : le bouton *Accueil*, à gauche des trois sources (ou *Affichage ›
+Accueil*, *Aide › Accueil d'iphotor*), affiche une page de présentation dans la même fenêtre : à
+quoi sert iphotor, ses fonctionnalités en quatre familles, les bibliothèques et formats pris en
+charge (avec les dépendances facultatives), les garanties de confidentialité, les plateformes et
+la version. Ses boutons lancent les vraies actions : *Ouvrir une photothèque*, *Explorer un
+dossier*, recherche avancée, chronologie, doublons, statistiques, carte, diaporama, export…
+L'explorateur garde son état : un clic sur une source, sur *Explorer mes photos* ou à nouveau sur
+*Accueil* y ramène. L'accueil s'affiche au premier lancement ; la case *Afficher cet accueil au
+démarrage* le montre à chaque fois. La page ne lit ni base de données ni miniature et ne demande
+aucune connexion.
 
-**Thème** : *Affichage › Thème sombre*, ou le bouton lune / soleil en haut à droite. Le choix
-est mémorisé dans `~/.config/iphotor/config.json`.
-Chaque mode garde son état (sélection, page, recherche, position dans la grille) quand on
-passe de l'un à l'autre.
+🌓 **Thème** : *Affichage › Thème sombre*, ou le bouton lune / soleil en haut à droite. Le choix
+est mémorisé dans `~/.config/iphotor/config.json`. Chaque mode garde son état (sélection, page,
+recherche, position dans la grille) quand on passe de l'un à l'autre.
 
-### Mode « Bibliothèque iPhoto »
+### 📚 Mode « Bibliothèque iPhoto »
 
 - **Plusieurs bibliothèques** : *Fichier › Ouvrir une bibliothèque…* (Ctrl+O) affiche les
   bibliothèques récentes et celles détectées sur les disques montés (`/media/<utilisateur>`,
@@ -197,43 +277,45 @@ passe de l'un à l'autre.
 - **Bibliothèques Photos** (`.photoslibrary`, Photos 1 à 4) : elles s'ouvrent comme les
   bibliothèques iPhoto. Les albums et dossiers créés par l'utilisateur sont repris, les
   « moments » de Photos deviennent les événements (un par jour et par lieu), et les photos
-  marquées favorites forment l'album « Favoris ». Les bibliothèques Photos 5 à 10
-  (macOS 10.15 à 15, base `Photos.sqlite`) s'ouvrent aussi : la version est détectée, les photos
-  dont l'original n'est que dans iCloud sont montrées par leur aperçu local, les photos masquées
-  ne sont pas affichées.
-- **Panneau gauche** en accordéon : un clic sur une ligne affiche ses photos et la déplie ou la
-  replie ; en ouvrir une referme les autres du même niveau.
-  - *Toutes les photos* : toute la photothèque, par date de prise de vue ; dépliée, une entrée
-    par année puis par mois.
-  - *Albums* : l'arborescence d'origine (iPhoto ou Photos), dossiers d'albums puis albums, triés
-    par nom. Quand plusieurs albums ont le même nom au même endroit, la date de leur première
-    photo est ajoutée pour les distinguer.
-  - *Événements* : regroupés par année (cliquer sur une année affiche toutes ses photos).
-  - *Dossiers* : les dossiers du disque où se trouvent les fichiers originaux, avec leurs
-    sous-dossiers. Un clic affiche les photos du dossier et de tous ses sous-dossiers.
+  marquées favorites forment l'album « Favoris ». Les bibliothèques Photos 5 à 10 (macOS 10.15
+  à 15, base `Photos.sqlite`) s'ouvrent aussi : la version est détectée, les photos dont
+  l'original n'est que dans iCloud sont montrées par leur aperçu local, les photos masquées ne
+  sont pas affichées.
+- **Panneau gauche en accordéon** (2.6) : un clic sur une ligne affiche ses photos et la déplie
+  ou la replie ; en ouvrir une referme les autres du même niveau.
+
+  | Rubrique | Contenu | Une fois dépliée |
+  |---|---|---|
+  | 🖼 *Toutes les photos* | toute la photothèque, par date de prise de vue | une entrée par année (les plus récentes d'abord), puis par mois ; *Sans date* s'il y a lieu |
+  | 📅 *Chronologie* | frise par année, mois et jour | — |
+  | ❤ *Mes favoris*, 🏷 *Tags* | photos marquées dans iphotor | un tag par ligne |
+  | 📚 *Albums* | l'arborescence d'origine (iPhoto ou Photos) | dossiers d'albums puis albums, triés par nom ; les homonymes au même endroit sont distingués par la date de leur première photo |
+  | 🗓 *Événements* | regroupés par année | cliquer sur une année affiche toutes ses photos |
+  | 📁 *Dossiers* | les dossiers du disque où se trouvent les originaux | sous-dossiers ; un clic affiche les photos du dossier et de tous ses sous-dossiers ; une suite de dossiers uniques (`2017 › 07 › 14`) s'ouvre d'un seul clic |
+  | ⚠ *Fichiers introuvables* | vérifie la présence de chaque fichier | — |
+
 - **Grille** : 100 vignettes par page maximum, boutons *Précédent / Suivant* (ou touches
-  Page préc. / Page suiv.). Un bandeau rouge « Fichier introuvable » signale une photo
-  absente du disque ; un badge orange signale une vidéo.
+  Page préc. / Page suiv.). Un bandeau rouge « Fichier introuvable » signale une photo absente
+  du disque ; un badge orange signale une vidéo.
 - **Visionneuse** (clic sur une vignette) : photo ajustée à la fenêtre sans déformation,
   légende, commentaire, date, note, nom de fichier et événement. Une mention indique l'origine
   de l'image (version retouchée, rendu du RAW, aperçu intégré, miniature). Navigation ← / →,
   Début / Fin, Échap pour fermer. Elle parcourt toute la vue courante, pas seulement la page.
-- **Recherche** (Ctrl+F, puis Entrée) : insensible à la casse **et aux accents**
-  (`ete` trouve `Été`). Elle porte sur la légende, le commentaire, le nom de fichier
-  et le nom d'événement des photos, et sur les noms d'albums, de dossiers et d'événements,
-  qui apparaissent sous le nœud « Résultats » de l'arborescence. Portée : toute la
-  photothèque ou l'album sélectionné.
+- **Recherche** (Ctrl+F, puis Entrée) : insensible à la casse **et aux accents** (`ete` trouve
+  `Été`). Elle porte sur la légende, le commentaire, le nom de fichier et le nom d'événement des
+  photos, et sur les noms d'albums, de dossiers et d'événements, qui apparaissent sous le nœud
+  « Résultats » de l'arborescence. Portée : toute la photothèque ou l'album sélectionné.
 
-### Mode « Explorer un dossier »
+### 📂 Mode « Explorer un dossier »
 
-- **Ouvrir un dossier** : bouton *Ouvrir un dossier…* de la barre du haut, *Fichier › Ouvrir
-  un dossier…* ou Ctrl+Maj+O. Le sélecteur de dossiers de Tk s'ouvre ; le dossier choisi est
-  analysé en arrière-plan, puis ses images s'affichent en grille. Le dernier dossier ouvert
-  est rouvert au retour dans ce mode.
+- **Ouvrir un dossier** : bouton *Ouvrir un dossier…* de la barre du haut, *Fichier › Ouvrir un
+  dossier…* ou Ctrl+Maj+O. Le sélecteur de dossiers de Tk s'ouvre ; le dossier choisi est
+  analysé en arrière-plan, puis ses images s'affichent en grille. Le dernier dossier ouvert est
+  rouvert au retour dans ce mode.
 - **Formats** : JPG, JPEG, PNG, GIF, BMP et TIFF. Les fichiers et dossiers cachés (dont les
   fichiers `._*` laissés par macOS sur les disques externes) sont ignorés, ainsi que les liens
   symboliques vers des dossiers.
-- **Sous-dossiers inclus** : ouvrir un dossier affiche ses images et celles de tous ses
+- **Sous-dossiers inclus** (2.6) : ouvrir un dossier affiche ses images et celles de tous ses
   sous-dossiers. Le panneau gauche affiche l'arborescence des sous-dossiers qui contiennent des
   images ; un clic sur un sous-dossier n'affiche que ses images (et celles de ses propres
   sous-dossiers). Décocher *Inclure les sous-dossiers* limite l'affichage au dossier lui-même,
@@ -242,56 +324,66 @@ passe de l'un à l'autre.
   taille, dans les deux sens. Le tri choisi est mémorisé.
 - **Recherche** (Ctrl+F, puis Entrée) : sur le nom de fichier, insensible à la casse et aux
   accents, dans le dossier ou le sous-dossier sélectionné.
-- **Grille** : 100 images par page, avec le nom du fichier, la date de modification et la
-  taille sous chaque miniature. Le survol affiche le chemin complet dans la barre d'état.
-- **Visionneuse** (clic sur une miniature) : la même que pour les bibliothèques, avec
-  navigation précédente / suivante sur toutes les images de la vue. Elle affiche le dossier,
-  la date de modification, la taille, les **dimensions** et le **chemin d'accès** de l'image.
-- **F5** (ou *Fichier › Recharger*) relance l'analyse du dossier.
+- **Grille** : 100 images par page, avec le nom du fichier, la date de modification et la taille
+  sous chaque miniature. Le survol affiche le chemin complet dans la barre d'état.
+- **Visionneuse** (clic sur une miniature) : la même que pour les bibliothèques, avec navigation
+  précédente / suivante sur toutes les images de la vue. Elle affiche le dossier, la date de
+  modification, la taille, les **dimensions** et le **chemin d'accès** de l'image.
+- **F5** (ou *Fichier › Recharger*) relance l'analyse du dossier, en gardant le choix de la case
+  *Inclure les sous-dossiers*.
 
-### Copier, favoris, tags et EXIF (dans les deux modes)
+### 📋 Copier, favoris, tags et EXIF (dans les deux modes)
 
 Un **clic droit** sur une vignette, ou les boutons de la visionneuse, donnent accès aux actions
-suivantes. Les raccourcis s'appliquent à la photo affichée dans la visionneuse, ou à la
-vignette survolée par le pointeur dans la fenêtre principale.
+suivantes. Les raccourcis s'appliquent à la photo affichée dans la visionneuse, ou à la vignette
+survolée par le pointeur dans la fenêtre principale.
 
 | Action | Raccourci | Effet |
-|--------|-----------|-------|
-| Copier l'image | Ctrl+C | place l'image dans le presse-papiers ; elle se colle (Ctrl+V) dans un traitement de texte, un logiciel de retouche, une messagerie… |
-| Copier le chemin du fichier | Ctrl+Maj+C | copie le chemin d'accès du fichier, sous forme de texte |
-| Copier vers un dossier… | Ctrl+S | copie le fichier de la photo dans le dossier choisi |
-| Ajouter aux favoris / retirer | F | la photo apparaît dans « Mes favoris » ; un cœur s'affiche sur sa vignette |
-| Tags… | T | cocher des tags existants ou en créer (séparés par des virgules) |
-| Informations EXIF… | I | appareil, objectif, date de prise de vue, temps de pose, ouverture, ISO, focale, flash, orientation, coordonnées GPS… puis toutes les balises par groupe |
+|---|---|---|
+| 📋 Copier l'image | <kbd>Ctrl</kbd>+<kbd>C</kbd> | place l'image dans le presse-papiers ; elle se colle (Ctrl+V) dans un traitement de texte, un logiciel de retouche, une messagerie… |
+| 🔗 Copier le chemin du fichier | <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>C</kbd> | copie le chemin d'accès du fichier, sous forme de texte |
+| 📤 Copier vers un dossier… | <kbd>Ctrl</kbd>+<kbd>S</kbd> | copie le fichier de la photo dans le dossier choisi |
+| ❤ Ajouter aux favoris / retirer | <kbd>F</kbd> | la photo apparaît dans « Mes favoris » ; un cœur s'affiche sur sa vignette |
+| 🏷 Tags… | <kbd>T</kbd> | cocher des tags existants ou en créer (séparés par des virgules) |
+| ℹ Informations EXIF… | <kbd>I</kbd> | appareil, objectif, date de prise de vue, temps de pose, ouverture, ISO, focale, flash, orientation, coordonnées GPS… puis toutes les balises par groupe |
 
-- **Copier un album, un événement ou un dossier** : clic droit sur l'élément dans le panneau
-  gauche › *Copier « … » vers un dossier…*, ou *Fichier › Copier l'élément sélectionné vers un
-  dossier…* (Ctrl+Maj+S). Fonctionne aussi pour une année d'événements, *Toutes les photos*,
-  les résultats d'une recherche, *Mes favoris* et un tag.
+- **Copier un élément du panneau gauche** : clic droit sur l'élément › *Copier « … » vers un
+  dossier…*, ou *Fichier › Copier l'élément sélectionné vers un dossier…* (Ctrl+Maj+S).
+  Fonctionne pour un album, un événement, un dossier, une année d'événements, *Toutes les
+  photos*, une année ou un mois de *Toutes les photos* (2.6), un dossier du disque (2.6), les
+  résultats d'une recherche, *Mes favoris* et un tag.
   - Un sous-dossier portant le nom de l'album est créé (option décochable).
-  - Un **dossier iPhoto** est copié avec sa structure : un sous-dossier par album ou sous-dossier.
+  - Un **dossier d'albums** est copié avec sa structure : un sous-dossier par album ou
+    sous-dossier. Un **dossier du disque** garde aussi ses sous-dossiers.
   - Une **année d'événements** donne un sous-dossier par événement.
   - En mode « Explorer un dossier », un dossier est copié avec ses sous-dossiers (seules les
     images affichées par iphotor sont copiées).
 - **Fichier copié** (bibliothèques) : la *version affichée* (retouchée si elle existe) ou le
   *fichier original* (tel que sorti de l'appareil, RAW compris).
 - **Sécurité des copies** : un fichier existant n'est jamais remplacé (« IMG_0001 (2).jpg »),
-  la date de modification d'origine est conservée, et les noms incompatibles avec les clés
-  USB (FAT, exFAT) sont corrigés. Une copie vers une bibliothèque ou vers le dossier consulté
-  est refusée. L'espace libre est vérifié avant de commencer. La copie se fait en arrière-plan,
-  avec une barre de progression et un bouton *Annuler*. Les photos introuvables (disque
-  débranché) sont signalées à la fin.
+  la date de modification d'origine est conservée, et les noms incompatibles avec les clés USB
+  (FAT, exFAT) sont corrigés. Une copie vers une bibliothèque ou vers le dossier consulté est
+  refusée. L'espace libre est vérifié avant de commencer. La copie se fait en arrière-plan, avec
+  une barre de progression et un bouton *Annuler*. Les photos introuvables (disque débranché)
+  sont signalées à la fin.
 - **Mes favoris et Tags** : deux entrées du panneau gauche, sous *Toutes les photos* (ou sous le
   dossier ouvert). Un clic affiche les photos correspondantes ; un clic droit sur un tag permet
-  de le retirer de toutes les photos. Les favoris et les tags sont propres à chaque
-  bibliothèque ; ceux des dossiers explorés sont liés au chemin des fichiers. Ils sont
+  de le renommer ou de le retirer de toutes les photos. Les favoris et les tags sont propres à
+  chaque bibliothèque ; ceux des dossiers explorés sont liés au chemin des fichiers. Ils sont
   enregistrés par iphotor (voir § 7) : **la bibliothèque n'est pas modifiée**, et les favoris ou
   mots-clés définis autrefois dans iPhoto ne sont pas touchés.
 - **EXIF** : lus dans le fichier original. Le bouton *Copier le texte* copie toutes les
   informations ; *Voir sur une carte* ouvre la position GPS dans OpenStreetMap (navigateur).
   Pour les fichiers HEIC, installez `exiftool` (paquet `libimage-exiftool-perl`).
 
-## 6. Règle de lecture seule
+<a id="lecture-seule"></a>
+
+## 🔒 6. Règle de lecture seule
+
+> [!IMPORTANT]
+> iphotor ne modifie, ne déplace, ne renomme et ne supprime **jamais** rien dans une bibliothèque
+> ou dans un dossier consulté. Cette protection repose sur le code, car les disques HFS+ sont
+> souvent montés en écriture.
 
 - Tous les fichiers de la bibliothèque sont ouverts en mode `rb` uniquement.
 - Rien n'est jamais écrit dans la bibliothèque : un garde-fou (`LibraryManager.assert_outside`)
@@ -302,27 +394,30 @@ vignette survolée par le pointeur dans la fenêtre principale.
 - Les dossiers explorés sont traités de la même façon : seules la liste des fichiers
   (`os.scandir`) et leur lecture sont utilisées, et un garde-fou (`FolderLibrary.assert_outside`)
   refuse toute écriture dans le dossier consulté. Rien n'y est jamais déplacé ni supprimé.
-- Le bouton « Ouvrir ↗ » de la visionneuse passe le fichier à `xdg-open` (utile pour les
-  vidéos). Le fichier est alors ouvert par une autre application.
+- Le panneau *Dossiers* (2.6) est calculé à partir de l'index seul : il ne relit pas le disque.
+- Le bouton « Ouvrir ↗ » de la visionneuse passe le fichier à `xdg-open` (utile pour les vidéos).
+  Le fichier est alors ouvert par une autre application.
 - Les copies lisent les fichiers sources et écrivent uniquement dans le dossier de destination
   choisi. Celui-ci ne peut pas se trouver dans une bibliothèque ou dans le dossier consulté.
 - Les favoris et les tags ne sont pas écrits dans les photos ni dans la bibliothèque.
 
-## 7. Organisation du cache
+<a id="cache"></a>
+
+## 🗃 7. Organisation du cache
 
 Tout est stocké dans `~/.cache/photoexplorer_iphoto/` (ou `$XDG_CACHE_HOME/photoexplorer_iphoto/`),
 avec **un dossier par bibliothèque** :
 
 ```
 ~/.cache/photoexplorer_iphoto/
-└── bibliotheques/
-    ├── iPhoto_Library-0123456789/      <nom>-<empreinte du chemin>
-    │   ├── index.sqlite3               index des photos, albums, dossiers, événements (≈ 120 Mo)
-    │   └── thumbs/                     vignettes 200 px générées à la demande
-    │       ├── 00/ … ff/               répartition par identifiant de photo
-    │       └── <id>_<horodatage>.jpg
-    └── Autre_bibliotheque-9876543210/
-        └── …
+├── bibliotheques/
+│   ├── iPhoto_Library-0123456789/      <nom>-<empreinte du chemin>
+│   │   ├── index.sqlite3               index des photos, albums, dossiers, événements (≈ 120 Mo)
+│   │   └── thumbs/                     vignettes 200 px générées à la demande
+│   │       ├── 00/ … ff/               répartition par identifiant de photo
+│   │       └── <id>_<horodatage>.jpg
+│   └── Autre_bibliotheque-9876543210/
+│       └── …
 └── dossiers/
     └── thumbs/                         vignettes des dossiers explorés (mode « Explorer un dossier »)
         ├── 00/ … ff/
@@ -330,38 +425,41 @@ avec **un dossier par bibliothèque** :
 ```
 
 Les vignettes des dossiers explorés sont repérées par le chemin, la taille et la date de
-modification du fichier : une image modifiée obtient une nouvelle vignette. Si le dossier
-exploré contient lui-même le cache (par exemple tout le dossier personnel), les vignettes ne
-sont pas enregistrées, pour ne rien écrire dans le dossier consulté.
+modification du fichier : une image modifiée obtient une nouvelle vignette. Si le dossier exploré
+contient lui-même le cache (par exemple tout le dossier personnel), les vignettes ne sont pas
+enregistrées, pour ne rien écrire dans le dossier consulté.
 
-Les préférences (dernière bibliothèque, liste des récentes, dernier dossier exploré, tri et
-option des sous-dossiers) sont dans
-`~/.config/iphotor/config.json`, avec le dernier dossier de destination des copies.
+| Fichier | Contenu |
+|---|---|
+| ⚙ `~/.config/iphotor/config.json` | préférences : dernière bibliothèque, liste des récentes, dernier dossier exploré, dossiers récents et favoris, tri, thème, dernier dossier de destination des copies… (l'option des sous-dossiers n'y est plus enregistrée depuis la 2.6) |
+| ❤ `~/.local/share/iphotor/annotations.sqlite3` | favoris, tags et notes (ou `$XDG_DATA_HOME/iphotor/`) : ce ne sont pas des caches, ils ne sont pas effacés quand on vide le cache. Pour les sauvegarder, copiez ce fichier |
+| 📚 `~/.local/share/iphotor/collections.sqlite3` | albums virtuels, albums intelligents et recherches enregistrées |
 
-Les **favoris et tags** sont dans `~/.local/share/iphotor/annotations.sqlite3` (ou
-`$XDG_DATA_HOME/iphotor/`) : ils ne font pas partie du cache et ne sont pas effacés quand on le
-vide. Pour les sauvegarder, copiez ce fichier. Le cache unique de la version 1.0.0 est déplacé
-automatiquement dans le dossier de sa bibliothèque au premier lancement.
+Le cache unique de la version 1.0.0 est déplacé automatiquement dans le dossier de sa
+bibliothèque au premier lancement.
 
 - **index.sqlite3** contient les tables :
   - `photos` : métadonnées et chemins macOS d'origine,
   - `albums` : albums, dossiers, événements, avec `AlbumId`, `Parent` et le type d'origine,
   - `album_photos` : contenu ordonné de chaque album,
+  - `photo_gps` : coordonnées GPS lues dans la base Photos,
   - `meta` : taille et date des fichiers source, version du schéma.
 - **Validité** : à chaque ouverture, la taille et la date de modification des fichiers source
   (`AlbumData.xml` pour iPhoto, base et journal WAL pour Photos) sont comparées à celles
-  enregistrées. L'index n'est reconstruit qu'en cas de différence
-  (ou via *Fichier › Reconstruire l'index*). La reconstruction se fait dans un fichier
-  temporaire, remplacé à la fin : l'ancien index reste valable en cas d'échec.
+  enregistrées. L'index n'est reconstruit qu'en cas de différence (ou via *Fichier ›
+  Reconstruire l'index*). La reconstruction se fait dans un fichier temporaire, remplacé à la
+  fin : l'ancien index reste valable en cas d'échec.
 - **Vignettes** : le cache est rempli au fil de la navigation à partir des miniatures de la
   bibliothèque (`ThumbPath` pour iPhoto, `resources/proxies/derivatives` pour Photos), ou à
-  défaut de l'image elle-même. Le nom de fichier inclut la date de modification de la photo. Les vignettes
-  déjà en cache restent visibles même quand le disque est débranché.
+  défaut de l'image elle-même. Le nom de fichier inclut la date de modification de la photo.
+  Les vignettes déjà en cache restent visibles même quand le disque est débranché.
   *Fichier › Vider le cache des miniatures* les supprime sans toucher à la bibliothèque.
-- Supprimer tout le dossier `~/.cache/photoexplorer_iphoto/` est sans risque : il sera recréé.
-  *Fichier › Vider le cache des miniatures* ne concerne que la bibliothèque ouverte.
+- 🧹 Supprimer tout le dossier `~/.cache/photoexplorer_iphoto/` est sans risque : il sera
+  recréé. *Fichier › Vider le cache des miniatures* ne concerne que la bibliothèque ouverte.
 
-## 8. Choix techniques
+<a id="choix-techniques"></a>
+
+## 🛠 8. Choix techniques
 
 - **Chemins** : les chemins macOS du XML (`/Volumes/<disque>/<bibliothèque>/…`, valeur
   « Archive Path ») sont convertis vers l'emplacement réel de la bibliothèque sous Linux.
@@ -378,45 +476,54 @@ automatiquement dans le dossier de sa bibliothèque au premier lancement.
   fichier RAW (CR2, NEF, ARW, DNG, PEF, SRW). Les données RAW elles-mêmes ne sont pas décodées.
 - **HEIC** : décodé par GdkPixbuf (paquets `python3-gi`, `gir1.2-gdkpixbuf-2.0`,
   `heif-gdk-pixbuf`, recommandés par le paquet .deb).
-- **Événements** : les albums de type `Event` sont reliés aux `List of Rolls` par
-  `GUID` = `ProjectUuid`. Le champ `Roll` des photos pointe sur `RollID`, qui est différent de
+- **Événements** : les albums de type `Event` sont reliés aux `List of Rolls` par `GUID` =
+  `ProjectUuid`. Le champ `Roll` des photos pointe sur `RollID`, qui est différent de
   l'`AlbumId` de l'événement.
-- **Identité des albums** : toujours par `AlbumId`, jamais par nom. Les doublons de clés et
-  les clés de photos inexistantes (fréquentes dans les `KeyList` de dossiers) sont ignorés.
+- **Identité des albums** : toujours par `AlbumId`, jamais par nom. Les doublons de clés et les
+  clés de photos inexistantes (fréquentes dans les `KeyList` de dossiers) sont ignorés.
   `KeyListString` est pris en charge comme alternative à `KeyList`.
+- **Dossiers du disque** (2.6) : chemin de l'original (à défaut, du fichier affiché) lu dans
+  l'index ; le préfixe de la bibliothèque et le dossier `Masters` ou `originals` sont retirés.
+  Les photos référencées hors de la bibliothèque sont regroupées à partir de leur dernier
+  dossier commun.
 - **Interface** : Tkinter et ttk (thème `clam` personnalisé). Les couleurs viennent d'une
   palette centrale (`PALETTES`, clair et sombre) ; les boutons, champs et cases arrondis et
   toutes les icônes sont dessinés par Pillow au démarrage : aucune ressource externe, aucune
   dépendance supplémentaire.
 - **Performances** : pagination SQL (`LIMIT/OFFSET`), vignettes chargées par 4 threads,
-  décodage JPEG réduit (`draft`), images de la page précédente libérées à chaque changement
-  de page, une seule image en grand en mémoire.
+  décodage JPEG réduit (`draft`), images de la page précédente libérées à chaque changement de
+  page, une seule image en grand en mémoire. Les années et mois de *Toutes les photos* ne sont
+  calculés qu'au premier dépliage.
 
-## 9. Messages d'erreur
+<a id="erreurs"></a>
 
-| Situation                          | Comportement                                               |
-|------------------------------------|------------------------------------------------------------|
-| Disque externe débranché           | message « Bibliothèque inaccessible » ; si un index existe, navigation possible dans les albums (vignettes en cache) |
-| Photo déplacée ou supprimée        | bandeau « Fichier introuvable » sur la vignette, message dans la visionneuse |
-| Miniature absente                  | repli sur `ImagePath`, sinon placeholder « Aucun aperçu »   |
-| Image illisible ou corrompue       | placeholder « Image illisible », message dans la visionneuse |
-| Entrée XML incomplète              | valeurs par défaut, entrée ignorée si l'identifiant manque  |
-| Album vide                         | « Cet album ne contient aucune photo. »                     |
-| AlbumData.xml ou base Photos endommagé | message d'erreur ; l'index précédent est conservé       |
+## ⚠ 9. Messages d'erreur
+
+| Situation | Comportement |
+|---|---|
+| 🔌 Disque externe débranché | message « Bibliothèque inaccessible » ; si un index existe, navigation possible dans les albums (vignettes en cache) |
+| Photo déplacée ou supprimée | bandeau « Fichier introuvable » sur la vignette, message dans la visionneuse |
+| Miniature absente | repli sur `ImagePath`, sinon placeholder « Aucun aperçu » |
+| Image illisible ou corrompue | placeholder « Image illisible », message dans la visionneuse |
+| Entrée XML incomplète | valeurs par défaut, entrée ignorée si l'identifiant manque |
+| Album vide | « Cet album ne contient aucune photo. » |
+| AlbumData.xml ou base Photos endommagé | message d'erreur ; l'index précédent est conservé |
 | Bibliothèque Photos plus récente que Photos 10 | ouverte avec un avertissement (schéma non vérifié) |
-| Photo HEIC sans paquets HEIC       | miniature de la bibliothèque si elle existe, sinon vignette « Image introuvable » |
-| RAW sans JPEG ni aperçu intégré    | « Format RAW sans aperçu JPEG exploitable »                 |
+| Photo HEIC sans paquets HEIC | miniature de la bibliothèque si elle existe, sinon vignette « Image introuvable » |
+| RAW sans JPEG ni aperçu intégré | « Format RAW sans aperçu JPEG exploitable » |
 | Dossier illisible sur le disque (erreur d'entrée/sortie) | repli sur un autre fichier de la photo, sans interrompre l'application |
 | Dossier exploré inexistant ou sans droit de lecture | message « Dossier inaccessible » |
 | Sous-dossier inaccessible pendant l'analyse | ignoré ; listé sous « ⚠ Dossiers inaccessibles » dans le panneau gauche, avec la raison |
-| Dossier exploré sans image         | « Aucune image (JPG, PNG, GIF, BMP, TIFF) dans ce dossier. » |
-| Copie vers une bibliothèque ou le dossier consulté | refusée, avec un message           |
-| Destination sans droit d'écriture ou trop petite | refusée avant le début de la copie   |
-| Fichier à copier introuvable       | ignoré ; listé dans le bilan de fin de copie               |
-| Presse-papiers indisponible        | message proposant d'installer `wl-clipboard` ou `xclip`, ou de copier le chemin |
+| Dossier exploré sans image | « Aucune image (JPG, PNG, GIF, BMP, TIFF) dans ce dossier. » |
+| Copie vers une bibliothèque ou le dossier consulté | refusée, avec un message |
+| Destination sans droit d'écriture ou trop petite | refusée avant le début de la copie |
+| Fichier à copier introuvable | ignoré ; listé dans le bilan de fin de copie |
+| Presse-papiers indisponible | message proposant d'installer `wl-clipboard` ou `xclip`, ou de copier le chemin |
 | EXIF illisible (HEIC sans exiftool, format inconnu) | message dans la fenêtre « Informations » |
 
-## 10. Vérification de cohérence
+<a id="verification"></a>
+
+## ✅ 10. Vérification de cohérence
 
 ```bash
 ./iphotor.py --verifier
@@ -433,21 +540,80 @@ Le contrôle porte sur :
 - les références à des photos inexistantes ;
 - la présence des fichiers, sur un échantillon de photos.
 
-Il affiche aussi les noms partagés par plusieurs albums, pour vérifier que chacun garde son
-propre contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
+Il affiche aussi les noms partagés par plusieurs albums, pour vérifier que chacun garde son propre
+contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
 
-## 11. Tests
+<a id="tests"></a>
+
+## 🧪 11. Tests
 
 ```bash
 ./tests/run_tests.sh
 ```
 
-Compilation, tests unitaires du paquet `iphotorlib`, non-régression des fonctions 1.x, parcours
-utilisateurs de la version 2, page d'accueil (`tests/test_accueil.py` : actions réelles, modes, thèmes,
-tailles de fenêtre, raccourcis, lecture seule) et contrôle de cohérence. Les tests travaillent dans un dossier
-temporaire, sur une photothèque de démonstration générée : les données réelles ne sont jamais
-touchées. Résultats et performances mesurées : [docs/rapport-tests.md](docs/rapport-tests.md).
+| Partie | Fichier |
+|---|---|
+| Compilation | tous les `.py` |
+| Tests unitaires d'`iphotorlib` et du cœur | `tests/test_lib.py`, `tests/test_core.py`, `tests/test_osutil.py` |
+| Bibliothèques Photos 5 à 10 | `tests/test_photos_versions.py` |
+| Non-régression des fonctions 1.x | `tests/regression_gui.py` |
+| Parcours utilisateurs de la version 2 | `tests/test_gui_v2.py` |
+| Améliorations 2.1 à 2.4 | `tests/test_gui_21.py` |
+| Page d'accueil (actions réelles, modes, thèmes, tailles de fenêtre, raccourcis, lecture seule) | `tests/test_accueil.py` |
+| Contrôle de cohérence sur la photothèque de démonstration | `iphotor.py --verifier` |
 
-État au 21 décembre 2026 : la suite n'a pas été relancée depuis le panneau en accordéon (2.6.0), et
-deux vérifications d'interface échouent (débordement de l'accueil en 900x560, barre d'outils étroite).
-Détail dans [CONTEXT.md](CONTEXT.md), section « Reste à faire ».
+Les tests travaillent dans un dossier temporaire, sur une photothèque de démonstration générée
+(`tests/fixtures.py`) : les données réelles ne sont jamais touchées. Les tests d'interface
+nécessitent un affichage. Résultats et performances mesurées :
+[docs/rapport-tests.md](docs/rapport-tests.md).
+
+> [!CAUTION]
+> État au 22 décembre 2026 : la suite n'a pas été relancée depuis le panneau en accordéon
+> (2.6.0). Trois vérifications d'interface sont en échec ou le seront probablement : débordement
+> de l'accueil en 900x560, barre d'outils étroite, albums Photos 5+ désormais rangés dans leur
+> dossier. Détail dans [CONTEXT.md](CONTEXT.md), section « Reste à faire ».
+
+<a id="video"></a>
+
+## 🎬 12. Tutoriel vidéo
+
+Le dossier `video/` prépare un tutoriel complet en français (environ 8 min 30), filmé avec
+video-studio sur la photothèque de démonstration :
+
+| Fichier | Rôle |
+|---|---|
+| `video/scenarios/tutoriel-fr.ts` | scénario : étapes, narration, chapitres |
+| `video/capture/parcours.py` | pilote la vraie application et capture chaque écran avec ses zones cibles |
+| `video/capture/capturer.py`, `modele.html` | produit `video/rejoueur/` (écrans réels + cibles `data-demo-id`) |
+| `video/video.config.ts` | configuration video-studio (thème, prononciations) |
+| `video/tutoriel-fr.youtube.txt` | description YouTube |
+
+Pour refaire les écrans après une évolution d'iphotor :
+
+```bash
+python3 video/capture/capturer.py
+```
+
+> [!NOTE]
+> Les écrans actuels montrent le panneau gauche d'avant la 2.6 : ils sont à refaire.
+
+<a id="etat"></a>
+
+## 🗺 13. État du projet
+
+| Sujet | État |
+|---|---|
+| 🐧 Paquet Debian 2.6.0 | ✅ publié dans la [release v2.6.0](../../releases) |
+| 🪗 Panneau gauche en accordéon | ⚠ écrit, compile, **pas encore essayé** dans l'application |
+| 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
+| 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
+| 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
+
+La liste complète et détaillée des prochaines étapes est dans
+[CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).
+
+---
+
+<p align="center">
+  Licence : aucune licence n'est encore précisée par l'auteur.
+</p>

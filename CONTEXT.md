@@ -51,6 +51,59 @@ dossiers d'albums (iid `a:N:tree` pour un dossier, `a:N:flat` pour un album, com
 préfixe `Masters` / `originals` retiré ; iid `d:N`). Vues de ces branches : `_branch_view`. En mode
 dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 
+### Historique : ce qui a été fait
+
+| Version | Date | Commit | Contenu |
+|---|---|---|---|
+| 1.0.0 – 1.2.0 | 23/11/2026 | `5925be5` | explorateur en lecture seule iPhoto 9.x et Photos 1 à 4 ; index SQLite, vignettes, recherche, plusieurs bibliothèques |
+| 1.3.0 | 23/11/2026 | `5ed2983` | mode « Explorer un dossier » |
+| 1.4.0 | 23/11/2026 | `244783f` | copies (presse-papiers, dossier), favoris, tags, EXIF |
+| 1.5.0 | 27/11/2026 | `69c29fc` | design system, icônes dessinées, thèmes clair et sombre |
+| 2.0.0 | 27/11/2026 | `e195b25` | sélection multiple, recherche avancée, chronologie, albums virtuels, doublons, statistiques, carte, diaporama, export |
+| 2.1.0 | 28/11/2026 | `1c43455` | Photos 5+ (expérimental), zoom, notes, panier, export renommé, galerie HTML, défilement continu |
+| 2.2.0 | 28/11/2026 | `87a1223` | Photos 5 à 10 : version détectée, iCloud, photothèque partagée, mots-clés, personnes |
+| 2.3.0 | 28/11/2026 | `5466265` | lieux et coordonnées GPS de Photos 5 à 10 |
+| 2.4.0 | 28/11/2026 | `8d4ee4c` | barre d'outils |
+| 2.5.0 | 05/12/2026 | `1e60e20` | portage Windows (`osutil`, PyInstaller, GitHub Actions), page d'accueil intégrée |
+| — | 15/12/2026 | `108de78` | tutoriel vidéo : scénario, capture des écrans réels, description YouTube (`video/`) |
+| — | 21/12/2026 | `f1fb53d` | mode dossier : sous-dossiers toujours inclus à l'ouverture |
+| 2.6.0 | 21/12/2026 | `d152557` | panneau gauche en accordéon ; release GitHub avec le `.deb` (pas d'archive Windows) |
+| — | 21-22/12/2026 | `20544f8` et suivants | documentation : état du projet, reste à faire, README remis en forme |
+
+Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
+
+- **Mode dossier, sous-dossiers toujours inclus** (`f1fb53d`) : `open_folder(path, recursive=True)`.
+  Toute ouverture (dialogue, dossiers récents ou favoris, retour dans le mode, démarrage) inclut les
+  sous-dossiers et recoche la case. Seuls la case (`_on_recursive_toggle`) et F5 (`reload_current`)
+  passent la valeur de la case. Le réglage `folder_recursive` a été retiré de `Settings` : une ancienne
+  clé dans `config.json` est simplement ignorée. Tests adaptés : `regression_gui.py` (44 images dès
+  l'ouverture, 11 case décochée, F5 garde le choix, réouverture à 44), `test_gui_v2.py` et
+  `video/capture/parcours.py` (plus besoin de cocher la case). Cette partie-là a été testée :
+  `regression_gui.py` 49/49 et `test_gui_v2.py` 67/67 réussies.
+- **Panneau gauche en accordéon** (`d152557`, version 2.6.0) : décrit ci-dessus et au § 6 (règle
+  « Panneau gauche »). Colonne des nombres élargie (`count_w`, mesurée sur « 888 888 » en gras) :
+  un nombre à quatre chiffres perdait son dernier chiffre. *Dossiers* affichait 0 sur une photothèque
+  Photos sans dossiers d'albums : il montre désormais les dossiers du disque (quelques dizaines pour une
+  photothèque de quelques milliers de photos, de la forme `Masters/AAAA/MM/JJ/AAAAMMJJ-hhmmss`). **Non testé** :
+  ni lancé dans l'application, ni couvert par les tests (voir § 8).
+- **Publication** : version 2.6.0 (`APP_VERSION`, README, CHANGELOG), `.deb` construit par
+  `packaging/build-deb.sh`, étiquette `v2.6.0`, release GitHub publiée avec
+  `iphotor_2.6.0_all.deb` (SHA-256 `e7c04d3e944bcca6fe653072ef3eac7d9d00bceae7f6e8b3f1d6985270afc882`).
+- **Documentation** : README remis en forme (badges, icônes, sommaire, encadrés, tableaux), capture
+  manquante remplacée (`docs/captures/v2/14_accueil.png` n'a jamais existé : la page d'accueil est
+  dans `iphotorlib/assets/accueil-clair.png`), deux titres de version abîmés du CHANGELOG réparés
+  (2.0.0 et 1.5.0), cette section et la liste « Reste à faire ».
+
+### Méthode de travail convenue
+
+- Les tests ne se lancent pas au fil des modifications : ils se font **à la fin**, quand l'auteur le
+  demande. Une modification non testée est signalée comme telle (README, CHANGELOG, ici).
+- Les suites d'interface ouvrent des fenêtres : elles peuvent tourner sur des écrans virtuels
+  (`Xephyr :11`, `:12`…, un par suite, en parallèle) ; un échec vu seulement sur écran virtuel doit être
+  confirmé sur l'écran réel avant d'être corrigé.
+- Commits en français, sur `main`, poussés sur GitHub ; une release = étiquette `vX.Y.Z` + `.deb`
+  joint ; l'archive Windows est jointe automatiquement par le workflow quand il réussit.
+
 ## 2. Contraintes non négociables
 
 1. **Lecture seule absolue sur la bibliothèque.** Rien n'est modifié, déplacé, renommé,
@@ -110,7 +163,7 @@ secondes, une seule fois grâce à l'index.
 |-----------------|-------------------------------------------------------|
 | `Regular`       | album consultable (`KIND_ALBUM`)                      |
 | `Event`         | événement (`KIND_EVENT`), section « Événements »      |
-| `Folder`        | dossier (`KIND_FOLDER`), section « Dossiers »         |
+| `Folder`        | dossier d'albums (`KIND_FOLDER`), rangé sous « Albums » depuis la 2.6 (avant : section « Dossiers ») |
 | `Smart`         | album intelligent : liste figée telle qu'exportée     |
 | `99`            | « Photos » = toutes les photos (`KIND_ALL`)           |
 | `Flagged`, `Special Month`, … | albums spéciaux                         |
@@ -244,8 +297,14 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── accueil          contenu de la page d'accueil (textes, familles, formats, garanties) ; assets/ : captures
 ```
 
-Tests : `tests/run_tests.sh` (unitaires `test_lib.py`, non-régression `regression_gui.py`,
-parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données générées par `fixtures.py`).
+Tests : `tests/run_tests.sh` (unitaires `test_lib.py`, `test_core.py`, `test_osutil.py`,
+`test_photos_versions.py` ; interface `regression_gui.py` (1.x), `test_gui_v2.py` (2.0), `test_gui_21.py`
+(2.1 à 2.4, Photos 5+), `test_accueil.py` (2.5) ; mesures `perf.py` / `perf_gui.py` ; banc d'essai
+`gui_harness.py` / `helpers.py` ; données générées par `fixtures.py`). Le workflow Windows lance les
+mêmes suites sous Windows.
+
+Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.desktop`, `iphotor.svg`),
+`.github/workflows/windows.yml`, `docs/` (guides, rapports, captures), `video/` (tutoriel, § 1).
 
 ### Règles de conception
 
@@ -291,6 +350,25 @@ parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données généré
   le chargement initial de la bibliothèque, lui, ne la quitte pas. Une clé d'action du contenu sans
   méthode dans `home_action()` n'affiche aucun lien. Affichée au démarrage seulement si `main()` le
   demande (premier lancement ou réglage `home_startup`) : le banc d'essai des tests n'est pas concerné.
+- **Panneau gauche (2.6) :** identifiants des lignes de l'arborescence de la bibliothèque :
+
+  | iid | Ligne | Vue (`_on_tree_select`) |
+  |---|---|---|
+  | `all` | Toutes les photos | `View("all")` ; enfant provisoire `all:lazy` remplacé au premier dépliage |
+  | `ty:<année>`, `tm:<année>:<mois>` | année, mois | `View("date")` par `_branch_view` (bornes `timeline._bounds`) |
+  | `tu` | Sans date | `View("ids")` des photos sans date exploitable |
+  | `sec:albums`, `a:<id>:tree`, `a:<id>:flat` | Albums, dossier d'albums, album | `View("album")` ; les iid `a:N:flat` des albums n'ont pas changé (tests, vidéo) |
+  | `sec:events`, `y:<année>`, `a:<id>:ev` | Événements | inchangé |
+  | `sec:folders`, `d:<n>` | Dossiers du disque | `View("ids", query=chemin)` ; `_disk_nodes[iid]` = morceaux du chemin, `_disk_dirs` = {morceaux : ids} |
+
+  `_on_tree_click` (relâchement du bouton, `tree` et `ftree`) bascule l'ouverture d'une ligne qui a des
+  enfants, sauf la flèche (gérée par Tk), `search` et la racine `f:` du mode dossier. `_accordion_open`
+  (aussi sur `<<TreeviewOpen>>`, donc flèche et clavier) remplit `all`, referme les voisines (sauf
+  `search` et `f:`) et, pour les dossiers du disque, ouvre d'un coup une suite de dossiers uniques.
+  La sélection, elle, passe toujours par `<<TreeviewSelect>>`. `_copy_spec` et `_on_tree_menu`
+  connaissent `ty:`, `tm:`, `tu` et `d:` (un dossier du disque est copié avec ses sous-dossiers).
+  Albums : `add_children` trie dossiers puis albums par nom (`normalize_text`) ; un album dont le
+  parent est inattendu est ajouté à la racine de *Albums* pour ne jamais être perdu.
 - **Version du schéma :** `INDEX_SCHEMA_VERSION`. À incrémenter à chaque modification du
   schéma, ce qui force la reconstruction de l'index.
 
@@ -306,31 +384,127 @@ parcours `test_gui_v2.py`, mesures `perf.py` / `perf_gui.py`, données généré
 | 100 vignettes, cache vide                          | quelques s  |
 | 100 vignettes depuis le cache local                | ≈ 0,1 s     |
 
-## 8. Reste à faire (état au 21 décembre 2026, après la 2.6.0)
+<a id="reste-a-faire"></a>
 
-1. **Essayer la 2.6.0 dans l'application** : l'accordéon du panneau gauche n'a encore jamais été
-   lancé (le code compile et le `.deb` se construit, c'est tout). À vérifier : dépliage de *Toutes
-   les photos* (années, mois, « Sans date »), *Albums* emboîtés, *Dossiers* du disque, fermeture des
-   branches voisines, clic droit › copier, nombres non coupés. Essayer aussi sur une grande
-   bibliothèque (environ 85 000 photos, 200 dossiers d'albums) : le temps de construction de
-   *Dossiers* (`_read_disk_dirs`, lu dans l'index à chaque ouverture) n'a pas été mesuré.
-2. **Relancer la suite de tests** (`tests/run_tests.sh`), qui n'a pas tourné depuis l'accordéon.
-   `test_gui_21.py` cherche « Italie » et « Favoris » directement sous `sec:albums` (Photos 5+) : avec
-   les albums désormais rangés dans leurs dossiers, ce test est peut-être à adapter. Ajouter des tests
-   de l'accordéon (`_accordion_open`, `_branch_view`, `_read_disk_dirs`, `_copy_spec` des entrées
-   `ty:`, `tm:`, `tu`, `d:`).
-3. **Deux échecs de tests connus** :
-   - `test_accueil.py` : « accueil 900x560 : aucun élément ne déborde » (un texte dépasse de 75 px).
-     Échec antérieur à la 2.6 : il existe aussi sur le code de la 2.5.0.
-   - `test_gui_21.py` : « barre d'outils étroite : icônes seules », vu sur un écran virtuel (Xephyr) ;
-     on ne sait pas encore s'il vient de cet écran ou du code.
-4. **Version Windows cassée depuis la 2.5.0** : l'étape « Fabrication de l'exécutable » de
-   `.github/workflows/windows.yml` échoue (`AttributeError: 'NoneType' object has no attribute
-   '__dict__'` dans `dataclasses`). Cause probable : `packaging/build_windows.py` (lignes 66-69) charge
-   `iphotor.py` par `importlib` sans l'inscrire dans `sys.modules` avant `exec_module`, ce que les
-   `@dataclass` exigent. Aucune archive Windows n'est jointe aux releases 2.5.0 et 2.6.0.
-5. **Captures et tutoriel vidéo à refaire** : le panneau gauche a changé (albums emboîtés, *Dossiers*
-   du disque) ; `video/capture/parcours.py` et les captures de `docs/captures/` montrent l'ancien.
+## 8. Reste à faire (état au 22 décembre 2026, après la 2.6.0)
+
+Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
+
+### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
+
+L'accordéon n'a **jamais été lancé** : le code compile et le `.deb` se construit, c'est tout.
+Installer `iphotor_2.6.0_all.deb` (release v2.6.0) et vérifier, sur une photothèque iPhoto, une
+photothèque Photos 1 à 4, une Photos 5+ et en mode dossier :
+
+- [ ] démarrage sans erreur (terminal : `iphotor`, aucune trace Python) ;
+- [ ] *Toutes les photos* : un clic affiche toutes les photos et déplie les années (les plus récentes
+      d'abord), puis les mois ; *Sans date* s'il y a des photos sans date ; un second clic replie ;
+- [ ] année et mois affichent les bonnes photos (comparer avec la *Chronologie*) ;
+- [ ] *Albums* : dossiers d'albums puis albums triés par nom, homonymes distingués, aucun album
+      manquant (le nombre en face d'*Albums* = nombre d'albums affichés) ;
+- [ ] *Dossiers* : dossiers du disque (`2017 › 07 › 14 …`), compteurs justes, une suite de dossiers
+      uniques s'ouvre d'un clic, un clic sur un dossier montre ses photos et celles des sous-dossiers,
+      le sous-titre affiche le chemin ; photos référencées hors bibliothèque regroupées sous leur
+      dernier dossier commun ;
+- [ ] accordéon : ouvrir une rubrique referme les autres du même niveau (y compris *Albums
+      intelligents* et *Tags*) ; flèche, double-clic et touches ← → se comportent bien ;
+- [ ] *Résultats* d'une recherche : ne se replie pas au clic ;
+- [ ] clic droit › *Copier « … » vers un dossier…* sur une année, un mois, *Sans date* et un dossier
+      du disque (structure des sous-dossiers conservée) ;
+- [ ] nombres à 4 à 6 chiffres non coupés, en thème clair et sombre, panneau étroit et large ;
+- [ ] mode dossier : un clic sur un sous-dossier le déplie et affiche ses images, la racine ne se
+      replie pas ; la case *Inclure les sous-dossiers* et F5 se comportent comme décrit au § 1 ;
+- [ ] **grande bibliothèque** (environ 85 000 photos, 200 dossiers d'albums, 1 300 albums) : mesurer
+      le temps d'ouverture (`_read_disk_dirs` et `add_children` tournent à chaque chargement de
+      l'index), le premier dépliage de *Toutes les photos* (`_timeline_data`) et le clic sur la racine
+      d'un gros dossier du disque (`View("ids")` de dizaines de milliers d'identifiants via
+      `json_each`). Si c'est lent : calcul paresseux de *Dossiers* (comme `all:lazy`) ou requête SQL
+      par préfixe de chemin.
+
+Fini quand : tout est coché, ou les défauts trouvés sont corrigés et revérifiés.
+
+### 8.2 Relancer et compléter la suite de tests (priorité 1)
+
+`tests/run_tests.sh` n'a pas tourné depuis l'accordéon. À faire à la fin, sur demande (voir
+« Méthode de travail »). Attendu :
+
+- **`test_gui_21.py`, « Photos 5+ : albums et favoris » va très probablement échouer** : il cherche
+  « Italie » parmi les enfants directs de `sec:albums`, or dans `tests/fixtures.py` « Italie » est dans
+  le dossier « Voyages » (`ZPARENTFOLDER = 2`), donc désormais sous `a:<id>:tree`. Corriger le test en
+  parcourant les descendants de `sec:albums`. La ligne `app.tree.item("sec:folders", open=True)` du même
+  test est devenue sans objet (inoffensive).
+- `regression_gui.py`, `test_gui_v2.py` : sélectionnent `a:12:flat` (« Littoral », dans le dossier
+  « Voyages ») ; `selection_set` fonctionne sur une ligne repliée, ils devraient passer.
+- **Nouveaux tests à écrire** pour la 2.6 : `_read_disk_dirs` (préfixes `Masters` / `originals`,
+  chemins macOS `/Volumes/…`, chemins relatifs Photos, photos hors bibliothèque, « (racine) ») ;
+  `_fill_all_dates` (ordre des années, mois sans photo absents, *Sans date*) ; `_branch_view` (bornes
+  des mois, décembre) ; `_accordion_open` (voisines refermées, suite de dossiers uniques) ;
+  `_on_tree_click` ; `_copy_spec` pour `ty:`, `tm:`, `tu`, `d:` ; arborescence *Albums* (tri, homonymes,
+  albums orphelins jamais perdus, total = `len(albums_flat())`) ; largeur de la colonne des nombres.
+- Mettre à jour `docs/rapport-tests.md` avec les résultats.
+
+Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans le workflow Windows.
+
+### 8.3 Corriger les échecs de tests connus (priorité 2)
+
+- **`test_accueil.py`, « accueil 900x560 : aucun élément ne déborde »** : un élément `text` de la page
+  d'accueil va de x = 785 à 963 pour une largeur de 888 px (environ 75 px de trop), en haut de page
+  (y = 26 à 59). Échec **antérieur à la 2.6** : il existe aussi sur le code de la 2.5.0. Corriger la mise
+  en page étroite de `HomePage` (retour à la ligne ou réduction de ce texte).
+- **`test_gui_21.py`, « barre d'outils étroite : icônes seules »** : vu en échec sur un écran virtuel
+  Xephyr ; la comparaison avec l'écran réel et avec le code de la 2.5.0 a été interrompue. Refaire la
+  comparaison : si l'échec n'existe que sur Xephyr, l'expliquer (polices, taille d'écran) ; sinon
+  corriger `_layout_toolbar`.
+
+### 8.4 Réparer la version Windows (priorité 2)
+
+- L'étape « Fabrication de l'exécutable » de `.github/workflows/windows.yml` échoue depuis la 2.5.0
+  (`AttributeError: 'NoneType' object has no attribute '__dict__'`, dans `dataclasses._is_type`). Les
+  tests Windows passent ; seul PyInstaller échoue. Tous les pushs sur `main` sont donc en échec.
+- Cause probable : `packaging/build_windows.py`, lignes 66 à 69, charge `iphotor.py` par
+  `importlib.util.spec_from_file_location` / `module_from_spec` / `exec_module` **sans** inscrire le
+  module dans `sys.modules` avant `exec_module` ; or `@dataclass` (avec `from __future__ import
+  annotations`) cherche son module dans `sys.modules`. Correctif à essayer : `sys.modules[spec.name] =
+  mod` juste avant `spec.loader.exec_module(mod)`.
+- Ensuite : faire passer le workflow, puis publier une 2.6.1 (étiquette `v2.6.1`) pour que l'archive
+  `iphotor-2.6.1-windows-x64.zip` soit jointe automatiquement (le workflow ne joint l'archive que sur une
+  étiquette). Ou joindre à la main une archive aux releases existantes.
+- Quand l'archive existe : remettre le badge et la section Windows du README, retirer l'avertissement,
+  vérifier la page d'accueil (`iphotorlib/accueil.py`, plateformes « Windows 10 / 11 ») et la narration
+  de la vidéo (« Disponible pour Debian et Windows »), qui annoncent Windows comme disponible.
+
+### 8.5 Refaire les captures et le tutoriel vidéo (priorité 3)
+
+- Le panneau gauche a changé (albums rangés dans leurs dossiers, *Dossiers* du disque, accordéon).
+  `docs/captures/v2/*.png`, `iphotorlib/assets/accueil-*.png` (capture de l'interface dans la page
+  d'accueil) et les écrans du tutoriel montrent l'ancien panneau.
+- Vidéo : relancer `python3 video/capture/capturer.py`, vérifier les cibles de
+  `video/capture/parcours.py` (`biblio-panneau`, `biblio-albums`, `albums-bord` : « Littoral » est
+  maintenant dans « Voyages », le parcours ouvre déjà les enfants de *Albums*), adapter la narration de
+  `video/scenarios/tutoriel-fr.ts` (« albums, événements et dossiers », clic sur les albums), puis
+  refaire la vidéo avec video-studio et mettre à jour `video/tutoriel-fr.youtube.txt`.
+
+### 8.6 Documentation encore à compléter (priorité 3)
+
+- `docs/guide-fonctionnalites.md` : ajouter une section 2.6 (accordéon, *Dossiers* du disque, copie des
+  années, mois et dossiers) et mettre à jour la ligne « Panneau latéral » des repères.
+- Description du paquet Debian (`packaging/build-deb.sh`, champ `Description`) : mentionner Photos 5
+  à 10 (elle parle encore de « Photos 1 à 4 »).
+- Notes de la release v2.6.0 sur GitHub : ajouter les problèmes connus (non testé, pas d'archive
+  Windows), comme dans le CHANGELOG.
+
+### 8.7 Points à surveiller
+
+- *Albums intelligents* est recréé ouvert (`open=True`) par `refresh_smart_entries` à chaque
+  modification de favori ou de tag : l'accordéon peut donc le voir se rouvrir. Garder son état ouvert
+  ou fermé comme le fait déjà *Tags* (`was_open`).
+- Une seule ouverture à la fois par niveau peut gêner sur *Événements* (années) ou *Albums* ; si
+  l'auteur le souhaite, rendre la fermeture des voisines facultative.
+- Dans *Dossiers*, un dossier hors bibliothèque qui porterait le même nom qu'un dossier de la
+  bibliothèque serait fusionné avec lui (même clé de chemin) ; rare, à corriger si cela se présente
+  (préfixer les chemins hors bibliothèque).
+- Les photos dont seul l'aperçu (`Previews/`, `resources/`) a un chemin apparaissent sous ce dossier
+  d'aperçu dans *Dossiers*.
 
 ## 9. Pistes pour les versions suivantes
 
