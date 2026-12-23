@@ -4,6 +4,26 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+Documentation seulement, à la demande de l'auteur ; aucun changement du programme.
+
+### Documentation
+- **README** : nouveautés regroupées par version (2.16–2.17, 2.15, 2.13–2.14, 2.9–2.12), tableau
+  comparatif des deux historiques, nouvelle section *🕘 Historiques* (sources, dates, clic selon que
+  la source est branchée ou non, ordres de grandeur), tableau complet des **raccourcis clavier**
+  (fenêtre, vignette, visionneuse, carte, diaporama), en-tête *Ouvrir ▾* décrit à la place des anciens
+  boutons, grille du mode dossier à jour (défilement continu), changements depuis la dernière visite,
+  cache complet (`instantanes/`, `metadata.sqlite3` des dossiers, `lieux/`, `tuiles/`, tailles),
+  lecture seule des historiques et de la rotation, messages des historiques et de la carte hors ligne,
+  état des tests au 23 décembre.
+- **CONTEXT** : récit des versions 2.7 à 2.17, procédure complète d'une demande et d'une publication,
+  connexions réseau autorisées (tuiles OpenStreetMap, GeoNames), architecture à jour (historiques,
+  `OfflineThumbPreparer`, nuages, `tiles`, `lieux`, `osutil`), règles des historiques et des menus
+  contextuels, ordres de grandeur, **vue d'ensemble du reste à faire** (§ 8.0), liste de vérification
+  de l'historique des dossiers, tests à écrire pour chaque version 2.7 à 2.17, cause de l'échec
+  Windows confirmée, **demandes de l'auteur pas encore faites** (§ 8.8).
+
 ## [2.17.0] — 2026-12-23
 
 Demande de l'auteur : le même historique pour les dossiers.

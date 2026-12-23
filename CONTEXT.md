@@ -50,6 +50,31 @@ dossiers d'albums (iid `a:N:tree` pour un dossier, `a:N:flat` pour un album, com
 *Dossiers* montre les dossiers du disque des originaux (`_read_disk_dirs`, d'après l'index seul,
 préfixe `Masters` / `originals` retiré ; iid `d:N`). Vues de ces branches : `_branch_view`. En mode
 dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
+Les versions 2.7 à 2.17 (toutes publiées le 23 décembre 2026, à la demande de l'auteur après chaque
+essai) ont ajouté, dans l'ordre :
+- **2.7** : vignettes de toute la bibliothèque préparées en arrière-plan (`OfflineThumbPreparer`)
+  pour la consultation disque débranché ; dernier emplacement connu dans la visionneuse.
+- **2.8 / 2.8.1 / 2.9.0** : fenêtre maximisée, mise à l'échelle HiDPI (`UI_SCALE` = `Xft.dpi / 96`,
+  `px()`, `fit_window`, `grow_to_content`), lecture des vidéos avec VLC.
+- **2.9.0** : aller à une page (Ctrl+G) ; nuages de mots-clés et de commentaires
+  (`iphotorlib/nuages.py`, `NuagesWindow`). **2.9.1** : légendes des vignettes sur trois lignes,
+  bulle d'informations au survol.
+- **2.9.2** : carte sur fond OpenStreetMap (`iphotorlib/tiles.py`, `GeoWindow` réécrite) — première
+  connexion réseau d'iphotor, demandée par l'auteur et désactivable ; bibliothèques déjà ouvertes et
+  jamais ouvertes distinguées.
+- **2.10** : statistiques refaites (`iphotorlib/stats.py`, `StatsWindow` en cartes, filtrage croisé).
+- **2.11** : photos proches d'une photo sur la carte (touche M, rayon et écart de dates réglables).
+- **2.12** : noms de lieux GeoNames hors ligne (`iphotorlib/lieux.py`), retour sur la carte après
+  une photo.
+- **2.13 / 2.14** : itinéraire sur la carte (par jour, par arrêts, selon le zoom, lecture, survol
+  croisé).
+- **2.15 / 2.15.1** : écran principal allégé (*Ouvrir ▾*, *Audit ▾*), défilement continu par
+  défaut, pastilles et commandes au survol, Espace / R / F11, fichiers introuvables comptés et
+  retrouvables, lecture seule expliquée, légende des pastilles, menus qui se referment.
+- **2.16** : historique de toutes les bibliothèques déjà ouvertes (essayé par l'auteur : « tout
+  marche »). **2.17** : historique des dossiers déjà ouverts.
+Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
+est au § 8.1, la liste d'ensemble au § 8.0.
 
 ### Historique : ce qui a été fait
 
@@ -84,7 +109,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.15.0 | 23/12/2026 | `640c7ab` | menus Ouvrir et Audit, défilement continu par défaut, légendes non répétées, pastilles RAW / GPS, commandes au survol, Espace, R, compteur du panier, fichiers introuvables comptés et retrouvables, lecture seule expliquée ; release GitHub avec le `.deb` |
 | 2.15.1 | 23/12/2026 | `271024c` | légende des pastilles, aide au survol des pastilles, menus qui se referment au clic extérieur ; release GitHub avec le `.deb` |
 | 2.16.0 | 23/12/2026 | `00633a6` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
-| 2.17.0 | 23/12/2026 | voir `git log` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
+| 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
+| — | 23/12/2026 | voir `git log` | documentation : README (historiques, raccourcis clavier, cache, nouveautés regroupées), CONTEXT (récit 2.7 à 2.17, vue d'ensemble du reste à faire, demandes non faites), CHANGELOG |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -134,6 +160,24 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
   confirmé sur l'écran réel avant d'être corrigé.
 - Commits en français, sur `main`, poussés sur GitHub ; une release = étiquette `vX.Y.Z` + `.deb`
   joint ; l'archive Windows est jointe automatiquement par le workflow quand il réussit.
+- **Cycle d'une demande** (suivi du 23 décembre, versions 2.7 à 2.17) :
+  1. l'auteur décrit ce qu'il veut, souvent avec une capture d'écran de l'essai précédent ;
+  2. le code est écrit et vérifié par `python3 -m py_compile` seulement (plus, au besoin, une mesure
+     en lecture seule sur les vraies données, par exemple la durée d'un chargement) ;
+  3. README, CHANGELOG (section `## [Non publié]`) et ce fichier (nouveau § 8.1 « … (priorité 1,
+     non publié) ») sont mis à jour ;
+  4. sur l'accord de l'auteur (« Oui, fais le .deb ») : `APP_VERSION` dans `iphotor.py` ;
+     CHANGELOG `## [X.Y.Z] — date` avec « Problèmes connus » ; README (badge, « Version actuelle »,
+     ligne des nouveautés, avertissement « publiée pour essai », noms du `.deb`, « releases 2.5.0
+     à X.Y.Z », tableau d'état) ; ici (ligne du tableau ci-dessus, titre du § 8, titre du § 8.1) ;
+     `sh packaging/build-deb.sh` ; `dpkg-deb -f dist/iphotor_X.Y.Z_all.deb Version` ; `sha256sum` ;
+     commit ; `git tag -a vX.Y.Z -m "iphotor X.Y.Z"` ; `git push origin main` puis l'étiquette ;
+     `gh release create vX.Y.Z dist/iphotor_X.Y.Z_all.deb` avec des notes (Nouveautés,
+     Installation, Problèmes connus, SHA-256) ;
+  5. l'auteur installe (`sudo apt install ./dist/iphotor_X.Y.Z_all.deb`) et essaie ; la ligne
+     « Notification … `_apt` … Permission non accordée » d'apt est sans conséquence.
+- Le mot « essayé » est réservé à ce que l'auteur a lui-même vérifié dans l'application ;
+  « publié pour essai » veut dire construit et publié, sans essai.
 
 ## 2. Contraintes non négociables
 
@@ -154,7 +198,10 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
    `applemeta` sont copiées dans le cache (`storage.SourceDBCopy`). Aucune suppression de photo
    n'est jamais proposée, même pour les doublons.
 2. **Caches hors bibliothèque :** `~/.cache/photoexplorer_iphoto/bibliotheques/<nom>-<empreinte>/`,
-   un dossier par bibliothèque, et `…/dossiers/thumbs/` pour les dossiers explorés. Si le
+   un dossier par bibliothèque, et `…/dossiers/thumbs/` pour les dossiers explorés ; aussi
+   `…/dossiers/instantanes/` (liste des images de chaque dossier ouvert : changements et historique
+   des dossiers), `…/dossiers/metadata.sqlite3`, `…/lieux/lieux.sqlite3` (GeoNames) et `…/tuiles/`
+   (OpenStreetMap). Si le
    dossier exploré contient le cache, les vignettes ne sont pas enregistrées. Les préférences
    sont dans `~/.config/iphotor/config.json`. Les favoris et les tags, qui sont des données de
    l'utilisateur et non un cache, sont dans `~/.local/share/iphotor/annotations.sqlite3` ; les
@@ -162,8 +209,12 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
    (même dossier, schéma versionné, sauvegarde `*.bak-v<N>` avant migration). L'index des
    métadonnées (`metadata.sqlite3`) est un cache, dans le dossier de la bibliothèque.
 3. **Pile technique :** Python 3, Tkinter/ttk, Pillow, plistlib, sqlite3. GdkPixbuf est
-   facultatif, pour le HEIC et le presse-papiers. Aucun serveur et aucune connexion réseau
-   (seul le bouton « Voir sur une carte » ouvre OpenStreetMap dans le navigateur, à la demande).
+   facultatif, pour le HEIC et le presse-papiers. Aucun serveur. Connexions réseau : seulement
+   les tuiles du fond de carte (`tile.openstreetmap.org`, depuis la 2.9.2, demandé par l'auteur,
+   désactivable par la case de la carte ou le réglage `map_tiles`) et le téléchargement de GeoNames
+   (`download.geonames.org`, 2.12, sur confirmation, une fois). Aucune photo, aucun nom de fichier ni
+   aucune donnée personnelle n'est jamais envoyé ; la zone regardée sur la carte est connue du
+   serveur de tuiles.
 4. **Fichiers :** `iphotor.py` (existant et interface) et le paquet `iphotorlib/` (logique des
    fonctions 2.0, sans Tkinter, testable seul ; installé dans `/usr/share/iphotor/`).
 5. **Interface et messages en français.**
@@ -291,6 +342,7 @@ iphotor.py
 ├── AlbumManager     albums, dossiers, événements, chemins parents, recherche par nom
 ├── PhotoManager     requêtes paginées par vue (toutes, album, année, recherche)
 ├── ThumbnailLoader  4 threads : cache local → miniature de la bibliothèque → image ; résultats via une queue
+├── OfflineThumbPreparer  (2.7) vignettes de toute la bibliothèque en arrière-plan, pour la consultation hors ligne
 ├── load_pil_image() JPEG/PNG/… (Pillow), HEIC (GdkPixbuf), RAW (aperçu intégré)
 ├── PALETTES/COLORS  design system : palettes claire et sombre ; COLORS = palette courante, modifiée en place
 ├── Theme            styles ttk (clam) + éléments arrondis (images Pillow, regénérées par paste au changement de thème)
@@ -310,8 +362,16 @@ iphotor.py
 ├── MainWindow       arborescence + grille sur un Canvas + recherche + pagination + changement de bibliothèque
 │                    + barre des modes (set_mode sauvegarde et restaure l'état de chaque mode)
 ├── CollectionBrowser, CollectionLibrary   source « Collections » (albums virtuels), sur le modèle du mode dossier
+├── load_history(), HistoryBrowser, HistoryLibrary, HistoryThumbCache
+│                    (2.16) historique des bibliothèques : index du cache réunis ; vignettes du cache d'origine
+├── load_folder_history(), FolderHistoryBrowser, FolderHistoryLibrary, FolderHistoryThumbCache
+│                    (2.17) historique des dossiers : instantanés réunis ; Photo fabriquées à l'affichage
 ├── TaskDialog, AdvancedSearchDialog, ExportDialog, StatsWindow, DuplicatesWindow, CompareWindow,
 │   GeoWindow, SlideshowWindow, InfoDialog   fenêtres de la version 2
+│   (StatsWindow refaite en 2.10 ; GeoWindow refaite en 2.9.2, puis photos proches, lieux, itinéraire)
+├── CloudCanvas, NuagesWindow   (2.9) nuages de mots-clés et de commentaires
+├── ThumbFeeder      (2.9.2) vignettes de la carte, dans un fil (cache puis fichier si le disque est branché)
+├── Tooltip          info-bulles
 ├── HomePage         page d'accueil (2.5) : Canvas défilant, cartes rounded_image en cache, boutons ttk
 │                    (create_window), redessinée à la largeur et au thème ; actions = MainWindow.home_action()
 └── verify()         contrôle de cohérence en ligne de commande (--verifier)
@@ -324,7 +384,13 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── collections      albums virtuels, intelligents, recherches enregistrées
 ├── duplicates       SHA-256, pHash, regroupement multi-index + fenêtre temporelle
 ├── photos5          Photos 5 à 10 (Photos.sqlite) : version et tables Core Data détectées, base copiée dans le cache
-├── stats, export (CSV/JSON, motifs de noms, galerie HTML), geo, folders, applemeta, deps
+├── stats          (refait en 2.10) facettes, marques globales (doublons, rafales, RAW + JPEG), graphiques, export
+├── export (CSV/JSON, motifs de noms, galerie HTML), geo (points, distances), applemeta, deps
+├── folders        instantanés des dossiers (signature, comparaison, save_snapshot, iter_snapshots en 2.17)
+├── osutil         (2.5) tout ce qui dépend du système (Linux / Windows), lecteur vidéo (2.8)
+├── nuages         (2.9) base des nuages (nuages.sqlite3), découpage en mots, mots outils
+├── tiles          (2.9.2) tuiles OpenStreetMap : Web Mercator, TileStore (2 fils, cache, échecs mis de côté)
+├── lieux          (2.12) GeoNames : téléchargement, lieux.sqlite3, Gazetteer (ville la plus proche), pays en français
 ├── accueil          contenu de la page d'accueil (textes, familles, formats, garanties) ; assets/ : captures
 ```
 
@@ -400,6 +466,20 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
   connaissent `ty:`, `tm:`, `tu` et `d:` (un dossier du disque est copié avec ses sous-dossiers).
   Albums : `add_children` trie dossiers puis albums par nom (`normalize_text`) ; un album dont le
   parent est inattendu est ajouté à la racine de *Albums* pour ne jamais être perdu.
+- **Historiques (2.16, 2.17) :** vues `View("history", year=…, query="lib" | "dir")` du mode
+  Collections. `open_history(year, reload, kind)` charge une fois par session (`_history`,
+  `_fhistory`, dans un `TaskDialog`), puis `_enter_history(kind, h)` remplace bibliothèque, cache et
+  chargeur par ceux de l'historique (`_hist_parts`, `_fhist_parts`, créés à la première ouverture) et
+  garde ceux des albums virtuels dans `_coll_parts` ; `_leave_history` les remet. `_history` est remis
+  à zéro au changement de bibliothèque, `_fhistory` après chaque analyse de dossier. Panneau
+  *Collections* : iid `hist`, `hist:<année>`, `hist:0` (sans date), `fhist`, `fhist:<année>`,
+  `fhist:0`. Clic : `_history_click` (bibliothèque : `LibraryManager(racine).is_available()` ;
+  dossier : `os.path.isfile`), `open_history_library`, `open_history_folder`. `FolderHistoryBrowser`
+  n'a volontairement pas d'attribut `photos` : analyse des métadonnées et statistiques ignorent cette vue.
+- **Menus contextuels (2.15.1) :** jamais de `grab_release()` après `tk_popup` (sous X11 il empêche
+  la fermeture du menu au clic extérieur). `_popup_under(menu, widget)` = `tk_popup`.
+- **Widgets Tk du panneau :** `_apply_tk_colors` recolore les `tk.Frame` avec la couleur des
+  séparateurs ; marquer `_panel = True` ceux qui doivent garder la couleur du panneau.
 - **Version du schéma :** `INDEX_SCHEMA_VERSION`. À incrémenter à chaque modification du
   schéma, ce qui force la reconstruction de l'index.
 
@@ -414,12 +494,43 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 | Recherche dans toute la photothèque                | ≈ 0,3 s     |
 | 100 vignettes, cache vide                          | quelques s  |
 | 100 vignettes depuis le cache local                | ≈ 0,1 s     |
+| Historique des dossiers : 6 instantanés, 495 904 images (60 Mo de JSON) | 1,4 s, pic ≈ 300 Mo |
+| Historique des bibliothèques : 7 index, 95 665 photos | quelques s (non mesuré) |
+| Vignettes hors ligne : ≈ 15 Ko par photo           | ≈ 1,3 Go pour 85 000 photos |
+| Base GeoNames (`lieux.sqlite3`)                    | ≈ 8 Mo      |
 
 <a id="reste-a-faire"></a>
 
 ## 8. Reste à faire (état au 23 décembre 2026, après la 2.17.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
+
+### 8.0 Vue d'ensemble
+
+| Priorité | Sujet | Version | État | Détail |
+|---|---|---|---|---|
+| 1 | Accordéon du panneau gauche | 2.6.0 | essayé en partie (années, événements, compteurs) | § 8.1 |
+| 1 | Vignettes hors ligne, dernier emplacement connu | 2.7.0 | publié, pas essayé | § 8.1 bis |
+| 1 | Plein écran, HiDPI, vidéos | 2.8.0 → 2.9.0 | essayé en 2.8.0 et 2.8.1 (corrigé depuis), dernière correction pas essayée | § 8.1 ter |
+| 1 | Aller à une page, nuages | 2.9.0 | publié, pas essayé | § 8.1 quater |
+| 1 | Légendes des vignettes, bulle de survol | 2.9.1 | publié, pas essayé | § 8.1 quinquies |
+| 1 | Carte OpenStreetMap, liste des bibliothèques | 2.9.2 | publié, pas essayé | § 8.1 sexies |
+| 1 | Statistiques refaites | 2.10.0 | publié, pas essayé ; `test_stats` à réécrire | § 8.1 septies |
+| 1 | Photos proches, période | 2.11.0 | publié, pas essayé | § 8.1 octies |
+| 1 | Noms de lieux GeoNames | 2.12.0 | publié, pas essayé | § 8.1 nonies |
+| 1 | Itinéraire | 2.13.0 | essayé (captures de Vieste → 2.14) | § 8.1 decies |
+| 1 | Itinéraire nettoyé, lecture | 2.14.0 | publié, pas essayé en détail | § 8.1 undecies |
+| 1 | Écran principal allégé, pastilles, raccourcis | 2.15.0 | essayé (retours → 2.15.1) | § 8.1 duodecies |
+| 1 | Légende des pastilles, menus | 2.15.1 | utilisé par l'auteur sans remarque, pas vérifié point par point | § 8.1 terdecies |
+| 1 | Historique des bibliothèques | 2.16.0 | ✅ essayé : « tout marche » | § 8.1 quaterdecies |
+| 1 | Historique des dossiers | 2.17.0 | installé, pas encore essayé | § 8.1 quindecies |
+| 1 | Suite de tests : relancer, réparer, écrire les tests 2.6 à 2.17 | — | à faire sur demande | § 8.2 |
+| 2 | Échecs de tests connus (accueil 900x560, barre étroite) | — | à faire | § 8.3 |
+| 2 | Version Windows (PyInstaller) | — | cause confirmée, correctif d'une ligne à appliquer | § 8.4 |
+| 3 | Captures et tutoriel vidéo | — | à refaire | § 8.5 |
+| 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
+| — | Points à surveiller | — | — | § 8.7 |
+| — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -805,8 +916,8 @@ restant ouverts par-dessus les autres fenêtres. Fait (écrit, compile, **pas en
 ### 8.1 quaterdecies Historique de toutes les bibliothèques (priorité 1, version 2.16.0, essayé : « tout marche »)
 
 Demande de l'auteur : la somme de tout ce qui a été ouvert, classée par date ; clic : la photo si la
-bibliothèque est ouverte, sinon le nom de la bibliothèque à ouvrir. Fait (écrit, compile, **pas
-encore essayé**) :
+bibliothèque est ouverte, sinon le nom de la bibliothèque à ouvrir. Fait (écrit, compile ;
+**essayé par l'auteur** en 2.16.0, « tout marche ») :
 - `load_history` lit chaque `bibliotheques/*/index.sqlite3` complet au schéma courant (racine :
   `meta.library_root`, chemins convertis avec `archive_path`) ; tri date décroissante, sans date à
   la fin ; `years`. Sur le poste de l'auteur : 7 index, 95 665 photos.
@@ -824,8 +935,9 @@ encore essayé**) :
 
 ### 8.1 quindecies Historique des dossiers (priorité 1, version 2.17.0)
 
-Demande de l'auteur : le même historique pour les dossiers. Fait (écrit, compile, **pas encore
-essayé** dans l'interface ; chargement mesuré : 495 904 images en 1,4 s, pic 300 Mo) :
+Demande de l'auteur : le même historique pour les dossiers. Fait (écrit, compile, `.deb` installé
+par l'auteur, **pas encore essayé** dans l'interface ; chargement mesuré : 495 904 images en 1,4 s,
+pic 300 Mo) :
 - Source : les instantanés `dossiers/instantanes/*.json` (déjà écrits à chaque visite pour signaler
   les changements) ; `folders.iter_snapshots` ; `save_snapshot(…, mtimes)` ajoute la date exacte.
 - `load_folder_history` : réunion par chemin, date EXIF (`dossiers/metadata.sqlite3`, `taken`) sinon
@@ -838,7 +950,25 @@ essayé** dans l'interface ; chargement mesuré : 495 904 images en 1,4 s, pic 3
   entrées `fhist` / `fhist:<année>`, `open_history_folder`, `_fhistory` remis à zéro après chaque
   analyse de dossier.
 - Non fait : regrouper par dossier ; vignettes jamais calculées et disque débranché (icône).
-- À vérifier : défilement dans 496 000 images ; passage historique dossiers → bibliothèques.
+- Clic : `_history_click` branche sur `p.source == "folder"` : fichier présent → visionneuse ;
+  dossier présent sans le fichier → « déplacé, renommé ou supprimé » ; dossier absent → proposition
+  d'`open_history_folder` (passe en mode dossier et ouvre le dossier parent, sous-dossiers compris).
+  Menu de la photo : *Ouvrir son dossier « … »*. Panneau : *Relire l'historique (dossiers ouverts
+  depuis)*. Raccourci Ctrl+Maj+H (`<Control-H>`), entrées *Ouvrir ▾* et *Fichier*.
+- Limite : les instantanés d'avant la 2.17 n'ont que la date à la seconde ; la clé du cache des
+  vignettes utilise la date exacte, relue sur le disque s'il est branché. Disque débranché, ces
+  vignettes ne sont retrouvées qu'après une nouvelle visite du dossier.
+- À vérifier :
+  - [ ] Ctrl+Maj+H, *Ouvrir ▾*, *Fichier*, entrée *Collections* : la vue s'ouvre, sous-titre (nombre
+        d'images, nombre de dossiers ouverts) ;
+  - [ ] défilement continu dans 496 000 images (fluidité, pastille de position) ;
+  - [ ] années et *Sans date* : bons nombres, bonnes images ;
+  - [ ] vignettes disque branché (calculées si absentes) et débranché (cache) ;
+  - [ ] clic disque branché → visionneuse, ← → parcourent l'historique ; disque débranché → message ;
+  - [ ] *Ouvrir son dossier* ; *Relire l'historique* après l'ouverture d'un nouveau dossier ;
+  - [ ] passage historique des dossiers → historique des bibliothèques → album virtuel → retour ;
+  - [ ] favoris et tags posés en mode dossier visibles dans l'historique (même clé de chemin) ;
+  - [ ] mémoire de l'application après ouverture (≈ 300 Mo au chargement).
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 
@@ -858,6 +988,28 @@ essayé** dans l'interface ; chargement mesuré : 495 904 images en 1,4 s, pic 3
   des mois, décembre) ; `_accordion_open` (voisines refermées, suite de dossiers uniques) ;
   `_on_tree_click` ; `_copy_spec` pour `ty:`, `tm:`, `tu`, `d:` ; arborescence *Albums* (tri, homonymes,
   albums orphelins jamais perdus, total = `len(albums_flat())`) ; largeur de la colonne des nombres.
+- **`tests/test_lib.py::test_stats` échouera** (2.10) : il lit les anciennes clés (`cameras`, `iso`,
+  `years` en couples) ; le réécrire sur `s["charts"]`, `facets`, `prepare`, `matches`, `snapshot`.
+- **Tests à écrire pour les versions 2.7 à 2.17** (aucun n'existe) :
+  - 2.7 : `OfflineThumbPreparer` (rien d'écrit dans la bibliothèque, vignettes existantes sautées,
+    arrêt sur `cancel()` et bibliothèque inaccessible), `last_known_location`, `_cached_thumbnail` ;
+  - 2.8 : `measure_ui_scale` / `_xft_dpi` (valeur forcée par `IPHOTOR_SCALE`), `px`, `fit_window` ;
+  - 2.9 : `goto_page` ; `nuages.words_of`, `merge_terms`, `build_store` sur la photothèque de
+    démonstration ; `CloudCanvas` (placement) ;
+  - 2.9.2 : `tiles.to_world` / `from_world` / `fit_zoom`, `TileStore` sans réseau (cache, échec mis de
+    côté), `library_state` ;
+  - 2.10 : `stats.prepare` (doublons, rafales, paires RAW + JPEG, années isolées), `compute`, filtrage ;
+  - 2.11 : `geo.distance_km`, filtre rayon / écart de dates, `map_around` ;
+  - 2.12 : `lieux.Gazetteer` sur une petite base (ville la plus proche, frontière, cache) ;
+  - 2.13 / 2.14 : `_build_route` (une étape par jour, `_aggregate` 50 m / 30 min, `towns`, km),
+    `_parse_when` ;
+  - 2.15 : `_caption_mode` / `common_label`, zones `_hot`, `relocate_missing` (album virtuel, rien
+    d'écrit dans la source), `_ro_reason`, `continuous_215` ;
+  - 2.16 : `load_history` (index incomplet ou d'un autre schéma ignoré, tri, années), clic selon la
+    disponibilité ;
+  - 2.17 : `save_snapshot` avec `mtimes`, `iter_snapshots` (fichier abîmé ignoré),
+    `load_folder_history` (réunion par chemin, date exacte préférée, date EXIF), `FolderHistoryBrowser`
+    (filtres année / sans date / recherche, `page`, `get`), `FolderHistoryThumbCache.thumb_cache_path`.
 - Mettre à jour `docs/rapport-tests.md` avec les résultats.
 
 Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans le workflow Windows.
@@ -881,10 +1033,13 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
 - Cause probable : `packaging/build_windows.py`, lignes 66 à 69, charge `iphotor.py` par
   `importlib.util.spec_from_file_location` / `module_from_spec` / `exec_module` **sans** inscrire le
   module dans `sys.modules` avant `exec_module` ; or `@dataclass` (avec `from __future__ import
-  annotations`) cherche son module dans `sys.modules`. Correctif à essayer : `sys.modules[spec.name] =
-  mod` juste avant `spec.loader.exec_module(mod)`.
-- Ensuite : faire passer le workflow, puis publier une 2.6.1 (étiquette `v2.6.1`) pour que l'archive
-  `iphotor-2.6.1-windows-x64.zip` soit jointe automatiquement (le workflow ne joint l'archive que sur une
+  annotations`) cherche son module dans `sys.modules`. Correctif : `sys.modules[spec.name] = mod`
+  juste avant `spec.loader.exec_module(mod)`.
+- **Cause confirmée le 23/12** (sous Linux) : charger `iphotor.py` de cette façon pour mesurer
+  l'historique des dossiers a donné exactement la même erreur ; ajouter `sys.modules['ip'] = m` avant
+  `exec_module` l'a fait disparaître.
+- Ensuite : faire passer le workflow, puis publier la version suivante (étiquette `vX.Y.Z`) pour que
+  l'archive `iphotor-X.Y.Z-windows-x64.zip` soit jointe automatiquement (le workflow ne joint l'archive que sur une
   étiquette). Ou joindre à la main une archive aux releases existantes.
 - Quand l'archive existe : remettre le badge et la section Windows du README, retirer l'avertissement,
   vérifier la page d'accueil (`iphotorlib/accueil.py`, plateformes « Windows 10 / 11 ») et la narration
@@ -903,8 +1058,12 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
 
 ### 8.6 Documentation encore à compléter (priorité 3)
 
-- `docs/guide-fonctionnalites.md` : ajouter une section 2.6 (accordéon, *Dossiers* du disque, copie des
-  années, mois et dossiers) et mettre à jour la ligne « Panneau latéral » des repères.
+- `docs/guide-fonctionnalites.md` : ajouter les sections 2.6 à 2.17 (accordéon et *Dossiers* du disque,
+  vignettes hors ligne, HiDPI et vidéos, aller à une page et nuages, carte OpenStreetMap, statistiques,
+  photos proches, lieux, itinéraire, écran principal et pastilles, historiques) et mettre à jour la
+  ligne « Panneau latéral » des repères.
+- Page d'accueil (`iphotorlib/accueil.py`) : elle ne présente pas encore les fonctions 2.9 à 2.17
+  (itinéraire, historiques, nuages, photos proches…) ; ses captures datent d'avant la 2.6.
 - Description du paquet Debian (`packaging/build-deb.sh`, champ `Description`) : mentionner Photos 5
   à 10 (elle parle encore de « Photos 1 à 4 »).
 - Notes de la release v2.6.0 sur GitHub : ajouter les problèmes connus (non testé, pas d'archive
@@ -923,6 +1082,27 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
 - Les photos dont seul l'aperçu (`Previews/`, `resources/`) a un chemin apparaissent sous ce dossier
   d'aperçu dans *Dossiers*.
 
+### 8.8 Demandes de l'auteur pas encore faites
+
+Tout ce qui a été demandé ou envisagé pendant les versions 2.7 à 2.17 et laissé de côté :
+
+| Sujet | Origine | Ce qu'il faudrait faire |
+|---|---|---|
+| Rotation dans la grille | 2.15 (touche R) | appliquer la rotation de l'affichage aussi à la vignette, et la mémoriser par photo (fichier d'iphotor, jamais la photo) |
+| RAW+JPG en mode dossier | 2.15 (pastilles) | repérer les paires de fichiers voisins de même nom (`IMG_1.CR2` + `IMG_1.JPG`) |
+| « Nettoyer » les fichiers introuvables | 2.15 | impossible en lecture seule : iphotor copie la liste ; envisager un album virtuel des introuvables |
+| Filtre par bibliothèque dans l'historique | 2.16 | sous-entrées par bibliothèque, ou filtre dans la vue |
+| Regrouper l'historique des dossiers par dossier | 2.17 | sous-entrées par dossier ouvert (`roots`) |
+| Vignettes jamais calculées, disque débranché | 2.17 | aujourd'hui la vignette d'erreur habituelle ; une icône dédiée « jamais affichée » serait plus claire |
+| Historiques réunis | 2.16 / 2.17 | une seule vue « tout ce qui a été vu » (bibliothèques et dossiers), si l'auteur le souhaite |
+| Noms des régions en français | 2.12 | GeoNames `alternateNames` est trop gros ; table réduite aux régions (admin1) |
+| Mise à jour de GeoNames | 2.12 | bouton « Mettre à jour » (aujourd'hui : supprimer `lieux/` du cache) |
+| Purge des vieilles tuiles | 2.9.2 | `TileStore.prune` (tuiles de plus de 30 jours) existe mais n'est jamais appelé |
+| Vitesse de lecture de l'itinéraire réglable | 2.14 | aujourd'hui 700 ms par étape |
+| Mise à l'échelle HiDPI des dessins du canevas | 2.9.2 | tuiles, icônes de la barre d'outils et des pastilles, autres dessins en pixels restent à l'échelle 1 |
+| Écart de fuseau horaire des dates EXIF | 2.13 | les dates EXIF sont l'heure locale de l'appareil ; l'itinéraire d'un voyage entre fuseaux peut être mal ordonné |
+| Trace GPS réelle | 2.13 | l'itinéraire relie les photos à vol d'oiseau ; importer un fichier GPX serait une autre fonction |
+
 ## 9. Pistes pour les versions suivantes
 
 - Valider l'import des mots-clés, personnes et lieux Apple (`applemeta`) sur des bibliothèques
@@ -932,6 +1112,7 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
   intelligents, albums partagés.
 - Lecture vidéo intégrée (aujourd'hui : lecteur système).
 - Critères des albums intelligents d'iPhoto (bases `Database/`).
-- Géocodage hors ligne des coordonnées GPS (nécessiterait un jeu de données local).
+- ~~Géocodage hors ligne des coordonnées GPS~~ : fait en 2.12 (GeoNames, villes de plus de
+  1 000 habitants).
 - Indexation incrémentale de l'index des photos lui-même.
 - Tester la déconnexion d'un disque en conditions réelles (simulée par renommage dans les tests).

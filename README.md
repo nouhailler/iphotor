@@ -63,46 +63,62 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 ## ✨ Nouveautés
 
-### 🆕 Version 2.9 — aller à une page, nuages de mots-clés et de commentaires
+### 🆕 Versions 2.16 et 2.17 — historiques
 
-- 🔢 **Aller à une page** : un clic sur « Page 28 / 848 » (ou Ctrl+G) ouvre un numéro de page et un
-  curseur ; Ctrl+Début et Ctrl+Fin vont à la première et à la dernière page.
-- ☁ **Nuages de mots-clés et de commentaires** (*Outils*, Ctrl+K) : les mots des titres et des noms
-  d'événements, les tags et les mots-clés Apple, en plus gros quand ils sont plus fréquents ;
-  les commentaires, chacun pris comme un tout et compté une seule fois. Un clic affiche les photos.
-- 🔍 **Écrans HiDPI** : l'agrandissement du texte est lu dans le réglage du bureau (`Xft.dpi`), et
-  chaque fenêtre s'ajuste à son contenu.
-- 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes, sans
-  chevauchement ; une bulle au survol donne toutes les informations de la photo.
-- 📂 **Historique des dossiers** (2.17.0) : toutes les images de tous les dossiers déjà ouverts,
-  par date (Ctrl+Maj+H) ; clic : l'image, ou le dossier à brancher.
-- 🕘 **Historique** (2.16.0) : toutes les photos de toutes les bibliothèques déjà ouvertes, par
-  date (Ctrl+H) ; clic : la photo, ou le nom de la bibliothèque à brancher.
-- 🔖 **Légende des pastilles** (2.15.1) au-dessus de la grille ; les menus *Ouvrir ▾* et
-  *Audit ▾* se referment de nouveau d'un clic ailleurs.
-- 🗂 **Écran principal allégé** (2.15.0) : menus *Ouvrir ▾* et *Audit ▾*, défilement continu,
-  pastilles RAW / GPS, commandes au survol (📍 M, favori, sélection), Espace en plein écran,
-  fichiers introuvables comptés et retrouvables, lecture seule expliquée.
-- 🧹 **Itinéraire nettoyé** (2.14.0) : tracé par arrêts, détail selon le zoom, puces J1…Jn, lecture
-  du voyage, survol croisé carte ↔ vignettes, groupes plus discrets, fond atténué.
-- 🧭 **Itinéraire sur la carte** (2.13.0) : photos reliées dans l'ordre de prise de vue, une couleur
-  et un repère par jour, flèches, distance ; pour un groupe, une période au jour près, un lieu ou un
-  album.
-- 🏘 **Noms de lieux sur la carte** (2.12.0) : accordéon pays › région › ville au lieu des coordonnées
-  (GeoNames, téléchargé une fois puis hors ligne) ; à la fermeture d'une photo, zoom sur son
-  emplacement avec sa vignette et les photos autour.
-- 📍 **Photos proches sur la carte** (2.11.0) : touche M sur une photo → photos à moins de 1 km et
-  à ± 7 jours (réglables, ou toutes les années pour voir un lieu évoluer) ; retour à la carte par le
-  titre « Lieu : … » ; filtre de période et couleurs selon l'année.
-- 📊 **Statistiques refaites** (2.10.0) : tableau de bord lisible en cartes, filtrage croisé au clic,
-  qualité de l'index, santé de la photothèque (doublons, rafales, RAW + JPEG), export de l'instantané.
-- 🗺 **Carte refaite** (2.9.2) : fond OpenStreetMap (désactivable), zoom et déplacement, vignettes au
-  survol et au clic, photo en grand avec son emplacement sur le disque ; bibliothèques déjà ouvertes
-  et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
+| | Historique des bibliothèques (2.16) | Historique des dossiers (2.17) |
+|---|---|---|
+| ⌨ Ouvrir | *Ouvrir ▾*, *Fichier*, <kbd>Ctrl</kbd>+<kbd>H</kbd> | *Ouvrir ▾*, *Fichier*, <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>H</kbd> |
+| 📚 Contenu | toutes les photos de toutes les bibliothèques déjà ouvertes | toutes les images de tous les dossiers déjà ouverts |
+| 📅 Ordre | des plus récentes aux plus anciennes, une entrée par année | idem (date EXIF si connue, sinon date du fichier) |
+| 🖱 Clic | la photo, ou le nom de la bibliothèque à brancher | l'image, ou le dossier à brancher |
+| 🔌 Hors ligne | vignettes du cache, disque débranché | idem |
 
 > [!WARNING]
-> La 2.17.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
-> couverte par les tests. Voir [🗺 13. État du projet](#etat).
+> La 2.17.0 est publiée pour essai : installée par l'auteur, pas encore essayée dans
+> l'application ni couverte par les tests. Voir [🗺 13. État du projet](#etat).
+
+### 🗂 Version 2.15 — écran principal allégé
+
+- 🧭 **En-tête allégé** : menus *Ouvrir ▾* (bibliothèque, dossier, récentes, historiques) et
+  *Audit ▾* (doublons, comparaison, analyse, fichiers introuvables).
+- 🔴 **Fichiers introuvables** comptés en bas du panneau, avec *Afficher* et *Retrouver…*.
+- 📜 **Défilement continu** par défaut, avec une pastille de position (mois, année, rang).
+- 🔖 **Pastilles** RAW, RAW+JPG, VIDÉO, 📍 GPS, note et favori ; au survol : case de sélection,
+  cœur et **📍 M** (photos proches sur la carte). Une **légende des pastilles** (2.15.1) au-dessus
+  de la grille en donne le sens.
+- ⌨ **Raccourcis** : <kbd>Espace</kbd> aperçu plein écran, <kbd>R</kbd> rotation de l'affichage,
+  <kbd>F11</kbd> plein écran, <kbd>M</kbd> carte, <kbd>F</kbd> favori (voir [⌨ raccourcis](#raccourcis)).
+- 🔒 **Lecture seule expliquée** dans la barre d'état ; compteur du panier.
+- 🪟 Les menus se referment de nouveau d'un clic ailleurs (2.15.1).
+
+### 🧭 Versions 2.13 et 2.14 — itinéraire sur la carte
+
+- 🧭 **Itinéraire** (2.13) : photos reliées dans l'ordre de prise de vue, une couleur et un repère
+  par jour (J1, J2…), flèches, distance à vol d'oiseau ; pour un groupe, une période au jour près,
+  un lieu ou un album (*Outils › Itinéraire de la vue affichée*).
+- 🧹 **Itinéraire nettoyé** (2.14) : tracé par arrêts (50 m, 30 min), détail selon le zoom, puces
+  J1…Jn pour isoler un jour, ▶ lecture du voyage, survol croisé carte ↔ vignettes, groupes plus
+  discrets et fusionnés, fond de carte atténué.
+
+### 🗺 Versions 2.9 à 2.12 — carte, statistiques, lieux
+
+- 🔢 **Aller à une page** (2.9.0) : clic sur « Page 28 / 848 » ou <kbd>Ctrl</kbd>+<kbd>G</kbd> ;
+  <kbd>Ctrl</kbd>+<kbd>Début</kbd> / <kbd>Ctrl</kbd>+<kbd>Fin</kbd>.
+- ☁ **Nuages de mots-clés et de commentaires** (2.9.0, *Outils*, <kbd>Ctrl</kbd>+<kbd>K</kbd>) :
+  mots des titres et des événements, tags, mots-clés Apple ; commentaires pris chacun comme un tout.
+- 🔍 **Écrans HiDPI** (2.9.0) : agrandissement lu dans `Xft.dpi`, fenêtres ajustées au contenu.
+- 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes ; bulle
+  d'informations au survol.
+- 🗺 **Carte refaite** (2.9.2) : fond OpenStreetMap (désactivable), zoom, déplacement, vignettes au
+  survol et au clic, photo en grand avec son emplacement sur le disque ; bibliothèques déjà ouvertes
+  et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
+- 📊 **Statistiques refaites** (2.10.0) : tableau de bord en cartes, filtrage croisé au clic,
+  qualité de l'index, santé (doublons, rafales, RAW + JPEG), export de l'instantané.
+- 📍 **Photos proches** (2.11.0) : touche <kbd>M</kbd> → photos à moins de 1 km et à ± 7 jours
+  (réglables, ou toutes les années pour voir un lieu évoluer) ; retour à la carte par le titre
+  « Lieu : … » ; filtre de période, couleurs selon l'année.
+- 🏘 **Noms de lieux** (2.12.0) : accordéon pays › région › ville (GeoNames, téléchargé une fois
+  puis hors ligne) ; à la fermeture d'une photo, zoom sur son emplacement avec les photos autour.
 
 ### Version 2.8 — plein écran, écrans HiDPI, vidéos
 
@@ -327,10 +343,11 @@ La variable d'environnement `IPHOTOR_LIBRARY` peut aussi indiquer le chemin.
 ## 🧭 5. Utilisation
 
 La barre du haut propose trois sources : **Bibliothèque iPhoto**, **Explorer un dossier** et
-**Collections** (albums virtuels), les boutons *Ouvrir une bibliothèque…* et *Ouvrir un
-dossier…*, et le champ de recherche. Quand la fenêtre est étroite, ces boutons n'affichent plus
-que leur icône (une info-bulle rappelle leur rôle). Le titre de la vue et la pagination se
-trouvent au-dessus de la grille.
+**Collections** (albums virtuels et historiques), le menu **Ouvrir ▾** (bibliothèque, dossier,
+récentes, historiques) et le champ de recherche. La barre d'outils regroupe les fonctions
+(chronologie, recherche avancée, carte, statistiques, *Audit ▾*, panier…) ; quand la fenêtre est
+étroite, ses boutons n'affichent plus que leur icône (une info-bulle rappelle leur rôle). Le titre
+de la vue se trouve au-dessus de la grille.
 
 🏠 **Accueil** (2.5) : le bouton *Accueil*, à gauche des trois sources (ou *Affichage ›
 Accueil*, *Aide › Accueil d'iphotor*), affiche une page de présentation dans la même fenêtre : à
@@ -397,20 +414,6 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   dans la barre d'état. Une bulle donne toutes les
   informations (date et heure, événement, note, tags, commentaire). Un bandeau rouge « Fichier
   introuvable » signale une photo absente du disque.
-- **Historique de toutes les bibliothèques** (2.16, *Ouvrir ▾ › Historique*, *Fichier*, Ctrl+H,
-  ou *Collections › Historique*) : toutes les photos de toutes les bibliothèques déjà ouvertes,
-  des plus récentes aux plus anciennes, avec une entrée par année et le nom de la bibliothèque
-  sous chaque vignette. Il est lu dans les index locaux d'iphotor, donc disponible disque
-  débranché (vignettes déjà en cache). Un clic ouvre la photo si sa bibliothèque est accessible ;
-  sinon un message donne le nom et l'emplacement de la bibliothèque à brancher et à ouvrir.
-  Clic droit : *Ouvrir sa bibliothèque* ; sur l'entrée *Historique* : *Relire l'historique*.
-- **Historique des dossiers** (2.17, *Ouvrir ▾*, *Fichier*, Ctrl+Maj+H, ou *Collections ›
-  Historique des dossiers*) : toutes les images de tous les dossiers déjà ouverts, des plus
-  récentes aux plus anciennes (date EXIF si les métadonnées ont été lues, sinon date du fichier),
-  une entrée par année. Il vient des listes qu'iphotor garde à chaque visite d'un dossier (pour
-  signaler les changements) : les dossiers ouverts avant cette version y figurent. Vignettes du
-  cache, aussi disque débranché. Un clic ouvre l'image si son disque est branché ; sinon un
-  message donne le dossier à ouvrir. Clic droit : *Ouvrir son dossier*.
 - **En-tête allégé** (2.15) : *Ouvrir ▾* regroupe bibliothèque, dossier et bibliothèques
   récentes ; *Audit ▾* regroupe doublons, comparaison, analyse des métadonnées et fichiers
   introuvables ; le bouton *Panier* affiche le nombre de photos du panier.
@@ -440,10 +443,36 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   photos, et sur les noms d'albums, de dossiers et d'événements, qui apparaissent sous le nœud
   « Résultats » de l'arborescence. Portée : toute la photothèque ou l'album sélectionné.
 
+<a id="historiques"></a>
+
+### 🕘 Historiques (bibliothèques et dossiers)
+
+Deux vues du mode *Collections* rassemblent tout ce qu'iphotor a déjà vu, **des plus récentes aux
+plus anciennes**, avec une entrée par année (et *Sans date*) dans le panneau gauche. Elles sont lues
+dans les fichiers d'iphotor seulement : aucune bibliothèque ni aucun dossier n'est relu pour les
+afficher, et elles restent consultables disque débranché (vignettes déjà en cache).
+
+| | 🕘 Historique des bibliothèques (2.16) | 📂 Historique des dossiers (2.17) |
+|---|---|---|
+| Ouvrir | *Ouvrir ▾*, *Fichier*, <kbd>Ctrl</kbd>+<kbd>H</kbd>, *Collections › Historique des bibliothèques* | *Ouvrir ▾*, *Fichier*, <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>H</kbd>, *Collections › Historique des dossiers* |
+| Source | l'index de chaque bibliothèque déjà ouverte | la liste d'images gardée à chaque visite d'un dossier (les dossiers ouverts avant la 2.17 y figurent) |
+| Date | date de prise de vue de l'index | date EXIF si les métadonnées ont été lues, sinon date du fichier |
+| Sous la vignette | le nom de la bibliothèque | le nom du dossier parent |
+| Clic, source branchée | la photo s'ouvre dans la visionneuse | l'image s'ouvre dans la visionneuse |
+| Clic, source absente | message : nom et emplacement de la bibliothèque à brancher, puis à ouvrir | message : dossier et emplacement à brancher, avec l'offre de l'ouvrir ; « déplacé, renommé ou supprimé » si le dossier est là mais pas le fichier |
+| Clic droit sur une vignette | *Ouvrir sa bibliothèque* | *Ouvrir son dossier « … »* |
+| Clic droit sur l'entrée | *Relire l'historique* (bibliothèques ouvertes depuis) | *Relire l'historique* (dossiers ouverts depuis) |
+| Ordre de grandeur (poste de l'auteur) | 7 bibliothèques, 95 665 photos | 6 dossiers, 495 904 images, chargées en 1,4 s |
+
+> [!NOTE]
+> Disque débranché, l'historique des dossiers ne retrouve les vignettes des dossiers visités avant
+> la 2.17 qu'après une nouvelle visite (la date exacte des fichiers, qui sert de clé au cache des
+> vignettes, n'était pas encore gardée).
+
 ### 📂 Mode « Explorer un dossier »
 
-- **Ouvrir un dossier** : bouton *Ouvrir un dossier…* de la barre du haut, *Fichier › Ouvrir un
-  dossier…* ou Ctrl+Maj+O. Le sélecteur de dossiers de Tk s'ouvre ; le dossier choisi est
+- **Ouvrir un dossier** : *Ouvrir ▾ › Un dossier d'images…*, *Fichier › Ouvrir un dossier…* ou
+  Ctrl+Maj+O. Le sélecteur de dossiers de Tk s'ouvre ; le dossier choisi est
   analysé en arrière-plan, puis ses images s'affichent en grille. Le dernier dossier ouvert est
   rouvert au retour dans ce mode.
 - **Formats** : JPG, JPEG, PNG, GIF, BMP et TIFF. Les fichiers et dossiers cachés (dont les
@@ -458,8 +487,12 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   taille, dans les deux sens. Le tri choisi est mémorisé.
 - **Recherche** (Ctrl+F, puis Entrée) : sur le nom de fichier, insensible à la casse et aux
   accents, dans le dossier ou le sous-dossier sélectionné.
-- **Grille** : 100 images par page, avec le nom du fichier, la date de modification et la taille
-  sous chaque miniature. Le survol affiche le chemin complet dans la barre d'état.
+- **Grille** : la même que pour les bibliothèques (défilement continu, pastilles, survol), avec le
+  nom du fichier, la date de modification et la taille sous chaque miniature. Le survol affiche le
+  chemin complet dans la barre d'état.
+- **Changements depuis la dernière visite** : iphotor garde la liste des images de chaque dossier
+  ouvert (dans son cache) et signale les images ajoutées, modifiées ou disparues. Ces listes
+  alimentent aussi l'[historique des dossiers](#historiques).
 - **Visionneuse** (clic sur une miniature) : la même que pour les bibliothèques, avec navigation
   précédente / suivante sur toutes les images de la vue. Elle affiche le dossier, la date de
   modification, la taille, les **dimensions** et le **chemin d'accès** de l'image.
@@ -510,6 +543,32 @@ survolée par le pointeur dans la fenêtre principale.
   informations ; *Voir sur une carte* ouvre la position GPS dans OpenStreetMap (navigateur).
   Pour les fichiers HEIC, installez `exiftool` (paquet `libimage-exiftool-perl`).
 
+<a id="raccourcis"></a>
+
+### ⌨ Raccourcis clavier
+
+| Où | Touche | Effet |
+|---|---|---|
+| 🪟 Partout | <kbd>Ctrl</kbd>+<kbd>O</kbd> / <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>O</kbd> | ouvrir une bibliothèque / un dossier |
+| | <kbd>Ctrl</kbd>+<kbd>H</kbd> / <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>H</kbd> | historique des bibliothèques / des dossiers |
+| | <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>F</kbd> | rechercher / recherche avancée |
+| | <kbd>Ctrl</kbd>+<kbd>K</kbd> | nuages de mots-clés et de commentaires |
+| | <kbd>Ctrl</kbd>+<kbd>A</kbd> | sélectionner la page |
+| | <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd> | copier l'élément du panneau gauche vers un dossier |
+| | <kbd>F5</kbd> | relire le dossier exploré |
+| | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | quitter |
+| 🔢 Pagination (défilement continu décoché) | <kbd>Ctrl</kbd>+<kbd>G</kbd>, <kbd>Page préc.</kbd> / <kbd>Page suiv.</kbd>, <kbd>Ctrl</kbd>+<kbd>Début</kbd> / <kbd>Ctrl</kbd>+<kbd>Fin</kbd> | aller à une page, page précédente / suivante, première / dernière |
+| 🖼 Vignette survolée ou visionneuse | <kbd>Espace</kbd> | aperçu plein écran (Espace referme) |
+| | <kbd>M</kbd> | photos proches sur la carte |
+| | <kbd>F</kbd> · <kbd>T</kbd> · <kbd>N</kbd> · <kbd>I</kbd> | favori · tags · note personnelle · informations EXIF |
+| | <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd> | copier l'image / son chemin / vers un dossier |
+| 🔍 Visionneuse | <kbd>←</kbd> <kbd>→</kbd>, <kbd>Début</kbd> <kbd>Fin</kbd> | photo précédente / suivante, première / dernière |
+| | <kbd>R</kbd> · <kbd>F11</kbd> | tourner l'affichage d'un quart de tour · plein écran |
+| | <kbd>0</kbd> · <kbd>1</kbd> | ajuster à la fenêtre · taille réelle |
+| | <kbd>Entrée</kbd> · <kbd>Échap</kbd> | lire la vidéo · fermer |
+| 🗺 Carte | <kbd>+</kbd> / <kbd>-</kbd>, molette | zoom |
+| 🎞 Diaporama | <kbd>Espace</kbd> · <kbd>I</kbd> · <kbd>L</kbd> · <kbd>F</kbd> | pause · informations · boucle · plein écran |
+
 <a id="lecture-seule"></a>
 
 ## 🔒 6. Règle de lecture seule
@@ -529,6 +588,10 @@ survolée par le pointeur dans la fenêtre principale.
   (`os.scandir`) et leur lecture sont utilisées, et un garde-fou (`FolderLibrary.assert_outside`)
   refuse toute écriture dans le dossier consulté. Rien n'y est jamais déplacé ni supprimé.
 - Le panneau *Dossiers* (2.6) est calculé à partir de l'index seul : il ne relit pas le disque.
+- Les **historiques** (2.16, 2.17) ne lisent que les fichiers d'iphotor (index des bibliothèques,
+  listes d'images des dossiers) ; le garde-fou couvre toutes les bibliothèques et tous les dossiers
+  qu'ils contiennent.
+- La **rotation** (touche R) ne tourne que l'affichage : le fichier n'est pas modifié.
 - Le bouton « Ouvrir ↗ » de la visionneuse passe le fichier à `xdg-open`, et le bouton ▶ d'une
   vidéo la passe à VLC (ou au lecteur par défaut). Le fichier est alors ouvert par une autre
   application, en lecture.
@@ -554,11 +617,20 @@ avec **un dossier par bibliothèque** :
 │   │       └── <id>_<horodatage>.jpg
 │   └── Autre_bibliotheque-9876543210/
 │       └── …
-└── dossiers/
-    └── thumbs/                         vignettes des dossiers explorés (mode « Explorer un dossier »)
-        ├── 00/ … ff/
-        └── <empreinte du chemin, de la taille et de la date>.jpg
+├── dossiers/
+│   ├── thumbs/                         vignettes des dossiers explorés (mode « Explorer un dossier »)
+│   │   ├── 00/ … ff/
+│   │   └── <empreinte du chemin, de la taille et de la date>.jpg
+│   ├── instantanes/                    liste des images de chaque dossier ouvert (changements, historique)
+│   │   └── <empreinte du dossier>.json
+│   └── metadata.sqlite3                métadonnées lues dans les images des dossiers (EXIF, GPS…)
+├── lieux/
+│   └── lieux.sqlite3                   noms de lieux GeoNames (≈ 8 Mo, téléchargés à la demande)
+└── tuiles/                             fond de carte OpenStreetMap (<zoom>/<x>/<y>.png)
 ```
+
+Ordres de grandeur sur le poste de l'auteur : bibliothèques 1,3 Go (vignettes hors ligne de
+≈ 95 000 photos comprises), dossiers 412 Mo, lieux 8 Mo, tuiles 19 Mo.
 
 Les vignettes des dossiers explorés sont repérées par le chemin, la taille et la date de
 modification du fichier : une image modifiée obtient une nouvelle vignette. Si le dossier exploré
@@ -595,8 +667,13 @@ bibliothèque au premier lancement.
   Les vignettes déjà en cache restent visibles même quand le disque est débranché.
   *Fichier › Vider le cache des miniatures* les supprime sans toucher à la bibliothèque, et
   désactive leur préparation automatique (sinon elles seraient aussitôt refaites).
+- **Instantanés des dossiers** (`dossiers/instantanes/`) : un fichier JSON par dossier ouvert
+  (racine, date, sous-dossiers inclus ou non, taille et date de chaque fichier, et depuis la 2.17 sa
+  date exacte). Ils servent à signaler les changements et à l'historique des dossiers : les
+  supprimer vide cet historique.
 - 🧹 Supprimer tout le dossier `~/.cache/photoexplorer_iphoto/` est sans risque : il sera
-  recréé. *Fichier › Vider le cache des miniatures* ne concerne que la bibliothèque ouverte.
+  recréé (l'historique des dossiers repart de zéro, celui des bibliothèques se reconstitue en les
+  rouvrant). *Fichier › Vider le cache des miniatures* ne concerne que la bibliothèque ouverte.
 
 <a id="choix-techniques"></a>
 
@@ -631,6 +708,14 @@ bibliothèque au premier lancement.
   palette centrale (`PALETTES`, clair et sombre) ; les boutons, champs et cases arrondis et
   toutes les icônes sont dessinés par Pillow au démarrage : aucune ressource externe, aucune
   dépendance supplémentaire.
+- **Historiques** (2.16, 2.17) : l'historique des bibliothèques lit chaque `index.sqlite3`
+  complet du cache ; celui des dossiers réunit les instantanés par chemin. Ils remplacent le temps
+  de l'affichage la bibliothèque, le cache des vignettes et le chargeur de la grille (*duck
+  typing*, comme le mode dossier). Les photos de l'historique des dossiers ne sont fabriquées
+  qu'à l'affichage : ≈ 500 000 lignes compactes en mémoire.
+- **Carte** : tuiles OpenStreetMap téléchargées par deux fils et mises en cache (`iphotorlib/tiles.py`),
+  désactivables ; noms de lieux GeoNames hors ligne (`iphotorlib/lieux.py`), téléchargés une fois
+  sur demande.
 - **Performances** : pagination SQL (`LIMIT/OFFSET`), vignettes chargées par 4 threads,
   décodage JPEG réduit (`draft`), images de la page précédente libérées à chaque changement de
   page, une seule image en grand en mémoire. Les années et mois de *Toutes les photos* ne sont
@@ -661,6 +746,10 @@ bibliothèque au premier lancement.
 | Fichier à copier introuvable | ignoré ; listé dans le bilan de fin de copie |
 | Presse-papiers indisponible | message proposant d'installer `wl-clipboard` ou `xclip`, ou de copier le chemin |
 | EXIF illisible (HEIC sans exiftool, format inconnu) | message dans la fenêtre « Informations » |
+| Historique : bibliothèque de la photo débranchée | message avec le nom et l'emplacement de la bibliothèque à brancher et à ouvrir |
+| Historique : dossier de l'image débranché | message avec le dossier et son emplacement ; proposition de réessayer de l'ouvrir |
+| Historique : image disparue d'un dossier présent | « déplacée, renommée ou supprimée depuis la dernière visite » |
+| Tuiles de carte indisponibles (hors ligne) | zones déjà vues affichées depuis le cache ; ailleurs le fond reste vide, les photos restent placées |
 
 <a id="verification"></a>
 
@@ -709,10 +798,11 @@ nécessitent un affichage. Résultats et performances mesurées :
 [docs/rapport-tests.md](docs/rapport-tests.md).
 
 > [!CAUTION]
-> État au 22 décembre 2026 : la suite n'a pas été relancée depuis le panneau en accordéon
-> (2.6.0). Trois vérifications d'interface sont en échec ou le seront probablement : débordement
-> de l'accueil en 900x560, barre d'outils étroite, albums Photos 5+ désormais rangés dans leur
-> dossier. Détail dans [CONTEXT.md](CONTEXT.md), section « Reste à faire ».
+> État au 23 décembre 2026 (2.17.0) : la suite n'a pas été relancée depuis le panneau en accordéon
+> (2.6.0). Vérifications en échec ou qui le seront probablement : débordement de l'accueil en
+> 900x560, barre d'outils étroite, albums Photos 5+ désormais rangés dans leur dossier, et
+> `test_stats` (ancien format des statistiques, à réécrire depuis la 2.10). Les fonctions 2.7 à
+> 2.17 n'ont pas encore de tests. Détail dans [CONTEXT.md](CONTEXT.md), section « Reste à faire ».
 
 <a id="video"></a>
 
@@ -759,8 +849,9 @@ python3 video/capture/capturer.py
 | 🗂 Écran principal allégé, pastilles, raccourcis | ⚠ publié en 2.15.0 pour essai, **pas encore essayé** |
 | 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1 pour essai, **pas encore essayé** |
 | 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
-| 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, **pas encore essayé** |
-| 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
+| 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, installé par l'auteur, **pas encore essayé** |
+| 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 23/12/2026 (2.17.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |
+| 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface et `test_stats` à corriger ; tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 
