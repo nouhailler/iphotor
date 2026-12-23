@@ -133,6 +133,7 @@ try:
                             osutil, search as advsearch, stats as statlib, storage, timeline as tl)
     from iphotorlib import accueil  # noqa: E402
     from iphotorlib import nuages as nuageslib  # noqa: E402
+    from iphotorlib import tiles as tilelib  # noqa: E402
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
     sys.stderr.write("iphotor : le dossier « iphotorlib » est introuvable (il doit se trouver à côté de "
@@ -145,7 +146,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.9.1"
+APP_VERSION = "2.9.2"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1230,6 +1231,7 @@ class Settings:
         self.toolbar: bool = True
         self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
         self.offline_thumbs: bool = True     # 2.7 : préparer toutes les vignettes (consultation hors ligne)
+        self.map_tiles: bool = True          # 2.9.3 : fond de carte OpenStreetMap (tuiles mises en cache)
         self.load()
 
     def load(self) -> None:
@@ -1265,6 +1267,7 @@ class Settings:
             self.toolbar = bool(data.get("toolbar", True))
             self.home_startup = bool(data.get("home_startup", False))
             self.offline_thumbs = bool(data.get("offline_thumbs", True))
+            self.map_tiles = bool(data.get("map_tiles", True))
             try:
                 self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
                 self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
@@ -1288,7 +1291,7 @@ class Settings:
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
                            "thumb_size": self.thumb_size, "continuous": self.continuous,
                            "toolbar": self.toolbar, "home_startup": self.home_startup,
-                           "offline_thumbs": self.offline_thumbs},
+                           "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
@@ -1386,13 +1389,17 @@ def find_libraries(roots: Optional[list[str]] = None, max_depth: int = 3, time_l
     return found
 
 
-def library_status(root: str) -> str:
-    """Texte court décrivant l'état d'une bibliothèque (pour la liste de choix)."""
+def library_state(root: str) -> tuple[str, str]:
+    """(état, texte) d'une bibliothèque pour la liste de choix (2.9.2).
+
+    États : « indexed » (déjà ouverte dans iphotor : son index existe dans le cache), « new » (jamais ouverte),
+    « missing » (inaccessible) et « invalid » (dossier sans bibliothèque lisible).
+    """
     kind = library_kind(root)
     if kind is None:
-        return "inaccessible" if not os.path.exists(root) else "pas de AlbumData.xml"
+        return ("missing", "inaccessible") if not os.path.exists(root) else ("invalid", "pas de AlbumData.xml")
     if kind == LIB_PHOTOS_NEW and not os.path.isfile(os.path.join(root, "database", "Photos.sqlite")):
-        return "Photos 5+ : base Photos.sqlite absente"
+        return "invalid", "Photos 5+ : base Photos.sqlite absente"
     prefix = {LIB_PHOTOS: "Photos · ", LIB_PHOTOS_NEW: "Photos 5+ · "}.get(kind, "")
     cache = os.path.join(library_cache_dir(root), "index.sqlite3")
     if os.path.isfile(cache):
@@ -1406,10 +1413,16 @@ def library_status(root: str) -> str:
             if kind == LIB_PHOTOS_NEW and meta.get("app_version", "").startswith("Photos "):
                 prefix = meta["app_version"].split(" (")[0] + " · "
             if n:
-                return f"{prefix}indexée · {plural(int(n), 'photo')}"
-        except (sqlite3.Error, ValueError):
+                when = time.strftime("%d/%m/%Y", time.localtime(os.path.getmtime(cache)))
+                return "indexed", f"{prefix}déjà ouverte · {plural(int(n), 'photo')} · index du {when}"
+        except (sqlite3.Error, ValueError, OSError):
             pass
-    return f"{prefix}non indexée"
+    return "new", f"{prefix}jamais ouverte · sera indexée à l'ouverture"
+
+
+def library_status(root: str) -> str:
+    """Texte court décrivant l'état d'une bibliothèque (pour la liste de choix)."""
+    return library_state(root)[1]
 
 
 # ---------------------------------------------------------------------------
@@ -3972,6 +3985,9 @@ class PhotoViewer:
         self.info_details.pack(anchor="w", pady=(SPACE_XS, 0))
         self.info_comment = ttk.Label(info, text="", style="Small.TLabel", justify="left")
         self.info_comment.pack(anchor="w", pady=(2, 0))
+        # 2.9.3 : où se trouve le fichier sur le disque, et dans quels albums est la photo
+        self.info_loc = ttk.Label(info, text="", style="Small.TLabel", justify="left", wraplength=px(1300))
+        self.info_loc.pack(anchor="w", pady=(2, 0))
         self.info_note = ttk.Label(info, text="", style="Panel.TLabel", justify="left", wraplength=px(900),
                                    image=icons.get("file", 14, "accent"), compound="left")
         # Photo introuvable : où elle se trouvait (texte sélectionnable par Chemin › copier)
@@ -4094,7 +4110,8 @@ class PhotoViewer:
         self.pos_label.config(text=f"{noun} {format_count(index + 1)} sur {format_count(len(self.ids))}")
         self._update_info()
         self._load_current()
-        self.app.sync_page_to_index(index)
+        if not getattr(self, "detached", False):       # visionneuse de la carte : la grille ne bouge pas
+            self.app.sync_page_to_index(index)
 
     def prev(self) -> None:
         if self.index > 0:
@@ -4109,7 +4126,8 @@ class PhotoViewer:
         self.tkimg = None
         self.canvas.delete("all")
         self.win.withdraw()
-        self.app.viewer_closed()
+        if not getattr(self, "detached", False):
+            self.app.viewer_closed()
 
     # -- affichage -----------------------------------------------------------
     def _update_info(self) -> None:
@@ -4132,6 +4150,7 @@ class PhotoViewer:
             self._details = "   ·   ".join(details)
             self.info_details.config(text=self._details)
             self.info_comment.config(text=f"Chemin : {safe_text(p.image_path)}")
+            self.info_loc.config(text="")
             return
         details = [f"Fichier : {p.filename or '—'}"]
         if p.date is not None:
@@ -4149,6 +4168,39 @@ class PhotoViewer:
         if terms:
             text = f"{text}   ·   {terms}" if text else terms
         self.info_comment.config(text=text)
+        self.info_loc.config(text=self._location_text(p))
+
+    def _location_text(self, p: Photo) -> str:
+        """Emplacement du fichier sur le disque et albums de la photo (pour retrouver l'original)."""
+        lib = self.app.library
+        parts = []
+        try:
+            path = lib.to_linux(p.original_path or p.image_path) if (p.original_path or p.image_path) else ""
+        except Exception:
+            path = ""
+        if path:
+            parts.append(f"Sur le disque : {safe_text(path)}")
+        names = []
+        try:
+            albums = getattr(self.app, "albums", None)
+            for aid in self.app.photos.albums_of(p.id):
+                a = albums.get(aid) if albums is not None else None
+                if a is None or a.kind not in (KIND_ALBUM, KIND_SMART):
+                    continue
+                chain, cur, guard = [a.name], a, 0
+                while cur.parent_id and guard < 20:
+                    cur = albums.get(cur.parent_id)
+                    if cur is None or cur.kind != KIND_FOLDER:
+                        break
+                    chain.insert(0, cur.name)
+                    guard += 1
+                names.append(" › ".join(chain))
+        except (sqlite3.Error, AttributeError):
+            pass
+        if names:
+            shown = ", ".join(names[:6]) + (f" et {len(names) - 6} autre(s)" if len(names) > 6 else "")
+            parts.append(f"Albums : {shown}")
+        return "   ·   ".join(parts)
 
     def _message(self, text: str, color: Optional[str] = None, error: bool = False) -> None:
         self.canvas.delete("all")
@@ -4491,6 +4543,12 @@ class LibraryDialog:
         txt.pack(side="left", fill="x", expand=True)
         ttk.Label(txt, text="Choisissez la bibliothèque à explorer", style="Title.TLabel").pack(anchor="w")
         ttk.Label(txt, text=f"Bibliothèque actuelle : {app.library.root}", style="Muted.TLabel").pack(anchor="w")
+        legend = ttk.Frame(txt, style="Panel.TFrame")
+        legend.pack(anchor="w", pady=(SPACE_XS, 0))
+        for color, label in (("success", "● actuelle"), ("text", "● déjà ouverte (indexée)"),
+                             ("video", "● jamais ouverte"), ("faint", "● inaccessible")):
+            tk.Label(legend, text=label, fg=COLORS[color], bg=COLORS["panel"], font=app.font_small).pack(
+                side="left", padx=(0, SPACE_L))
 
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
@@ -4523,6 +4581,8 @@ class LibraryDialog:
         self.tree.tag_configure("section", font=app.font_bold, foreground=COLORS["text"])
         self.tree.tag_configure("current", foreground=COLORS["success"])
         self.tree.tag_configure("disabled", foreground=COLORS["faint"])
+        self.tree.tag_configure("indexed", foreground=COLORS["text"])                      # déjà ouverte
+        self.tree.tag_configure("new", foreground=COLORS["video"], font=app.font_bold)     # jamais ouverte
         self.tree.bind("<Double-1>", lambda e: self.open_selected())
         self.tree.bind("<Return>", lambda e: self.open_selected())
         self.win.bind("<Escape>", lambda e: self.close())
@@ -4549,14 +4609,24 @@ class LibraryDialog:
         iid = f"{parent}:{len(self.tree.get_children(parent))}"
         name = os.path.basename(path.rstrip("/")) or path
         name = re.sub(r"\.photo(s)?library$", "", name)
-        tags = ()
-        if kind == LIB_PHOTOS_NEW and not os.path.isfile(os.path.join(path, "database", "Photos.sqlite")):
+        state, status = library_state(path)
+        icon = self.app.icons.get("library", 16)
+        if state in ("missing", "invalid"):
             tags = ("disabled",)
+            icon = self.app.icons.get("library", 16, "faint")
         elif os.path.abspath(path) == self.app.library.root:
             tags = ("current",)
             name += "  (actuelle)"
-        self.tree.insert(parent, "end", iid=iid, text=" " + name, image=self.app.icons.get("library", 16),
-                         values=(os.path.dirname(path), library_status(path)), tags=tags)
+            icon = self.app.icons.get("check", 16, "success")
+        elif state == "indexed":
+            tags = ("indexed",)
+            icon = self.app.icons.get("check", 16, "secondary")
+        else:
+            tags = ("new",)
+            name += "  (nouvelle)"
+            icon = self.app.icons.get("library", 16, "video")
+        self.tree.insert(parent, "end", iid=iid, text=" " + name, image=icon,
+                         values=(os.path.dirname(path), status), tags=tags)
         self.paths[iid] = (path, kind)
 
     def scan(self) -> None:
@@ -6466,190 +6536,736 @@ class CompareWindow:
         cv.create_text(x0 + cut + 10, 14, text=self.items[1][0], anchor="nw", fill="#FFFFFF", font=self.app.font_bold)
 
 
+class ThumbFeeder:
+    """Charge des vignettes dans un fil à part (2.9.3) : cache d'iphotor d'abord, sinon le fichier s'il est
+    accessible. `on_image(k, image PIL ou None)` est appelée dans le fil Tk."""
+
+    def __init__(self, app: "MainWindow", widget, photos: list, size: int, on_image: Callable):
+        self.app, self.widget, self.size, self.on_image = app, widget, size, on_image
+        self.out: "queue.Queue[tuple]" = queue.Queue()
+        self.cancelled = threading.Event()
+        lib, cache = app.library, app.cache
+
+        def run():
+            for k, ph in enumerate(photos):
+                if self.cancelled.is_set():
+                    return
+                img = None
+                if hasattr(cache, "thumb_cache_path"):
+                    base = cache.thumb_cache_path(ph)
+                    for path in (base, base[:-4] + "_400.jpg"):
+                        if os.path.isfile(path):
+                            try:
+                                img = load_pil_image(path, size, size)
+                                break
+                            except Exception:
+                                img = None
+                if img is None:
+                    try:
+                        if lib.is_available():
+                            path, _o = lib.find_display_file(ph, for_thumbnail=True)
+                            if path and file_ext(path) not in VIDEO_EXTS:
+                                img = load_pil_image(path, size, size)
+                    except Exception:
+                        img = None
+                self.out.put((k, img))
+            self.out.put((None, None))
+
+        threading.Thread(target=run, daemon=True, name="vignettes-carte").start()
+        widget.after(30, self._poll)
+
+    def cancel(self) -> None:
+        self.cancelled.set()
+
+    def _poll(self) -> None:
+        if self.cancelled.is_set():
+            return
+        try:
+            if not self.widget.winfo_exists():
+                self.cancel()
+                return
+        except tk.TclError:
+            return
+        try:
+            for _n in range(12):
+                k, img = self.out.get_nowait()
+                if k is None:
+                    return
+                self.on_image(k, img)
+        except queue.Empty:
+            pass
+        self.widget.after(30, self._poll)
+
+
 class GeoWindow:
-    """Exploration géographique hors ligne (coordonnées GPS EXIF ; lieux Apple s'ils existent)."""
+    """Carte des photos géolocalisées (2.9.3 : fond OpenStreetMap, zoom, vignettes).
+
+    Coordonnées : index des métadonnées du cache (jamais la bibliothèque). Fond de carte : tuiles
+    OpenStreetMap téléchargées à la demande et conservées dans le cache (iphotorlib.tiles) ; réglage
+    « Fond de carte OpenStreetMap » pour s'en passer. Les photos sont regroupées selon le zoom : survol
+    d'un groupe → bulle de vignettes ; clic → zoom sur le groupe et vignettes sous la carte ; clic sur une
+    vignette → la photo en grand, avec ses détails et son emplacement sur le disque.
+    """
+
+    CELL = 60                 # taille (points) d'une case de regroupement à l'écran
+    STRIP_MAX = 300
+    POP_MAX = 300
 
     def __init__(self, app: "MainWindow", points: list, missing: int, from_library: int = 0):
         self.app = app
         self.points = points
         self.box = geo.bounds(points)
-        self.clusters: list = []
+        self.clusters: list = []           # liste de gauche (regroupement fixe)
         self.selected: Optional[int] = None
+        self.groups: list = []             # groupes affichés sur la carte : (sx, sy, r, points)
+        self.sel_points: list = []         # photos du dernier groupe choisi
+        self._sel_ids: set = set()
+        self.sel_name = ""
+        self.k = min(2.0, max(1.0, UI_SCALE))          # agrandissement des tuiles (écrans HiDPI)
+        self.ts = int(round(tilelib.TILE_SIZE * self.k))
+        self.z = 3
+        self.cx = self.cy = 0.0                         # centre de la vue, en pixels « monde » au zoom z
+        self._tile_imgs: "dict[tuple, object]" = {}
+        self._drag = None
+        self._redraw_job = None
+        self._hover_job = None
+        self._hover_group = None
+        self._pop = None
+        self._pop_feeder: Optional[ThumbFeeder] = None
+        self._strip_feeder: Optional[ThumbFeeder] = None
+        self.viewer: Optional[PhotoViewer] = None
+        # coordonnées Mercator normalisées (0..1), calculées une fois
+        self._merc = []
+        for p in points:
+            x, y = tilelib.to_world(p.lat, p.lon, 0)
+            self._merc.append((x / tilelib.TILE_SIZE, y / tilelib.TILE_SIZE, p))
+        self.tiles_var = tk.BooleanVar(value=app.settings.map_tiles)
+        self.store = tilelib.TileStore(os.path.join(CACHE_DIR, "tuiles"),
+                                       f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)")
+
         self.win = tk.Toplevel(app.root)
         self.win.title("Carte — iphotor")
         self.win.configure(bg=COLORS["panel"])
-        fit_window(self.win, 1180, 720, 820, 460)
+        fit_window(self.win, 1280, 820, 820, 520)
+        self.win.protocol("WM_DELETE_WINDOW", self.close)
         head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
         head.pack(fill="x")
-        ttk.Label(head, image=app.icons.get("external", 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M))
+        ttk.Label(head, image=app.icons.get("pin", 28, "accent"), style="Panel.TLabel").pack(side="left",
+                                                                                         padx=(0, SPACE_M))
         txt = ttk.Frame(head, style="Panel.TFrame")
         txt.pack(side="left", fill="x", expand=True)
         ttk.Label(txt, text="Photos géolocalisées", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(txt, text=f"{format_count(len(points))} photos avec coordonnées GPS"
-                            + (f" (dont {format_count(from_library)} d'après la base Photos)" if from_library else "")
-                            + (f" ; {format_count(missing)} photos pas encore analysées" if missing else "")
-                            + ". Carte locale (points et graticule) : aucune donnée n'est envoyée sur Internet.",
-                  style="Muted.TLabel", wraplength=px(780), justify="left").pack(anchor="w")
+        self.sub = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(900), justify="left")
+        self.sub.pack(anchor="w")
+        self._sub_base = (f"{format_count(len(points))} photos avec coordonnées GPS"
+                          + (f" (dont {format_count(from_library)} d'après la base Photos)" if from_library else "")
+                          + (f" ; {format_count(missing)} photos pas encore analysées" if missing else "") + ".")
         self.level = tk.StringVar(value="secteur")
         box = ttk.Combobox(head, state="readonly", width=20, values=[lbl for _n, _s, lbl in geo.LEVELS])
         box.set(dict((n, l) for n, _s, l in geo.LEVELS)["secteur"])
         box.pack(side="right")
         box.bind("<<ComboboxSelected>>", lambda e: (box.selection_clear(), self.level.set(
             next(n for n, _s, l in geo.LEVELS if l == box.get())), self.rebuild()))
-        ttk.Label(head, text="Regrouper par", style="Muted.TLabel").pack(side="right", padx=(0, SPACE_S))
+        ttk.Label(head, text="Liste par", style="Muted.TLabel").pack(side="right", padx=(0, SPACE_S))
+        ttk.Checkbutton(head, text="Fond de carte OpenStreetMap", variable=self.tiles_var,
+                        command=self._toggle_tiles).pack(side="right", padx=(0, SPACE_XL))
+
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
         ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
-        ttk.Button(foot, text="Fermer", style="Accent.TButton", command=self.win.destroy).pack(side="right")
+        ttk.Button(foot, text="Fermer", style="Accent.TButton", command=self.close).pack(side="right")
         ttk.Button(foot, text="Ouvrir dans OpenStreetMap…", image=app.icons.get("external", 16), compound="left",
                    command=self.open_osm).pack(side="right", padx=(0, SPACE_S))
         ttk.Button(foot, text="Copier les coordonnées", command=self.copy_coords).pack(side="right", padx=(0, SPACE_S))
         ttk.Button(foot, text="Afficher les photos dans la grille", image=app.icons.get("photos", 16), compound="left",
                    command=self.show_grid).pack(side="left")
+        ttk.Button(foot, text="Tout voir", command=self.fit_all).pack(side="left", padx=(SPACE_S, 0))
+        ttk.Button(foot, text="−", width=3, command=lambda: self.zoom_at(-1)).pack(side="left", padx=(SPACE_S, 0))
+        ttk.Button(foot, text="+", width=3, command=lambda: self.zoom_at(1)).pack(side="left", padx=(2, 0))
         self.coord = ttk.Label(foot, text="", style="Footer.TLabel")
         self.coord.pack(side="left", padx=(SPACE_M, 0))
+
         body = tk.PanedWindow(self.win, orient="horizontal", sashwidth=5, bg=COLORS["panel"], bd=0)
         body.pack(fill="both", expand=True, padx=SPACE_L, pady=SPACE_S)
         left = ttk.Frame(body, style="Panel.TFrame")
         self.tree = ttk.Treeview(left, columns=("n",), show="tree headings", selectmode="browse", style="Item.Treeview")
         self.tree.heading("#0", text="Lieu", anchor="w")
         self.tree.heading("n", text="Photos", anchor="e")
-        self.tree.column("n", width=px(70), anchor="e", stretch=False)
+        self.tree.column("n", width=px(80), anchor="e", stretch=False)
         sb = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self._on_tree)
-        body.add(left, minsize=px(260), width=px(360))
-        self.map = tk.Canvas(body, bg=COLORS["well"], highlightthickness=0)
-        self.map.bind("<Configure>", lambda e: self.draw())
-        self.map.bind("<Motion>", self._hover)
-        self.map.bind("<Button-1>", self._click)
-        body.add(self.map, minsize=400)
-        self.win.bind("<Escape>", lambda e: self.win.destroy())
-        self.rebuild()
+        body.add(left, minsize=px(240), width=px(330))
 
+        right = ttk.Frame(body, style="Panel.TFrame")
+        strip_box = ttk.Frame(right, style="Panel.TFrame")
+        strip_box.pack(side="bottom", fill="x", pady=(SPACE_S, 0))
+        self.strip_title = ttk.Label(strip_box, text="Cliquez sur un groupe de la carte pour voir ses photos.",
+                                     style="Muted.TLabel")
+        self.strip_title.pack(anchor="w")
+        self.strip_px = px(100)
+        self.strip = tk.Canvas(strip_box, bg=COLORS["panel"], highlightthickness=0, height=self.strip_px + px(12))
+        ssb = ttk.Scrollbar(strip_box, orient="horizontal", command=self.strip.xview)
+        self.strip.configure(xscrollcommand=ssb.set)
+        self.strip.pack(fill="x")
+        ssb.pack(fill="x")
+        for seq, d in (("<Button-4>", -3), ("<Button-5>", 3)):
+            self.strip.bind(seq, lambda e, d=d: self.strip.xview_scroll(d, "units"))
+        self.strip.bind("<MouseWheel>", lambda e: self.strip.xview_scroll(-3 if e.delta > 0 else 3, "units"))
+        self.strip.tag_bind("thumb", "<Enter>", lambda e: self.strip.configure(cursor="hand2"))
+        self.strip.tag_bind("thumb", "<Leave>", lambda e: self.strip.configure(cursor=""))
+        self.strip.tag_bind("thumb", "<Button-1>", self._strip_click)
+        self._strip_imgs: dict = {}
+        self._strip_photos: list = []
+        self.map = tk.Canvas(right, bg=COLORS["well"], highlightthickness=0)
+        self.map.pack(side="top", fill="both", expand=True)
+        body.add(right, minsize=px(420))
+        m = self.map
+        m.bind("<Configure>", lambda e: self._schedule_redraw(first=not self._ready))
+        m.bind("<Motion>", self._on_motion)
+        m.bind("<Leave>", lambda e: self._leave_map())
+        m.bind("<ButtonPress-1>", self._press)
+        m.bind("<B1-Motion>", self._drag_move)
+        m.bind("<ButtonRelease-1>", self._release)
+        m.bind("<Double-Button-1>", lambda e: self.zoom_at(1, e.x, e.y))
+        m.bind("<Button-4>", lambda e: self.zoom_at(1, e.x, e.y))
+        m.bind("<Button-5>", lambda e: self.zoom_at(-1, e.x, e.y))
+        m.bind("<MouseWheel>", lambda e: self.zoom_at(1 if e.delta > 0 else -1, e.x, e.y))
+        for seq, d in (("<KeyPress-plus>", 1), ("<KeyPress-KP_Add>", 1), ("<KeyPress-minus>", -1),
+                       ("<KeyPress-KP_Subtract>", -1)):
+            self.win.bind(seq, lambda e, d=d: self.zoom_at(d))
+        self.win.bind("<Escape>", lambda e: self.close())
+        self._ready = False
+        self._update_sub()
+        self.rebuild()
+        self.win.after(100, self._poll_tiles)
+
+    # -- projection --------------------------------------------------------------------------
+    def _world(self, mx: float, my: float, z: Optional[int] = None) -> tuple[float, float]:
+        n = self.ts * (2 ** (self.z if z is None else z))
+        return mx * n, my * n
+
+    def _screen(self, mx: float, my: float) -> tuple[float, float]:
+        wx, wy = self._world(mx, my)
+        return wx - self.cx + self.map.winfo_width() / 2, wy - self.cy + self.map.winfo_height() / 2
+
+    def _latlon_at(self, x: float, y: float) -> tuple[float, float]:
+        wx = (x - self.map.winfo_width() / 2 + self.cx) / self.k
+        wy = (y - self.map.winfo_height() / 2 + self.cy) / self.k
+        return tilelib.from_world(wx, wy, self.z)
+
+    def _center_on(self, lat: float, lon: float, z: int) -> None:
+        self.z = max(tilelib.MIN_ZOOM, min(tilelib.MAX_ZOOM, int(z)))
+        x, y = tilelib.to_world(lat, lon, self.z)
+        self.cx, self.cy = x * self.k, y * self.k
+
+    def _fit(self, pts: list) -> None:
+        w, h = max(200, self.map.winfo_width()), max(200, self.map.winfo_height())
+        if not pts:
+            self._center_on(30, 0, 2)
+            return
+        lat0, lat1 = min(p.lat for p in pts), max(p.lat for p in pts)
+        lon0, lon1 = min(p.lon for p in pts), max(p.lon for p in pts)
+        z = tilelib.fit_zoom(lat0, lat1, lon0, lon1, int(w / self.k), int(h / self.k))
+        if lat1 - lat0 < 1e-4 and lon1 - lon0 < 1e-4:
+            z = 16
+        self._center_on((lat0 + lat1) / 2, (lon0 + lon1) / 2, min(z, 17))
+
+    def fit_all(self) -> None:
+        self._fit(self.points)
+        self.redraw()
+
+    def zoom_at(self, d: int, x: Optional[float] = None, y: Optional[float] = None) -> None:
+        nz = max(tilelib.MIN_ZOOM, min(tilelib.MAX_ZOOM, self.z + d))
+        if nz == self.z:
+            return
+        w, h = self.map.winfo_width(), self.map.winfo_height()
+        if x is None:
+            x, y = w / 2, h / 2
+        # le point sous la souris reste en place
+        wx, wy = x - w / 2 + self.cx, y - h / 2 + self.cy
+        f = 2 ** (nz - self.z)
+        self.cx, self.cy = wx * f - (x - w / 2), wy * f - (y - h / 2)
+        self.z = nz
+        self.store.forget_pending()
+        self._hide_pop()
+        self.redraw()
+
+    # -- dessin ------------------------------------------------------------------------------
+    def _schedule_redraw(self, first: bool = False) -> None:
+        if first and self.map.winfo_width() > 50:
+            self._ready = True
+            self._fit(self.points)
+        if self._redraw_job is not None:
+            self.win.after_cancel(self._redraw_job)
+        self._redraw_job = self.win.after(40, self.redraw)
+
+    def _tile_image(self, z: int, x: int, y: int):
+        key = (z, x, y)
+        img = self._tile_imgs.get(key)
+        if img is not None:
+            return img
+        path = self.store.cached(z, x, y)
+        if not path:
+            return None
+        try:
+            with Image.open(path) as im:
+                pil = im.convert("RGB")
+            if self.ts != tilelib.TILE_SIZE:
+                pil = pil.resize((self.ts, self.ts), Image.LANCZOS)
+            img = ImageTk.PhotoImage(pil, master=self.map)
+        except Exception:
+            return None
+        if len(self._tile_imgs) > 400:
+            for old in list(self._tile_imgs)[:150]:
+                del self._tile_imgs[old]
+        self._tile_imgs[key] = img
+        return img
+
+    def redraw(self) -> None:
+        self._redraw_job = None
+        m = self.map
+        w, h = m.winfo_width(), m.winfo_height()
+        if w < 50 or not self._ready:
+            return
+        m.delete("all")
+        z, ts = self.z, self.ts
+        n = 2 ** z
+        left, top = self.cx - w / 2, self.cy - h / 2
+        if self.tiles_var.get():
+            tx0, tx1 = int(left // ts), int((left + w) // ts)
+            ty0, ty1 = max(0, int(top // ts)), min(n - 1, int((top + h) // ts))
+            for ty in range(ty0, ty1 + 1):
+                for tx in range(tx0, tx1 + 1):
+                    sx, sy = tx * ts - left, ty * ts - top
+                    img = self._tile_image(z, tx % n, ty)
+                    if img is not None:
+                        m.create_image(sx, sy, image=img, anchor="nw", tags=("tile",))
+                    else:
+                        m.create_rectangle(sx, sy, sx + ts, sy + ts, fill=COLORS["well"], outline=COLORS["card_border"],
+                                           tags=("tile",))
+                        self.store.request(z, tx % n, ty)
+        else:
+            self._draw_graticule(w, h)
+        self._draw_groups(w, h)
+        # attribution (obligatoire avec les tuiles OpenStreetMap)
+        if self.tiles_var.get():
+            text = tilelib.ATTRIBUTION
+            tw = self.app.font_small.measure(text) + px(12)
+            th = self.app.font_small.metrics("linespace") + px(4)
+            m.create_rectangle(w - tw, h - th, w, h, fill="#FFFFFF", outline="", stipple="gray75")
+            m.create_text(w - px(6), h - px(2), text=text, anchor="se", fill="#333333", font=self.app.font_small)
+        if self.tiles_var.get() and not self.store.online:
+            msg = "Fond de carte indisponible (pas de connexion) : seules les zones déjà vues s'affichent."
+            m.create_text(px(10), px(10), text=msg, anchor="nw", fill=COLORS["missing"], font=self.app.font_small)
+        self._update_sub()
+
+    def _draw_graticule(self, w: int, h: int) -> None:
+        m = self.map
+        lat_a, lon_a = self._latlon_at(0, 0)
+        lat_b, lon_b = self._latlon_at(w, h)
+        step = geo.grid_step(max(abs(lat_a - lat_b), abs(lon_b - lon_a)))
+        import math as _m
+        lon = _m.floor(lon_a / step) * step
+        while lon <= lon_b:
+            x, _y = self._screen(*[v / tilelib.TILE_SIZE for v in tilelib.to_world(0, lon, 0)])
+            m.create_line(x, 0, x, h, fill=COLORS["card_border"])
+            m.create_text(x + 3, h - 3, text=f"{lon:g}°", anchor="sw", fill=COLORS["faint"], font=self.app.font_badge)
+            lon += step
+        lat = _m.floor(lat_b / step) * step
+        while lat <= lat_a:
+            _x, y = self._screen(*[v / tilelib.TILE_SIZE for v in tilelib.to_world(lat, 0, 0)])
+            m.create_line(0, y, w, y, fill=COLORS["card_border"])
+            m.create_text(3, y - 2, text=f"{lat:g}°", anchor="sw", fill=COLORS["faint"], font=self.app.font_badge)
+            lat += step
+
+    def _draw_groups(self, w: int, h: int) -> None:
+        """Regroupe les photos visibles par cases de CELL points à l'écran, puis dessine un cercle par groupe."""
+        m = self.map
+        cell = px(self.CELL)
+        cells: dict = {}
+        margin = cell
+        for mx, my, p in self._merc:
+            sx, sy = self._screen(mx, my)
+            if -margin <= sx <= w + margin and -margin <= sy <= h + margin:
+                g = cells.setdefault((int(sx // cell), int(sy // cell)), [0.0, 0.0, []])
+                g[0] += sx
+                g[1] += sy
+                g[2].append(p)
+        self.groups = []
+        font = self.app.font_small
+        for sx_sum, sy_sum, pts in sorted(cells.values(), key=lambda g: len(g[2])):
+            nb = len(pts)
+            sx, sy = sx_sum / nb, sy_sum / nb
+            r = px(7) if nb == 1 else px(11) + min(px(16), 2.2 * nb ** 0.5 * UI_SCALE)
+            label = format_count(nb) if nb > 1 else ""
+            if label:
+                r = max(r, font.measure(label) / 2 + px(5))
+            sel = id(pts[0]) in self._sel_ids
+            m.create_oval(sx - r - px(3), sy - r - px(3), sx + r + px(3), sy + r + px(3),
+                          fill=COLORS["accent_soft"], outline="", stipple="gray50")
+            m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=COLORS["favorite"] if sel else COLORS["accent"],
+                          outline="#FFFFFF", width=max(2, px(2)))
+            if label:
+                m.create_text(sx, sy, text=label, fill="#FFFFFF", font=self.app.font_bold)
+            self.groups.append((sx, sy, r, pts))
+
+    def _group_at(self, x: float, y: float):
+        best = None
+        for g in self.groups:
+            d = ((g[0] - x) ** 2 + (g[1] - y) ** 2) ** 0.5
+            if d <= g[2] + px(3) and (best is None or d < best[0]):
+                best = (d, g)
+        return best[1] if best else None
+
+    def _poll_tiles(self) -> None:
+        if not self.win.winfo_exists():
+            return
+        got = False
+        try:
+            while True:
+                z, _x, _y = self.store.done.get_nowait()
+                got = got or z == self.z
+        except queue.Empty:
+            pass
+        if got and self._drag is None:
+            self._schedule_redraw()
+        self.win.after(150, self._poll_tiles)
+
+    def _toggle_tiles(self) -> None:
+        self.app.settings.map_tiles = bool(self.tiles_var.get())
+        self.app.settings.save()
+        self.redraw()
+
+    def _update_sub(self) -> None:
+        if self.tiles_var.get():
+            extra = (" Fond de carte : tuiles OpenStreetMap, téléchargées pour les zones affichées puis gardées en "
+                     "cache (les zones déjà vues restent disponibles hors ligne).")
+        else:
+            extra = " Carte locale sans fond : aucune donnée n'est envoyée sur Internet."
+        self.sub.config(text=self._sub_base + extra + f"  Zoom {self.z}.")
+
+    # -- souris ------------------------------------------------------------------------------
+    def _press(self, e) -> None:
+        self._drag = (e.x, e.y, self.cx, self.cy, False)
+        self._hide_pop()
+
+    def _drag_move(self, e) -> None:
+        if self._drag is None:
+            return
+        x0, y0, cx, cy, moved = self._drag
+        dx, dy = e.x - x0, e.y - y0
+        if not moved and abs(dx) + abs(dy) < px(4):
+            return
+        self.map.configure(cursor="fleur")
+        old = (self.cx, self.cy)
+        self.cx, self.cy = cx - dx, cy - dy
+        self.map.move("all", old[0] - self.cx, old[1] - self.cy)
+        self._drag = (x0, y0, cx, cy, True)
+
+    def _release(self, e) -> None:
+        drag, self._drag = self._drag, None
+        self.map.configure(cursor="")
+        if drag and drag[4]:
+            self.redraw()
+            return
+        g = self._group_at(e.x, e.y)
+        if g is not None:
+            self.open_group(g[3])
+
+    def _on_motion(self, e) -> None:
+        if self._drag is not None:
+            return
+        lat, lon = self._latlon_at(e.x, e.y)
+        self.coord.config(text=geo.format_coords(lat, lon))
+        g = self._group_at(e.x, e.y)
+        self.map.configure(cursor="hand2" if g else "")
+        if g is self._hover_group:
+            return
+        self._hover_group = g
+        if self._hover_job is not None:
+            self.win.after_cancel(self._hover_job)
+            self._hover_job = None
+        if g is None:
+            self._hover_job = self.win.after(350, self._maybe_hide_pop)
+        else:
+            self._hover_job = self.win.after(300, lambda: self._show_pop(g))
+
+    def _leave_map(self) -> None:
+        self._hover_group = None
+        if self._hover_job is not None:
+            self.win.after_cancel(self._hover_job)
+        self._hover_job = self.win.after(350, self._maybe_hide_pop)
+
+    # -- bulle de vignettes (survol) -----------------------------------------------------------
+    def _photos_for(self, pts: list, limit: int) -> list:
+        app = self.app
+        if app.mode == MODE_LIBRARY:
+            ids = [p.photo_id for p in pts if p.photo_id is not None][:limit]
+            return app._photos_of_view(View("ids", ids=tuple(ids))) if ids else []
+        keys = {p.key for p in pts}
+        return [ph for ph in app.photos.photos if path_key(ph.image_path) in keys][:limit]
+
+    def _group_name(self, pts: list) -> str:
+        places: dict = {}
+        for p in pts:
+            if p.place:
+                places[p.place] = places.get(p.place, 0) + 1
+        if places:
+            return max(places.items(), key=lambda kv: kv[1])[0]
+        lat = sum(p.lat for p in pts) / len(pts)
+        lon = sum(p.lon for p in pts) / len(pts)
+        return geo.format_coords(lat, lon)
+
+    def _maybe_hide_pop(self) -> None:
+        self._hover_job = None
+        if self._pop is None:
+            return
+        try:
+            px_, py_ = self.win.winfo_pointerxy()
+            wdg = self.win.winfo_containing(px_, py_)
+        except (tk.TclError, KeyError):
+            wdg = None
+        if wdg is not None and str(wdg).startswith(str(self._pop)):
+            return                    # la souris est dans la bulle : on la garde
+        if self._hover_group is None:
+            self._hide_pop()
+
+    def _hide_pop(self) -> None:
+        if self._pop_feeder is not None:
+            self._pop_feeder.cancel()
+            self._pop_feeder = None
+        if self._pop is not None:
+            try:
+                self._pop.destroy()
+            except tk.TclError:
+                pass
+            self._pop = None
+
+    def _show_pop(self, g) -> None:
+        self._hover_job = None
+        self._hide_pop()
+        sx, sy, r, pts = g
+        try:
+            photos = self._photos_for(pts, self.POP_MAX)
+        except (sqlite3.Error, AttributeError):
+            photos = []
+        if not photos:
+            return
+        size, gap, cols = px(40), px(4), 5
+        rows_visible = 2
+        pop = tk.Toplevel(self.win)
+        pop.wm_overrideredirect(True)
+        try:
+            pop.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        frame = tk.Frame(pop, bg=COLORS["panel"], highlightthickness=1, highlightbackground=COLORS["accent"],
+                         padx=px(8), pady=px(6))
+        frame.pack()
+        more = f" — {len(photos)} premières" if len(photos) < len(pts) else ""
+        tk.Label(frame, text=f"{self._group_name(pts)} · {plural(len(pts), 'photo')}{more}", font=self.app.font_small,
+                 fg=COLORS["text"], bg=COLORS["panel"], anchor="w").pack(fill="x")
+        tk.Label(frame, text="Clic : la photo en grand", font=self.app.font_small, fg=COLORS["muted"],
+                 bg=COLORS["panel"], anchor="w").pack(fill="x")
+        row = tk.Frame(frame, bg=COLORS["panel"])
+        row.pack(fill="both", pady=(px(4), 0))
+        nrows = (len(photos) + cols - 1) // cols
+        cw, ch = cols * (size + gap), min(nrows, rows_visible) * (size + gap)
+        c = tk.Canvas(row, width=cw, height=ch, bg=COLORS["panel"], highlightthickness=0)
+        c.pack(side="left")
+        if nrows > rows_visible:
+            sb = ttk.Scrollbar(row, orient="vertical", command=c.yview)
+            c.configure(yscrollcommand=sb.set)
+            sb.pack(side="left", fill="y")
+        c.configure(scrollregion=(0, 0, cw, nrows * (size + gap)))
+        for seq, d in (("<Button-4>", -1), ("<Button-5>", 1)):
+            c.bind(seq, lambda e, d=d: c.yview_scroll(d, "units"))
+        c.bind("<MouseWheel>", lambda e: c.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        c.configure(yscrollincrement=size + gap)
+        imgs: dict = {}
+        for k in range(len(photos)):
+            x, y = (k % cols) * (size + gap), (k // cols) * (size + gap)
+            c.create_rectangle(x, y, x + size, y + size, fill=COLORS["well"], outline="", tags=("ph", f"p{k}"))
+
+        def put(k, img):
+            x, y = (k % cols) * (size + gap), (k // cols) * (size + gap)
+            if img is None:
+                c.create_image(x + size // 2, y + size // 2, image=self.app.icons.get("image_off", 16, "faint"),
+                               tags=("ph", f"p{k}"))
+                return
+            tki = ImageTk.PhotoImage(img, master=c)
+            imgs[k] = tki
+            c.create_image(x + size // 2, y + size // 2, image=tki, tags=("ph", f"p{k}"))
+
+        def click(_e):
+            for t in c.gettags("current"):
+                if t.startswith("p") and t[1:].isdigit():
+                    self._hide_pop()
+                    self.open_photo(photos, int(t[1:]))
+                    return
+        c.tag_bind("ph", "<Button-1>", click)
+        c.tag_bind("ph", "<Enter>", lambda e: c.configure(cursor="hand2"))
+        c.tag_bind("ph", "<Leave>", lambda e: c.configure(cursor=""))
+        pop.bind("<Leave>", lambda e: self.win.after(300, self._maybe_hide_pop))
+        pop._imgs = imgs
+        pop.update_idletasks()
+        w, h = pop.winfo_reqwidth(), pop.winfo_reqheight()
+        rx = self.map.winfo_rootx() + int(sx + r) + px(6)
+        ry = self.map.winfo_rooty() + int(sy - h / 2)
+        sw, sh = pop.winfo_screenwidth(), pop.winfo_screenheight()
+        if rx + w > sw:
+            rx = self.map.winfo_rootx() + int(sx - r) - px(6) - w
+        ry = max(0, min(ry, sh - h))
+        pop.geometry(f"+{max(0, rx)}+{ry}")
+        self._pop = pop
+        self._pop_feeder = ThumbFeeder(self.app, c, photos, size, put)
+
+    # -- groupe choisi : zoom et vignettes 100 px ------------------------------------------------
+    def open_group(self, pts: list) -> None:
+        self._hide_pop()
+        lat0, lat1 = min(p.lat for p in pts), max(p.lat for p in pts)
+        lon0, lon1 = min(p.lon for p in pts), max(p.lon for p in pts)
+        w, h = self.map.winfo_width(), self.map.winfo_height()
+        z = tilelib.fit_zoom(lat0, lat1, lon0, lon1, int(w / self.k), int(h / self.k))
+        if lat1 - lat0 < 1e-4 and lon1 - lon0 < 1e-4:
+            z = max(self.z, 16)
+        z = max(self.z + 1, min(z, 17)) if self.z < 17 else self.z
+        self.store.forget_pending()
+        self._center_on((lat0 + lat1) / 2, (lon0 + lon1) / 2, z)
+        self.select_points(pts, self._group_name(pts))
+        self.redraw()
+
+    def select_points(self, pts: list, name: str) -> None:
+        self.sel_points = list(pts)
+        self._sel_ids = set(map(id, pts))
+        self.sel_name = name
+        self.coord.config(text=f"{name} — {plural(len(pts), 'photo')}")
+        self._fill_strip()
+
+    def _fill_strip(self) -> None:
+        if self._strip_feeder is not None:
+            self._strip_feeder.cancel()
+        c = self.strip
+        c.delete("all")
+        self._strip_imgs = {}
+        try:
+            photos = self._photos_for(self.sel_points, self.STRIP_MAX)
+        except (sqlite3.Error, AttributeError):
+            photos = []
+        self._strip_photos = photos
+        n = len(self.sel_points)
+        more = f" (les {len(photos)} premières)" if len(photos) < n else ""
+        self.strip_title.config(text=f"{self.sel_name} — {plural(n, 'photo')}{more}. Clic sur une vignette : la photo "
+                                     "en grand, avec ses détails et son emplacement sur le disque.")
+        size, gap = self.strip_px, px(8)
+        c.configure(scrollregion=(0, 0, max(1, len(photos) * (size + gap) + gap), size + px(12)))
+        c.xview_moveto(0)
+        for k in range(len(photos)):
+            x = gap + k * (size + gap)
+            c.create_rectangle(x, px(6), x + size, px(6) + size, fill=COLORS["well"], outline="", tags=("thumb", f"s{k}"))
+
+        def put(k, img):
+            x, y = gap + k * (size + gap), px(6)
+            if img is None:
+                c.create_image(x + size // 2, y + size // 2, image=self.app.icons.get("image_off", 24, "faint"),
+                               tags=("thumb", f"s{k}"))
+                return
+            tki = ImageTk.PhotoImage(img, master=c)
+            self._strip_imgs[k] = tki
+            c.create_image(x + size // 2, y + size // 2, image=tki, tags=("thumb", f"s{k}"))
+        self._strip_feeder = ThumbFeeder(self.app, c, photos, size, put)
+
+    def _strip_click(self, _e=None) -> None:
+        for t in self.strip.gettags("current"):
+            if t.startswith("s") and t[1:].isdigit():
+                self.open_photo(self._strip_photos, int(t[1:]))
+                return
+
+    def open_photo(self, photos: list, index: int) -> None:
+        """Visionneuse propre à la carte : la photo en grand, ses détails et son emplacement sur le disque."""
+        if not photos:
+            return
+        if self.app.mode == MODE_LIBRARY:
+            ids = [ph.id for ph in photos]
+        else:
+            pos = {id(ph): i for i, ph in enumerate(self.app.photos.photos)}
+            ids = [pos[id(ph)] for ph in photos if id(ph) in pos]
+        if self.viewer is None or not self.viewer.win.winfo_exists():
+            self.viewer = PhotoViewer(self.app)
+            self.viewer.detached = True
+        self.viewer.show(ids, index)
+
+    # -- liste de gauche -----------------------------------------------------------------------
     def rebuild(self) -> None:
         self.clusters = geo.clusters(self.points, self.level.get())
         self.tree.delete(*self.tree.get_children())
         for i, c in enumerate(self.clusters):
-            node = self.tree.insert("", "end", iid=f"c{i}", text=" " + c.name, values=(format_count(len(c.points)),),
-                                    image=self.app.icons.get("dot", 12, "accent"))
-            if c.places and len(c.places) > 1:
-                for name, n in sorted(c.places.items(), key=lambda kv: -kv[1])[:8]:
-                    self.tree.insert(node, "end", text=name, values=(format_count(n),))
+            self.tree.insert("", "end", iid=f"c{i}", text=" " + c.name, values=(format_count(len(c.points)),),
+                             image=self.app.icons.get("dot", 12, "accent"))
         self.selected = None
-        self.draw()
-
-    def draw(self) -> None:
-        c = self.map
-        c.delete("all")
-        w, h = c.winfo_width(), c.winfo_height()
-        if w < 50:
-            return
-        lat0, lat1, lon0, lon1 = self.box
-        step = geo.grid_step(max(lat1 - lat0, lon1 - lon0))
-        import math as _m
-        lat = _m.floor(lat0 / step) * step
-        while lat <= lat1:
-            x0, y = geo.project(lat, lon0, self.box, w, h)
-            x1, _ = geo.project(lat, lon1, self.box, w, h)
-            c.create_line(x0, y, x1, y, fill=COLORS["card_border"])
-            c.create_text(x0 + 4, y - 2, text=f"{lat:g}°", anchor="sw", fill=COLORS["faint"], font=self.app.font_badge)
-            lat += step
-        lon = _m.floor(lon0 / step) * step
-        while lon <= lon1:
-            x, y0 = geo.project(lat0, lon, self.box, w, h)
-            _, y1 = geo.project(lat1, lon, self.box, w, h)
-            c.create_line(x, y0, x, y1, fill=COLORS["card_border"])
-            c.create_text(x + 3, y0 - 3, text=f"{lon:g}°", anchor="sw", fill=COLORS["faint"], font=self.app.font_badge)
-            lon += step
-        if not self.points:
-            c.create_text(w // 2, h // 2, text="Aucune photo géolocalisée.\nAnalysez les métadonnées (Outils) si ce "
-                                               "n'est pas encore fait.", fill=COLORS["muted"], justify="center",
-                          font=self.app.font_big)
-            return
-        for p in self.points[:20000]:
-            x, y = geo.project(p.lat, p.lon, self.box, w, h)
-            c.create_oval(x - 2, y - 2, x + 2, y + 2, fill=COLORS["secondary"], outline="")
-        boxes: list = []
-        order = sorted(range(min(400, len(self.clusters))), key=lambda i: (i != self.selected, i))
-        for i in order:
-            cl = self.clusters[i]
-            x, y = geo.project(cl.lat, cl.lon, self.box, w, h)
-            r = 6 + min(18, 3 * len(cl.points) ** 0.5)
-            sel = i == self.selected
-            c.create_oval(x - r, y - r, x + r, y + r, fill=COLORS["accent_fill"] if sel else "",
-                          outline=COLORS["accent"], width=3 if sel else 2, tags=(f"c{i}",))
-            label = f"{cl.name} ({len(cl.points)})"
-            tw = self.app.font_small.measure(label)
-            bx = (x + r + 4, y - 9, x + r + 8 + tw, y + 9)
-            if (sel or i < 30) and not any(bx[0] < b[2] and b[0] < bx[2] and bx[1] < b[3] and b[1] < bx[3]
-                                           for b in boxes):
-                boxes.append(bx)
-                if sel:
-                    c.create_rectangle(*bx, fill=COLORS["panel"], outline=COLORS["accent"])
-                c.create_text(x + r + 6, y, text=label, anchor="w", fill=COLORS["text"],
-                              font=self.app.font_bold if sel else self.app.font_small)
-
-    def _hover(self, e) -> None:
-        if self.points:
-            lat, lon = geo.unproject(e.x, e.y, self.box, self.map.winfo_width(), self.map.winfo_height())
-            self.coord.config(text=geo.format_coords(lat, lon))
-
-    def _click(self, e) -> None:
-        items = self.map.find_overlapping(e.x - 3, e.y - 3, e.x + 3, e.y + 3)
-        for it in reversed(items):
-            for t in self.map.gettags(it):
-                if t.startswith("c") and t[1:].isdigit():
-                    self.tree.selection_set(t)
-                    self.tree.see(t)
-                    return
 
     def _on_tree(self, _e=None) -> None:
         sel = self.tree.selection()
         if not sel:
             return
-        iid = sel[0] if sel[0].startswith("c") else self.tree.parent(sel[0])
         try:
-            self.selected = int(iid[1:])
+            self.selected = int(sel[0][1:])
         except ValueError:
             return
         cl = self.clusters[self.selected]
-        self.coord.config(text=f"{cl.name} — centre {geo.format_coords(cl.lat, cl.lon)} — {plural(len(cl.points), 'photo')}")
-        self.draw()
+        if self._ready:
+            self.open_group(cl.points)
 
-    def _cluster(self):
-        if self.selected is None:
-            messagebox.showinfo("Carte", "Sélectionnez d'abord un lieu dans la liste ou sur la carte.", parent=self.win)
+    # -- actions -------------------------------------------------------------------------------
+    def _current_points(self) -> Optional[list]:
+        if not self.sel_points:
+            messagebox.showinfo("Carte", "Cliquez d'abord sur un groupe de la carte ou sur un lieu de la liste.",
+                                parent=self.win)
             return None
-        return self.clusters[self.selected]
+        return self.sel_points
 
     def show_grid(self) -> None:
-        cl = self._cluster()
-        if cl:
-            self.app.show_keys_in_grid({p.key for p in cl.points}, f"Lieu : {cl.name}")
+        pts = self._current_points()
+        if pts:
+            self.app.show_keys_in_grid({p.key for p in pts}, f"Lieu : {self.sel_name}")
 
     def copy_coords(self) -> None:
-        cl = self._cluster()
-        if cl:
+        pts = self._current_points()
+        if pts:
+            lat = sum(p.lat for p in pts) / len(pts)
+            lon = sum(p.lon for p in pts) / len(pts)
             self.win.clipboard_clear()
-            self.win.clipboard_append(f"{cl.lat:.6f}, {cl.lon:.6f}")
+            self.win.clipboard_append(f"{lat:.6f}, {lon:.6f}")
             self.app._set_status("Coordonnées copiées.")
 
     def open_osm(self) -> None:
-        cl = self._cluster()
-        if not cl:
+        pts = self._current_points()
+        if not pts:
             return
+        lat = sum(p.lat for p in pts) / len(pts)
+        lon = sum(p.lon for p in pts) / len(pts)
         if not messagebox.askyesno("Ouvrir OpenStreetMap",
                                    "Le navigateur va ouvrir openstreetmap.org à cette position :\n"
-                                   f"{geo.format_coords(cl.lat, cl.lon)}\n\nLes coordonnées seront donc envoyées à ce "
+                                   f"{geo.format_coords(lat, lon)}\n\nLes coordonnées seront donc envoyées à ce "
                                    "site. Continuer ?", parent=self.win):
             return
         try:
-            osutil.open_external(geo.osm_url(cl.lat, cl.lon))
+            osutil.open_external(geo.osm_url(lat, lon, max(10, min(self.z, 18))))
         except OSError as exc:
             messagebox.showerror("Carte", f"Impossible d'ouvrir le navigateur :\n{exc}", parent=self.win)
+
+    def close(self) -> None:
+        self._hide_pop()
+        for f in (self._strip_feeder,):
+            if f is not None:
+                f.cancel()
+        self.store.close()
+        if self.viewer is not None and self.viewer.win.winfo_exists():
+            self.viewer.win.destroy()
+        self.win.destroy()
 
 
 class SlideshowWindow:

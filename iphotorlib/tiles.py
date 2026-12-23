@@ -1,0 +1,158 @@
+"""Fond de carte OpenStreetMap (2.9.3) : tuiles 256 px en projection Web Mercator, sans Tkinter.
+
+- Les tuiles sont téléchargées depuis tile.openstreetmap.org en arrière-plan (2 connexions au plus,
+  comme le demandent les règles d'usage d'OpenStreetMap), avec un User-Agent qui identifie l'application.
+- Chaque tuile est conservée dans le cache d'iphotor (``<cache>/tuiles/z/x/y.png``) et n'est plus jamais
+  redemandée tant qu'elle a moins de TILE_MAX_AGE jours : une zone déjà vue reste affichable hors ligne.
+- Seules les tuiles des zones affichées sont demandées, jamais de téléchargement massif.
+- Données cartographiques © les contributeurs d'OpenStreetMap (licence ODbL) : la carte l'affiche.
+
+Ce module ne lit ni n'écrit jamais dans une bibliothèque : seulement dans son propre dossier de cache.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import queue
+import threading
+import time
+import urllib.error
+import urllib.request
+from typing import Optional
+
+TILE_SIZE = 256
+MIN_ZOOM, MAX_ZOOM = 1, 18
+TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+TILE_MAX_AGE = 30 * 86400
+ATTRIBUTION = "© les contributeurs d'OpenStreetMap"
+MAX_LAT = 85.05112878
+
+
+# -- projection Web Mercator (coordonnées « monde » en pixels au niveau de zoom z) -------------------
+
+def world_size(z: float) -> float:
+    return TILE_SIZE * (2 ** z)
+
+
+def to_world(lat: float, lon: float, z: float) -> tuple[float, float]:
+    lat = max(-MAX_LAT, min(MAX_LAT, lat))
+    n = world_size(z)
+    x = (lon + 180.0) / 360.0 * n
+    s = math.sin(math.radians(lat))
+    y = (0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)) * n
+    return x, y
+
+
+def from_world(x: float, y: float, z: float) -> tuple[float, float]:
+    n = world_size(z)
+    lon = x / n * 360.0 - 180.0
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+    return lat, lon
+
+
+def fit_zoom(lat0: float, lat1: float, lon0: float, lon1: float, w: int, h: int, pad: int = 40) -> int:
+    """Plus grand zoom entier où la zone [lat0, lat1] x [lon0, lon1] tient dans w x h."""
+    for z in range(MAX_ZOOM, MIN_ZOOM - 1, -1):
+        x0, y0 = to_world(lat1, lon0, z)
+        x1, y1 = to_world(lat0, lon1, z)
+        if x1 - x0 <= max(1, w - 2 * pad) and y1 - y0 <= max(1, h - 2 * pad):
+            return z
+    return MIN_ZOOM
+
+
+# -- cache et téléchargement ------------------------------------------------------------------------
+
+class TileStore:
+    """Tuiles en cache et file de téléchargement ; `done` reçoit (z, x, y) des tuiles arrivées."""
+
+    def __init__(self, cache_dir: str, user_agent: str, workers: int = 2):
+        self.dir = cache_dir
+        self.user_agent = user_agent
+        self.done: "queue.Queue[tuple[int, int, int]]" = queue.Queue()
+        self.online = True
+        self.error = ""
+        self._wanted: "queue.LifoQueue[tuple[int, int, int]]" = queue.LifoQueue()   # les plus récentes d'abord
+        self._pending: set = set()
+        self._failed: dict = {}
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        for k in range(workers):
+            threading.Thread(target=self._run, daemon=True, name=f"tuiles-{k}").start()
+
+    def path(self, z: int, x: int, y: int) -> str:
+        return os.path.join(self.dir, str(z), str(x), f"{y}.png")
+
+    def cached(self, z: int, x: int, y: int) -> Optional[str]:
+        p = self.path(z, x, y)
+        return p if os.path.isfile(p) else None
+
+    def request(self, z: int, x: int, y: int) -> None:
+        """Demande une tuile absente du cache (ignoré si déjà demandée ou en échec récent)."""
+        key = (z, x, y)
+        with self._lock:
+            if key in self._pending or time.time() - self._failed.get(key, 0) < 120:
+                return
+            self._pending.add(key)
+        self._wanted.put(key)
+
+    def forget_pending(self) -> None:
+        """Abandonne les demandes pas encore commencées (la vue a changé)."""
+        with self._lock:
+            try:
+                while True:
+                    self._pending.discard(self._wanted.get_nowait())
+            except queue.Empty:
+                pass
+
+    def close(self) -> None:
+        self._stop.set()
+        self.forget_pending()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                key = self._wanted.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            z, x, y = key
+            ok = False
+            try:
+                if not self.cached(z, x, y):
+                    self._download(z, x, y)
+                ok = True
+                self.online = True
+            except (urllib.error.URLError, OSError, ValueError) as exc:
+                self.online = False
+                self.error = str(getattr(exc, "reason", exc))
+            with self._lock:
+                self._pending.discard(key)
+                if not ok:
+                    self._failed[key] = time.time()
+            if ok:
+                self.done.put(key)
+
+    def _download(self, z: int, x: int, y: int) -> None:
+        req = urllib.request.Request(TILE_URL.format(z=z, x=x, y=y), headers={"User-Agent": self.user_agent})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = resp.read()
+        if not data.startswith(b"\x89PNG"):
+            raise ValueError("réponse inattendue du serveur de tuiles")
+        target = self.path(z, x, y)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = f"{target}.{threading.get_ident()}.part"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, target)
+
+    def prune(self, max_age: int = TILE_MAX_AGE) -> None:
+        """Supprime du cache les tuiles trop anciennes (appelé rarement)."""
+        limit = time.time() - max_age
+        for root, _dirs, files in os.walk(self.dir):
+            for name in files:
+                p = os.path.join(root, name)
+                try:
+                    if os.path.getmtime(p) < limit:
+                        os.remove(p)
+                except OSError:
+                    pass

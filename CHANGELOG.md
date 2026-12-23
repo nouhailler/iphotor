@@ -4,6 +4,40 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.9.2] — 2026-12-23
+
+### Modifié
+- **Carte refaite** :
+  - **fond OpenStreetMap** : tuiles téléchargées pour les zones affichées (2 connexions au plus,
+    application identifiée), gardées 30 jours dans le cache (`~/.cache/photoexplorer_iphoto/tuiles`) :
+    les zones déjà vues restent affichées hors ligne ; attribution « © les contributeurs
+    d'OpenStreetMap » ; case *Fond de carte OpenStreetMap* pour s'en passer (réglage `map_tiles`) ;
+  - **zoom** à la molette (autour de la souris), double-clic, touches + et −, boutons ; **déplacement**
+    en faisant glisser ; *Tout voir* ;
+  - **groupes recalculés selon le zoom** (cases de 60 points à l'écran) : plus d'empilement de cercles ;
+    nombre de photos dans chaque cercle ;
+  - **survol d'un groupe** : bulle de vignettes 40 × 40 (dix visibles, barre de défilement pour les
+    autres, 300 au plus) ;
+  - **clic sur un groupe** : zoom sur ce groupe (on reste dans iphotor) et vignettes 100 × 100 sous la
+    carte ; **clic sur une vignette** : la photo en grand dans une visionneuse propre à la carte ;
+  - les vignettes viennent du cache d'iphotor, ou du fichier si le disque est branché.
+- **Visionneuse** : nouvelle ligne « Sur le disque : … · Albums : dossier › album, … » pour retrouver
+  le fichier et ses albums.
+- Textes de l'accueil et du README : Internet ne sert qu'au fond de carte, désactivable.
+- **Ouvrir une bibliothèque** : les bibliothèques déjà ouvertes dans iphotor (indexées) et celles
+  jamais ouvertes se distinguent d'un coup d'œil : coche et texte normal pour les premières, avec la
+  date de leur index ; orange, gras et mention « (nouvelle) » pour les secondes ; gris pour les
+  inaccessibles ; vert pour l'actuelle. Une légende est affichée sous le titre.
+
+### Ajouté
+- **Carte consultable disque débranché** : la carte et ses coordonnées (cache `metadata.sqlite3`) ne
+  lisent jamais la bibliothèque ; les vignettes viennent du cache d'iphotor.
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application ni couverte par les tests.
+- Le fond de carte demande une connexion Internet pour les zones jamais vues (désactivable).
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.9.1] — 2026-12-23
 
 ### Corrigé

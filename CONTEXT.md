@@ -74,7 +74,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.8.1 | 23/12/2026 | `bc5fdc8` | accueil sur toute la largeur, boîtes de message et petites fenêtres à l'échelle ; release GitHub avec le `.deb` |
 | — | 23/12/2026 | `9f83c64` | échelle lue dans `Xft.dpi`, fenêtres ajustées à leur contenu |
 | 2.9.0 | 23/12/2026 | `e31e53e` | aller à une page, nuages de mots-clés et de commentaires (`iphotorlib/nuages.py`) ; release GitHub avec le `.deb` |
-| 2.9.1 | 23/12/2026 | voir `git log` | légendes des vignettes sur trois lignes mesurées sur le texte, bulle d'informations au survol ; release GitHub avec le `.deb` |
+| 2.9.1 | 23/12/2026 | `8faab81` | légendes des vignettes sur trois lignes mesurées sur le texte, bulle d'informations au survol ; release GitHub avec le `.deb` |
+| 2.9.2 | 23/12/2026 | voir `git log` | carte OpenStreetMap (zoom, vignettes, visionneuse), emplacement disque et albums dans la visionneuse, liste des bibliothèques en couleurs ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -407,7 +408,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.9.1)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.9.2)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -579,6 +580,48 @@ au survol dans une bulle. Fait (écrit, compile, **pas encore essayé**) :
   changement de vignette, au clic, au défilement, à `_clear_grid`, quand la souris entre dans la bulle.
 - À vérifier : lisibilité en clair et sombre, tailles de vignettes 100 à 400, chronologie, mode
   dossier ; la bulle ne reste jamais affichée (changement de page, fermeture de vue).
+
+### 8.1 sexies Liste des bibliothèques, carte OpenStreetMap (priorité 1, version 2.9.2)
+
+Demandes de l'auteur le 23/12 : distinguer dans *Ouvrir une bibliothèque* celles déjà chargées dans
+iphotor de celles jamais ouvertes ; garder la carte (analyse en cours sur 84 716 photos) consultable
+disque débranché, avec les vignettes. Constat : la carte n'a jamais lu la bibliothèque (coordonnées
+dans `metadata.sqlite3` du cache, dessin local, `open_map` sans test de disponibilité) ; elle n'avait
+simplement pas de vignettes. Fait (écrit, compile, **pas encore essayé**) :
+- `library_state(root)` → (`indexed` | `new` | `missing` | `invalid`, texte) ; « déjà ouverte · N
+  photos · index du JJ/MM/AAAA » (date du fichier `index.sqlite3`) ; `library_status` l'enveloppe.
+- `LibraryDialog._add` : étiquettes `current` (vert, coche), `indexed` (texte, coche), `new` (orange
+  `video`, gras, « (nouvelle) »), `disabled` (gris) ; légende sous le titre.
+- Carte : remplacée ensuite (voir ci-dessous).
+- À vérifier : couleurs en thème sombre.
+
+Retour de l'auteur sur la carte (capture, 44 857 photos géolocalisées) : il faut un fond OpenStreetMap,
+pouvoir zoomer (cercles empilés), une bulle de vignettes 40 × 40 au survol (une dizaine, défilement
+pour le reste), rester dans iphotor au clic (zoom + vignettes 100 × 100), puis la photo en grand avec
+ses détails et son emplacement sur le disque. Fait (écrit, compile, **pas encore essayé**) :
+- **Changement de principe** : iphotor n'utilisait jamais Internet. Le fond de carte télécharge des
+  tuiles depuis `tile.openstreetmap.org` (donc la zone regardée est connue du serveur). Demandé
+  explicitement par l'auteur ; désactivable (case dans la carte, réglage `map_tiles`, vrai par
+  défaut) ; textes de l'accueil (`accueil.py` : point du héros, carte « Travaillez localement »,
+  fonction *Carte*, liste *Confidentialité*) et du README corrigés en conséquence.
+- `iphotorlib/tiles.py` (sans Tk) : Web Mercator (`to_world`, `from_world`, `fit_zoom`), `TileStore`
+  (2 fils, `LifoQueue` : tuiles les plus récentes d'abord, `forget_pending` au zoom, échec mis de côté
+  2 min, `User-Agent: iphotor/<version> (+https://github.com/nouhailler/iphotor)`, contrôle de la
+  signature PNG, écriture `.part` puis `os.replace`, `prune` pour les tuiles de plus de 30 jours, pas
+  encore appelé). Règles OSM respectées : identification, cache, pas de téléchargement massif,
+  attribution affichée.
+- `GeoWindow` réécrite : tuiles agrandies `k = min(2, UI_SCALE)` (lisibles en HiDPI), centre `cx, cy`
+  en pixels « monde », glisser = `canvas.move` puis redessin au relâchement ; groupes par cases de
+  `px(60)` à l'écran ; `ThumbFeeder` (fil : cache puis fichier si disque branché) ; bulle `Toplevel`
+  (5 colonnes, 2 rangées visibles, défilement) gardée tant que la souris est dessus
+  (`winfo_containing`) ; `open_group` → zoom + `select_points` → bandeau 100 px ; `open_photo` →
+  `PhotoViewer` propre à la carte (`detached` : ne déplace pas la grille, ne prévient pas
+  `viewer_closed`) ; liste de gauche conservée (*Liste par* zone / secteur / lieu).
+- `PhotoViewer._location_text` : « Sur le disque : chemin (original sinon fichier) · Albums : dossier ›
+  album » (albums et albums intelligents, 6 au plus).
+- À vérifier : fluidité du glisser et du zoom avec 45 000 points ; tuiles en HiDPI ; hors ligne (zones
+  déjà vues, message) ; bulle qui ne reste pas affichée ; visionneuse de la carte ; mode dossier ;
+  test `test_accueil.py` (8 éléments de confidentialité, inchangé) ; appeler `prune` de temps en temps.
 
 Non traité : largeur des tuiles et taille des vignettes (200 px par défaut, réglable), icônes de la barre
 d'outils et des badges, et les autres dessins en pixels du canvas restent à l'échelle 1 (la hauteur des

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.9.1" src="https://img.shields.io/badge/version-2.9.1-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.9.2" src="https://img.shields.io/badge/version-2.9.2-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -27,7 +27,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 (1 à 10), ainsi que **n'importe quel dossier d'images** de l'ordinateur ou d'un disque externe.
 
 - 🔒 **Rien n'est jamais modifié** dans la bibliothèque ni dans le dossier consulté.
-- 📴 **Tout reste sur l'ordinateur** : aucun compte, aucun serveur, aucune connexion Internet.
+- 📴 **Tout reste sur l'ordinateur** : aucun compte, aucun serveur. Internet ne sert qu'au fond de
+  la carte (tuiles OpenStreetMap mises en cache), désactivable.
 - 🗂️ **Le classement d'origine est conservé** : albums, dossiers, événements, légendes,
   commentaires et notes.
 - 📋 **Partage** : les photos peuvent être copiées dans le presse-papiers ou vers un dossier.
@@ -36,7 +37,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.9.1**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.9.2**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -73,9 +74,12 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   chaque fenêtre s'ajuste à son contenu.
 - 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes, sans
   chevauchement ; une bulle au survol donne toutes les informations de la photo.
+- 🗺 **Carte refaite** (2.9.2) : fond OpenStreetMap (désactivable), zoom et déplacement, vignettes au
+  survol et au clic, photo en grand avec son emplacement sur le disque ; bibliothèques déjà ouvertes
+  et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
 
 > [!WARNING]
-> La 2.9.1 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> La 2.9.2 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
 > couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.8 — plein écran, écrans HiDPI, vidéos
@@ -143,7 +147,9 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 - chronologie par année, mois et jour ;
 - albums virtuels regroupant des photos de plusieurs sources, sans copie ;
 - détection des doublons (sans jamais rien supprimer) et comparaison de photos ;
-- statistiques, carte hors ligne des photos géolocalisées, diaporama, export CSV / JSON ;
+- statistiques, carte des photos géolocalisées sur fond OpenStreetMap (zoom à la molette, déplacement
+  à la souris, groupes recalculés selon le zoom, vignettes au survol et sous la carte, photo en grand
+  avec son emplacement sur le disque ; consultable disque débranché), diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
 </details>
@@ -192,10 +198,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.9.1_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.9.2_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.9.1_all.deb
+sudo apt install ./iphotor_2.9.2_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -231,7 +237,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.9.1. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.9.2. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -305,7 +311,9 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
 
 - **Plusieurs bibliothèques** : *Fichier › Ouvrir une bibliothèque…* (Ctrl+O) affiche les
   bibliothèques récentes et celles détectées sur les disques montés (`/media/<utilisateur>`,
-  `/mnt`, `~/Images`…), avec leur état (indexée ou non). Le bouton *Parcourir…* permet de
+  `/mnt`, `~/Images`…), avec leur état, en couleur : en vert la bibliothèque actuelle, en noir
+  avec une coche celles déjà ouvertes (indexées, avec la date de l'index), en orange et en gras
+  celles jamais ouvertes, en gris celles inaccessibles. Le bouton *Parcourir…* permet de
   choisir un dossier à la main. *Fichier › Bibliothèques récentes* donne un accès direct.
   Chaque bibliothèque a son propre index et son propre cache de miniatures, et l'application
   rouvre la dernière bibliothèque utilisée.
@@ -659,12 +667,13 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.9.1 | ✅ publié dans la [release v2.9.1](../../releases) |
+| 🐧 Paquet Debian 2.9.2 | ✅ publié dans la [release v2.9.2](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
 | 🔢 Aller à une page, ☁ nuages | ⚠ publié en 2.9.0 pour essai, **pas encore essayé** |
 | 🏷 Légendes des vignettes, bulle de survol | ⚠ publié en 2.9.1 pour essai, **pas encore essayé** |
+| 🗺 Carte OpenStreetMap, liste des bibliothèques | ⚠ publié en 2.9.2 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |

@@ -23,7 +23,7 @@ HERO_SUBTITLE = ("Explorez, retrouvez, comparez et organisez vos souvenirs photo
 HERO_POINTS = (
     "Bibliothèques iPhoto et Photos lues sans macOS",
     "Lecture seule : vos originaux ne sont jamais modifiés",
-    "Tout reste sur votre ordinateur, sans compte ni Internet",
+    "Tout reste sur votre ordinateur, sans compte",
 )
 
 CTA_TITLE = "Vos souvenirs méritent d'être retrouvés."
@@ -62,7 +62,7 @@ WHY = (
     Item("library", "Centralisez vos sources",
          "Parcourez plusieurs bibliothèques et dossiers sans devoir déplacer vos photos."),
     Item("cloud_off", "Travaillez localement",
-         "Aucun compte, aucun serveur et aucune connexion Internet nécessaires au fonctionnement normal."),
+         "Aucun compte ni serveur. Internet ne sert qu'au fond de la carte (OpenStreetMap), désactivable."),
     Item("search", "Retrouvez facilement vos souvenirs",
          "Recherche multicritère, chronologie, tags, favoris et albums intelligents."),
     Item("chart", "Analysez votre collection",
@@ -95,7 +95,7 @@ FAMILIES = (
         Item("chart", "Statistiques photographiques",
              "Répartitions par date, appareil, objectif, format.", "stats", "Ouvrir"),
         Item("pin", "Carte des photos géolocalisées",
-             "Carte locale, sans connexion, des photos qui ont des coordonnées.", "map", "Ouvrir"),
+             "Carte OpenStreetMap des photos qui ont des coordonnées, avec zoom et vignettes.", "map", "Ouvrir"),
     )),
     Family("organiser", "Organiser", "Classer sans toucher aux originaux", "album", "favorite", (
         Item("heart", "Favoris", "Marquez vos photos préférées d'un clic ou de la touche F."),
@@ -149,7 +149,7 @@ PRIVACY = (
     "Lecture seule des bibliothèques sources",
     "Aucune modification des originaux",
     "Aucune suppression de photos",
-    "Aucun serveur distant",
+    "Aucune photo envoyée (seul le fond de carte est téléchargé)",
     "Aucune synchronisation cloud",
     "Index et miniatures conservés localement",
     "Favoris, tags et notes enregistrés séparément des photothèques",
