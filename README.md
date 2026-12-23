@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.15.0" src="https://img.shields.io/badge/version-2.15.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.15.1" src="https://img.shields.io/badge/version-2.15.1-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -37,7 +37,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.15.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.15.1**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -74,6 +74,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   chaque fenêtre s'ajuste à son contenu.
 - 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes, sans
   chevauchement ; une bulle au survol donne toutes les informations de la photo.
+- 🔖 **Légende des pastilles** (2.15.1) au-dessus de la grille ; les menus *Ouvrir ▾* et
+  *Audit ▾* se referment de nouveau d'un clic ailleurs.
 - 🗂 **Écran principal allégé** (2.15.0) : menus *Ouvrir ▾* et *Audit ▾*, défilement continu,
   pastilles RAW / GPS, commandes au survol (📍 M, favori, sélection), Espace en plein écran,
   fichiers introuvables comptés et retrouvables, lecture seule expliquée.
@@ -95,7 +97,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
 
 > [!WARNING]
-> La 2.15.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> La 2.15.1 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
 > couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.8 — plein écran, écrans HiDPI, vidéos
@@ -232,10 +234,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.15.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.15.1_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.15.0_all.deb
+sudo apt install ./iphotor_2.15.1_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -271,7 +273,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.15.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.15.1. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -385,7 +387,10 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   titre. Sur la photo : **VIDÉO**, **RAW** ou **RAW+JPG**, une épingle si elle est géolocalisée,
   la note et le favori. **Au survol** : une case pour la sélectionner, un cœur pour le favori et
   une pastille **📍 M** qui ouvre ses photos proches sur la carte ; la barre d'état rappelle les
-  touches (**M** carte, **Espace** aperçu plein écran, **F** favori). Une bulle donne toutes les
+  touches (**M** carte, **Espace** aperçu plein écran, **F** favori). Une **légende des
+  pastilles** au-dessus de la grille montre chacune avec son sens (*Masquer ×*, ou *Affichage ›
+  Légende des pastilles des vignettes*) ; survoler une pastille cliquable affiche aussi son rôle
+  dans la barre d'état. Une bulle donne toutes les
   informations (date et heure, événement, note, tags, commentaire). Un bandeau rouge « Fichier
   introuvable » signale une photo absente du disque.
 - **En-tête allégé** (2.15) : *Ouvrir ▾* regroupe bibliothèque, dossier et bibliothèques
@@ -721,7 +726,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.15.0 | ✅ publié dans la [release v2.15.0](../../releases) |
+| 🐧 Paquet Debian 2.15.1 | ✅ publié dans la [release v2.15.1](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -734,6 +739,7 @@ python3 video/capture/capturer.py
 | 🧭 Itinéraire sur la carte, période au jour près | ⚠ publié en 2.13.0 pour essai, **pas encore essayé** |
 | 🧹 Itinéraire nettoyé, lecture, survol croisé | ⚠ publié en 2.14.0 pour essai, **pas encore essayé** |
 | 🗂 Écran principal allégé, pastilles, raccourcis | ⚠ publié en 2.15.0 pour essai, **pas encore essayé** |
+| 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |

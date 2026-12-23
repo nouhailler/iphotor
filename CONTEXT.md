@@ -81,7 +81,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.12.0 | 23/12/2026 | `7ab1e9d` | noms de lieux GeoNames hors ligne (accordéon pays › région › ville), retour sur la carte après une photo ; release GitHub avec le `.deb` |
 | 2.13.0 | 23/12/2026 | `ddb57a8` | itinéraire sur la carte (une étape par jour), période au jour près, itinéraire de la vue affichée ; release GitHub avec le `.deb` |
 | 2.14.0 | 23/12/2026 | `7dd7ed9` | itinéraire par arrêts et selon le zoom, puces J1…Jn, lecture, survol croisé, groupes discrets et fusionnés, fond atténué ; release GitHub avec le `.deb` |
-| 2.15.0 | 23/12/2026 | voir `git log` | menus Ouvrir et Audit, défilement continu par défaut, légendes non répétées, pastilles RAW / GPS, commandes au survol, Espace, R, compteur du panier, fichiers introuvables comptés et retrouvables, lecture seule expliquée ; release GitHub avec le `.deb` |
+| 2.15.0 | 23/12/2026 | `640c7ab` | menus Ouvrir et Audit, défilement continu par défaut, légendes non répétées, pastilles RAW / GPS, commandes au survol, Espace, R, compteur du panier, fichiers introuvables comptés et retrouvables, lecture seule expliquée ; release GitHub avec le `.deb` |
+| 2.15.1 | 23/12/2026 | voir `git log` | légende des pastilles, aide au survol des pastilles, menus qui se referment au clic extérieur ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -414,7 +415,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.15.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.15.1)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -785,6 +786,19 @@ lecture seule, rendre la touche M visible. Fait (écrit, compile, **pas encore e
 - Non fait : rotation dans la grille ; RAW+JPG en mode dossier (paires de fichiers voisins).
 - À vérifier : fluidité du survol (redessin de deux vignettes) ; durée de la vérification des
   introuvables sur un disque lent ; Espace quand le focus est dans une liste déroulante.
+
+### 8.1 terdecies Légende des pastilles, menus qui se referment (priorité 1, version 2.15.1)
+
+Retour de l'auteur sur la 2.15 : sens des pastilles inconnu ; menus *Ouvrir ▾* et *Audit ▾*
+restant ouverts par-dessus les autres fenêtres. Fait (écrit, compile, **pas encore essayé**) :
+- Menus : plus de `grab_release()` après `tk_popup` (sous X11 il supprimait la fermeture au clic
+  extérieur) ; corrigé dans `_popup_under` et dans les cinq menus du clic droit.
+- `legend_bar` (canevas au-dessus de la grille), `_draw_tile_legend` (pastilles réelles, retour à
+  la ligne selon la largeur, *Masquer ×*), `show_tile_legend`, réglage `tile_legend`, entrée du
+  menu *Affichage*.
+- `HOT_HELP` et `_hot_hint` : rôle de la pastille survolée dans la barre d'état.
+- À vérifier : fermeture des menus au clic extérieur et par Échap ; légende sur deux lignes en
+  fenêtre étroite ; thème sombre.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 

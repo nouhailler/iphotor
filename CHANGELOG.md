@@ -4,6 +4,29 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.15.1] — 2026-12-23
+
+Retour sur la 2.15 : sens des pastilles inconnu ; les menus *Ouvrir ▾* et *Audit ▾* ne se
+refermaient plus.
+
+### Corrigé
+- Les menus *Ouvrir ▾*, *Audit ▾* et *⋯* (fichiers introuvables), ainsi que les menus du clic
+  droit, se referment de nouveau d'un clic ailleurs : la capture de la souris était relâchée juste
+  après leur ouverture.
+
+### Ajouté
+- **Légende des pastilles** au-dessus de la grille : chaque pastille réelle avec son sens (case,
+  sélectionnée, cœur, favori, 📍 M, géolocalisée, format, note, Espace) ; *Masquer ×* ou
+  *Affichage › Légende des pastilles des vignettes*.
+- Au survol d'une pastille cliquable (case, cœur, 📍 M), la barre d'état dit ce qu'elle fait.
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- Pas de rotation dans la grille (R seulement dans la visionneuse) ; pas de pastille RAW+JPG en
+  mode dossier.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.15.0] — 2026-12-23
 
 Retour sur l'écran principal (capture de la recherche « Cáceres ») : en-tête chargé, pagination,

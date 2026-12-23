@@ -149,7 +149,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.15.0"
+APP_VERSION = "2.15.1"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1232,6 +1232,7 @@ class Settings:
         self.thumb_size: int = THUMB_SIZE
         self.continuous: bool = True         # 2.15 : défilement continu par défaut
         self.toolbar: bool = True
+        self.tile_legend: bool = True        # 2.15.1 : légende des pastilles au-dessus de la grille
         self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
         self.offline_thumbs: bool = True     # 2.7 : préparer toutes les vignettes (consultation hors ligne)
         self.map_tiles: bool = True          # 2.9.3 : fond de carte OpenStreetMap (tuiles mises en cache)
@@ -1272,6 +1273,7 @@ class Settings:
             self.library_sort = _as_str(data.get("library_sort"))
             self.continuous = bool(data.get("continuous", True)) if "continuous_215" in data else True
             self.toolbar = bool(data.get("toolbar", True))
+            self.tile_legend = bool(data.get("tile_legend", True))
             self.home_startup = bool(data.get("home_startup", False))
             self.offline_thumbs = bool(data.get("offline_thumbs", True))
             self.map_tiles = bool(data.get("map_tiles", True))
@@ -1302,6 +1304,7 @@ class Settings:
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
                            "thumb_size": self.thumb_size, "continuous": self.continuous, "continuous_215": True,
                            "toolbar": self.toolbar, "home_startup": self.home_startup,
+                           "tile_legend": self.tile_legend,
                            "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles,
                            "map_radius_km": self.map_radius_km, "map_days": self.map_days,
                            "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted},
@@ -10145,6 +10148,9 @@ class MainWindow:
                                command=lambda: self.set_theme("dark" if self.theme_var.get() else "light"))
         self.toolbar_var = tk.BooleanVar(value=self.settings.toolbar)
         m_view.add_checkbutton(label="Barre d'outils", variable=self.toolbar_var, command=self.toggle_toolbar)
+        self.legend_var = tk.BooleanVar(value=self.settings.tile_legend)
+        m_view.add_checkbutton(label="Légende des pastilles des vignettes", variable=self.legend_var,
+                               command=lambda: self.show_tile_legend(self.legend_var.get()))
         m_view.add_separator()
         m_view.add_command(label="Chronologie", command=lambda: self._select_tree_entry("timeline"))
         self.continuous_var = tk.BooleanVar(value=self.settings.continuous)
@@ -10502,6 +10508,14 @@ class MainWindow:
         grid_frame = ttk.Frame(content, style="Bg.TFrame")
         grid_frame.pack(side="top", fill="both", expand=True)
         self.grid_frame = grid_frame
+        # Légende des pastilles posées sur les vignettes (2.15.1)
+        self.legend_bar = tk.Canvas(content, bg=COLORS["bg"], highlightthickness=0, height=px(30))
+        self.legend_bar.bind("<Configure>", lambda e: self._draw_tile_legend())
+        self.legend_bar.tag_bind("close", "<Button-1>", lambda e: self.show_tile_legend(False))
+        self.legend_bar.tag_bind("close", "<Enter>", lambda e: self.legend_bar.configure(cursor="hand2"))
+        self.legend_bar.tag_bind("close", "<Leave>", lambda e: self.legend_bar.configure(cursor=""))
+        if self.settings.tile_legend:
+            self.legend_bar.pack(side="top", fill="x", before=grid_frame, padx=(SPACE_XL, SPACE_L))
         self.canvas = tk.Canvas(grid_frame, bg=COLORS["bg"], highlightthickness=0)
         gsb = ttk.Scrollbar(grid_frame, orient="vertical", command=self.canvas.yview,
                             style="Grid.Vertical.TScrollbar")
@@ -10631,10 +10645,7 @@ class MainWindow:
             self.toolbar_sep.pack_forget()
 
     def _popup_under(self, menu: tk.Menu, widget) -> None:
-        try:
-            menu.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height())
-        finally:
-            menu.grab_release()
+        menu.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height())
 
     def _post_open_menu(self, widget) -> None:
         m = tk.Menu(widget, tearoff=False)
@@ -12030,6 +12041,8 @@ class MainWindow:
 
     def _layout(self) -> None:
         """Dessine (ou redessine) toutes les vignettes de la page."""
+        if getattr(self, "legend_bar", None) is not None and self.legend_bar.winfo_ismapped():
+            self._draw_tile_legend()
         self._layout_job = None
         self.canvas.delete("all")
         self._hot = {}
@@ -12393,6 +12406,78 @@ class MainWindow:
         self.canvas.configure(cursor="hand2" if i is not None else "")
 
     HOVER_KEYS = "M : photos proches sur la carte   ·   Espace : aperçu plein écran   ·   F : favori"
+    HOT_HELP = {"check": "Case : sélectionner ou désélectionner cette photo (comme Ctrl+clic)",
+                "fav": "Cœur : ajouter cette photo aux favoris d'iphotor, ou l'en retirer (touche F)",
+                "map": "📍 M : ouvrir la carte sur les photos prises près de celle-ci (touche M)"}
+
+    def show_tile_legend(self, on: bool) -> None:
+        self.settings.tile_legend = bool(on)
+        self.settings.save()
+        self.legend_var.set(bool(on))
+        if on:
+            if not self.legend_bar.winfo_ismapped():
+                self.legend_bar.pack(side="top", fill="x", before=self.grid_frame, padx=(SPACE_XL, SPACE_L))
+            self._draw_tile_legend()
+        else:
+            self.legend_bar.pack_forget()
+            self._set_status("Légende masquée — Affichage › Légende des pastilles des vignettes pour la retrouver.")
+
+    def _draw_tile_legend(self) -> None:
+        """Pastilles réelles suivies de leur sens, sur une ou plusieurs lignes selon la largeur."""
+        c = self.legend_bar
+        c.delete("all")
+        width = max(200, c.winfo_width())
+        fb, fs = self.font_badge, self.font_small
+        ph = max(20, fb.metrics("linespace") + 4)
+        row_h = max(26, ph) + px(8)
+
+        def pill(text, color="#10141B", alpha=170, pin=False):
+            def draw(x, y):
+                w = (ph if pin else 0) + (fb.measure(text) + (6 if pin else 16) if text else 0)
+                w = max(w, ph)
+                c.create_image(x, y, image=self.pill_image(w, ph, color, alpha), anchor="w")
+                tx = x + 8
+                if pin:
+                    c.create_image(x + ph // 2, y, image=self.icons.get("pin", 11, "white"))
+                    tx = x + ph - 2
+                if text:
+                    c.create_text(tx, y, text=text, fill=COLORS["star"] if text.startswith("★") else "#FFFFFF",
+                                  font=fb, anchor="w")
+                return w
+            return draw
+
+        def image(img):
+            def draw(x, y):
+                c.create_image(x, y, image=img, anchor="w")
+                return 26
+            return draw
+        items = [(image(self.badge_uncheck()), "sélectionner"),
+                 (image(self.badge_check()), "sélectionnée"),
+                 (image(self.badge_image("heart", "muted")), "ajouter aux favoris (F)"),
+                 (image(self.badge_image("heart_fill", "favorite")), "favori"),
+                 (pill("M", COLORS["accent_fill"], 210, pin=True), "photos proches sur la carte (M)"),
+                 (pill("", pin=True), "géolocalisée"),
+                 (pill("RAW+JPG"), "format : RAW, RAW+JPG, VIDÉO"),
+                 (pill("★★★"), "note"),
+                 (None, "Espace : aperçu plein écran")]
+        x, y = 0, row_h // 2
+        title = "Sur les vignettes :"
+        c.create_text(x, y, text=title, font=self.font_bold, fill=COLORS["text"], anchor="w")
+        x += self.font_bold.measure(title) + px(12)
+        close_w = fs.measure("Masquer ×") + px(12)
+        for draw, text in items:
+            need = (px(34) if draw else 0) + fs.measure(text) + px(18)
+            if x + need > width - close_w and x > 0:
+                x, y = px(12), y + row_h
+            if draw is not None:
+                x += draw(x, y) + px(6)
+            c.create_text(x, y, text=text, font=fs, fill=COLORS["muted"], anchor="w")
+            x += fs.measure(text) + px(18)
+        c.create_text(width - 2, row_h // 2, text="Masquer ×", font=fs, fill=COLORS["accent"], anchor="e",
+                      tags=("close",))
+        h = y + row_h // 2 + px(4)
+        if int(c.cget("height")) != h:
+            c.configure(height=h)
 
     def _tile_look(self, i: int) -> str:
         if self.current_index == self.page_no * PAGE_SIZE + i:
@@ -12413,11 +12498,29 @@ class MainWindow:
 
     def _on_canvas_motion(self, event) -> None:
         i = self._index_at(event)
-        if i == self.hover_index:
+        if i != self.hover_index:
+            self._hot_zone = None
+            self._set_hover(i)
+            self._tile_status = self.status_var.get()
+            if i is not None and self.view.kind != "timeline":       # bulle seulement à la souris (2.9.1)
+                self._tip_job = self.root.after(self.TILE_TIP_DELAY, lambda k=i: self._show_tile_tip(k))
+        self._hot_hint(i, event)
+
+    def _hot_hint(self, i: Optional[int], event) -> None:
+        """Survol d'une pastille cliquable : son rôle dans la barre d'état (2.15.1)."""
+        zone = None
+        if i is not None:
+            cx, cy = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+            zone = next((a for x0, y0, x1, y1, a in self._hot.get(i, ()) if x0 <= cx <= x1 and y0 <= cy <= y1),
+                        None)
+        if zone == getattr(self, "_hot_zone", None):
             return
-        self._set_hover(i)
-        if i is not None and self.view.kind != "timeline":       # bulle seulement à la souris (2.9.1)
-            self._tip_job = self.root.after(self.TILE_TIP_DELAY, lambda k=i: self._show_tile_tip(k))
+        self._hot_zone = zone
+        if zone is not None:
+            self._hide_tile_tip()
+            self.status_var.set(self.HOT_HELP[zone])
+        elif i is not None:
+            self.status_var.set(getattr(self, "_tile_status", ""))
 
     def _on_canvas_click(self, event) -> None:
         self._hide_tile_tip()
@@ -13068,10 +13171,7 @@ class MainWindow:
             if self.mode == MODE_COLLECTIONS and self.view.kind == "valbum" and p.ref:
                 m.add_command(label="  Retirer de l'album virtuel (le fichier reste intact)",
                               command=lambda: self._valbum_remove_one(p))
-        try:
-            m.tk_popup(x, y)
-        finally:
-            m.grab_release()
+        m.tk_popup(x, y)
 
     def _toggle_photo_selection(self, p: Photo) -> None:
         k = self.photo_key(p)
@@ -13144,7 +13244,6 @@ class MainWindow:
                 m.add_command(label="  Copier la liste des fichiers introuvables",
                               command=self._copy_missing_list)
             m.tk_popup(event.x_root, event.y_root)
-            m.grab_release()
             return
         if self.mode == MODE_FOLDER:
             ok = iid.startswith("f:") or iid in ("fav", "adv") or iid.startswith("tag:")
@@ -13167,10 +13266,7 @@ class MainWindow:
                           image=self.icons.get("tag", 16), compound="left")
             m.add_command(label=f"Retirer le tag « {name} » de toutes les photos",
                           command=lambda: self.delete_tag(name))
-        try:
-            m.tk_popup(event.x_root, event.y_root)
-        finally:
-            m.grab_release()
+        m.tk_popup(event.x_root, event.y_root)
 
     def delete_tag(self, name: str) -> None:
         scope = self._scope()
@@ -14309,10 +14405,7 @@ class MainWindow:
             m.add_separator()
             m.add_command(label="  Supprimer la recherche", command=lambda: (self.collections.delete_search(sid),
                                                                              self.refresh_smart_entries()))
-        try:
-            m.tk_popup(x, y)
-        finally:
-            m.grab_release()
+        m.tk_popup(x, y)
 
     # -- chronologie ---------------------------------------------------------------------------
     def _timeline_data(self) -> "tl.Timeline":
@@ -14532,10 +14625,7 @@ class MainWindow:
             m.add_separator()
             m.add_command(label="  Supprimer l'album (les photos ne sont pas supprimées)",
                           command=lambda: self._delete_valbum(aid))
-        try:
-            m.tk_popup(x, y)
-        finally:
-            m.grab_release()
+        m.tk_popup(x, y)
 
     def new_valbum(self) -> None:
         d = TextDialog(self, self.root, "Nouvel album virtuel", "Nouvel album virtuel", "Nom de l'album",
