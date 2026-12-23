@@ -69,7 +69,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | — | 21/12/2026 | `f1fb53d` | mode dossier : sous-dossiers toujours inclus à l'ouverture |
 | 2.6.0 | 21/12/2026 | `d152557` | panneau gauche en accordéon ; release GitHub avec le `.deb` (pas d'archive Windows) |
 | — | 21-22/12/2026 | `20544f8` et suivants | documentation : état du projet, reste à faire, README remis en forme |
-| 2.7.0 | 23/12/2026 | voir `git log` | vignettes conservées hors ligne, dernier emplacement connu dans la visionneuse ; release GitHub avec le `.deb` |
+| 2.7.0 | 23/12/2026 | `3c5ba90` | vignettes conservées hors ligne, dernier emplacement connu dans la visionneuse ; release GitHub avec le `.deb` |
+| 2.8.0 | 23/12/2026 | voir `git log` | fenêtre maximisée, mise à l'échelle HiDPI (`UI_SCALE`), accueil pleine largeur, lecture des vidéos avec VLC ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -402,7 +403,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.7.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.8.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -469,6 +470,46 @@ v2.7.0). À vérifier :
   la taille et la date du fichier sont connues (clé du cache des dossiers : chemin + taille + date) ;
   une image d'album virtuel devenue introuvable n'a donc pas d'aperçu. Le mode dossier ne peut de
   toute façon pas lister un dossier débranché.
+
+### 8.1 ter Plein écran, écrans HiDPI et lecture des vidéos (priorité 1, version 2.8.0)
+
+Demande de l'auteur le 23/12 en essayant la 2.7.0 : fenêtre en plein écran, utiliser la largeur de
+l'écran (accueil et autres fenêtres, qu'il fallait étirer), lire les vidéos avec VLC ou le lecteur
+par défaut. Cause trouvée : son bureau (Wayland, écran 3072x1920) déclare `Xft.dpi: 192`. Les polices
+en points sont donc rendues deux fois plus grandes, alors que `tk scaling` reste à 96 ppp et que
+toutes les dimensions fixes en pixels (fenêtres, marges, largeur de l'accueil, hauteur des lignes)
+restaient à l'échelle 1.
+
+Fait (écrit, compile, **pas encore essayé**) :
+- `measure_ui_scale` compare la hauteur de ligne d'une police de 10 pt à celle de la même police à
+  13 px (arrondi au quart, entre 1 et 3) ; `UI_SCALE` est fixé dans `setup_fonts`. `px(v)` met une
+  dimension à l'échelle ; `fit_window(win, w, h, min_w, min_h)` dimensionne une fenêtre secondaire
+  (limitée à 94 % x 90 % de l'écran).
+- Fenêtre principale maximisée (`maximize_window` : `-zoomed` sous Linux, `state("zoomed")` sous
+  Windows), taille de repli 90 % de l'écran.
+- Mis à l'échelle : les 7 fenêtres à taille fixe, les minimums de la visionneuse et de la carte,
+  les `wraplength`, les largeurs de colonnes des listes et des panneaux, `rowheight` et `indent` des
+  arbres, la fenêtre de suggestion des tags, les pastilles de la visionneuse.
+- Accueil : `MAX_W` passe à 1 440 (avant mise à l'échelle) ; les 188 constantes de `redraw` ont été
+  converties par un script (module `tokenize`) en `px(...)`, sauf nombres de colonnes, diviseurs et
+  multiplicateurs ; les aides (`_box`, `_chip`, `_icon`, `_button`, `_buttons`, `_section_head`,
+  `_capture`) aussi. La ligne de version est placée sous le titre mesuré (elle le chevauchait).
+- Vidéos : `osutil.video_player()` / `open_video()` (VLC, y compris `Program Files\VideoLAN` sous
+  Windows, sinon `open_external`) ; visionneuse : bouton ▶ au centre (`play_overlay`, étiquette
+  `play`), touche Entrée, `_video_file` (original d'abord, extension vidéo de préférence).
+
+À vérifier :
+- [ ] démarrage maximisé ; restaurer la fenêtre donne 90 % de l'écran ;
+- [ ] accueil large, sans chevauchement, en clair et en sombre, puis fenêtre réduite (1, 2, 3 colonnes) ;
+- [ ] chaque fenêtre secondaire s'ouvre assez grande (recherche avancée, doublons, statistiques,
+      carte, albums virtuels, diagnostic, informations EXIF, copie, tags, notes) ;
+- [ ] listes : texte non coupé en hauteur ; panneau gauche plus large ;
+- [ ] vidéo : ▶ et Entrée lancent VLC ; double-clic sur ▶ ne zoome pas ; vidéo introuvable : message ;
+- [ ] sur un écran ordinaire (Xft.dpi 96, ou Windows à 100 %) : `UI_SCALE` = 1, rien ne change ;
+- [ ] tests à adapter : ceux qui vérifient des tailles en pixels (accueil 900x560, barre d'outils).
+
+Non traité : la grille des vignettes (taille des cellules, pastilles « VIDÉO » et notes), la barre
+d'outils et les autres dessins en pixels du canvas restent à l'échelle 1.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 

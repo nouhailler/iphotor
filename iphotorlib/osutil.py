@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -111,6 +112,33 @@ def open_external(target: str) -> None:
         return
     cmd = ["open", target] if IS_MAC else ["xdg-open", target]
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def video_player() -> Optional[str]:
+    """Chemin de VLC s'il est installé (lit tous les formats des photothèques Apple), sinon None."""
+    found = shutil.which("vlc")
+    if found:
+        return found
+    if IS_WINDOWS:
+        for base in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", "")):
+            exe = os.path.join(base, "VideoLAN", "VLC", "vlc.exe") if base else ""
+            if exe and os.path.isfile(exe):
+                return exe
+    return None
+
+
+def open_video(path: str) -> str:
+    """Lit une vidéo avec VLC s'il est installé, sinon avec le lecteur par défaut ; renvoie son nom.
+
+    Le fichier est seulement lu : le lecteur est lancé à part, iphotor ne l'attend pas.
+    """
+    vlc = video_player()
+    if vlc:
+        subprocess.Popen([vlc, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, **({} if IS_WINDOWS else {"start_new_session": True}))
+        return "VLC"
+    open_external(path)
+    return "le lecteur vidéo par défaut"
 
 
 def opener_name() -> str:

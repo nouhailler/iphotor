@@ -4,6 +4,28 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.8.0] — 2026-12-23
+
+### Modifié
+- **Plein écran et écrans HiDPI** : la fenêtre principale s'ouvre maximisée. Quand le bureau agrandit
+  le texte (par exemple `Xft.dpi` à 192 sur un écran 3K), iphotor mesure ce facteur au démarrage
+  (`UI_SCALE`) et agrandit en proportion ses dimensions fixes : taille des fenêtres secondaires,
+  largeur des colonnes et des panneaux, hauteur des lignes des listes, largeur de retour à la ligne
+  des textes. Avant, le texte occupait deux fois la place prévue et il fallait étirer les fenêtres.
+- **Accueil** : il occupe toute la largeur disponible (jusqu'à 1 440 points, au lieu de 1 160 pixels)
+  et toutes ses marges suivent l'échelle de l'affichage. Le titre « Iphotor » ne chevauche plus la
+  ligne de version.
+
+### Ajouté
+- **Lecture des vidéos** : dans la visionneuse, un bouton ▶ au centre de l'aperçu, ou la touche
+  Entrée, lance la vidéo avec VLC s'il est installé, sinon avec le lecteur vidéo par défaut du
+  système. Le fichier est seulement lu. Vidéo introuvable : message avec le dernier emplacement connu.
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application ni couverte par les tests.
+- La grille des vignettes et la barre d'outils ne suivent pas encore l'échelle de l'affichage.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.7.0] — 2026-12-23
 
 ### Ajouté

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.7.0" src="https://img.shields.io/badge/version-2.7.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.8.0" src="https://img.shields.io/badge/version-2.8.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -36,7 +36,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.7.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.8.0**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -62,7 +62,19 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 ## ✨ Nouveautés
 
-### 🆕 Version 2.7 — consultation hors ligne
+### 🆕 Version 2.8 — plein écran, écrans HiDPI, vidéos
+
+- 🖥 **Plein écran** : la fenêtre s'ouvre maximisée, et l'accueil utilise toute la largeur.
+- 🔍 **Écrans HiDPI** : quand le bureau agrandit le texte, les fenêtres, colonnes et marges
+  s'agrandissent avec lui. Plus besoin d'étirer les fenêtres pour tout voir.
+- ▶ **Vidéos** : la visionneuse lit la vidéo avec VLC (ou le lecteur par défaut) d'un clic sur ▶
+  ou avec la touche Entrée.
+
+> [!WARNING]
+> La 2.8.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> couverte par les tests. Voir [🗺 13. État du projet](#etat).
+
+### Version 2.7 — consultation hors ligne
 
 - 🖼 **Vignettes conservées hors ligne** : disque branché, iphotor garde en arrière-plan une
   vignette de chaque photo. Disque débranché, toutes les vues montrent un aperçu de chaque photo.
@@ -70,7 +82,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   connu** du fichier (bibliothèque, chemin du fichier et de l'original), pour le retrouver vite.
 
 > [!WARNING]
-> La 2.7.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> La 2.7.0 a été publiée pour essai : elle n'a pas encore été essayée dans l'application ni
 > couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.6 — panneau gauche en accordéon
@@ -168,10 +180,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.7.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.8.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.7.0_all.deb
+sudo apt install ./iphotor_2.8.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -207,7 +219,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.7.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.8.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -312,6 +324,8 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   légende, commentaire, date, note, nom de fichier et événement. Une mention indique l'origine
   de l'image (version retouchée, rendu du RAW, aperçu intégré, miniature). Navigation ← / →,
   Début / Fin, Échap pour fermer. Elle parcourt toute la vue courante, pas seulement la page.
+  **Vidéo** : un clic sur ▶ au centre de l'aperçu, ou la touche Entrée, la lit avec VLC s'il est
+  installé, sinon avec le lecteur vidéo par défaut du système.
   **Photo introuvable** (disque débranché, fichier déplacé) : la vignette conservée par iphotor
   s'affiche en grand, avec en dessous le **dernier emplacement connu** (nom et chemin de la
   bibliothèque, chemin du fichier et de l'original).
@@ -415,8 +429,9 @@ survolée par le pointeur dans la fenêtre principale.
   (`os.scandir`) et leur lecture sont utilisées, et un garde-fou (`FolderLibrary.assert_outside`)
   refuse toute écriture dans le dossier consulté. Rien n'y est jamais déplacé ni supprimé.
 - Le panneau *Dossiers* (2.6) est calculé à partir de l'index seul : il ne relit pas le disque.
-- Le bouton « Ouvrir ↗ » de la visionneuse passe le fichier à `xdg-open` (utile pour les vidéos).
-  Le fichier est alors ouvert par une autre application.
+- Le bouton « Ouvrir ↗ » de la visionneuse passe le fichier à `xdg-open`, et le bouton ▶ d'une
+  vidéo la passe à VLC (ou au lecteur par défaut). Le fichier est alors ouvert par une autre
+  application, en lecture.
 - Les copies lisent les fichiers sources et écrivent uniquement dans le dossier de destination
   choisi. Celui-ci ne peut pas se trouver dans une bibliothèque ou dans le dossier consulté.
 - Les favoris et les tags ne sont pas écrits dans les photos ni dans la bibliothèque.
@@ -624,9 +639,10 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.7.0 | ✅ publié dans la [release v2.7.0](../../releases) |
+| 🐧 Paquet Debian 2.8.0 | ✅ publié dans la [release v2.8.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
+| 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ publié en 2.8.0 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |

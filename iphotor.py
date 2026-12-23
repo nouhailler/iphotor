@@ -144,7 +144,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -3645,15 +3645,15 @@ class Theme:
             st.configure(name, background=c["panel"], foreground=c["text"], padding=(0, 3), font=f["base"])
             st.map(name, background=[("active", c["panel"])], foreground=[("disabled", c["faint"])])
         st.configure("Treeview", background=c["panel"], fieldbackground=c["panel"], foreground=c["text"],
-                     rowheight=28, borderwidth=0, relief="flat", font=f["base"], indent=16)
+                     rowheight=px(28), borderwidth=0, relief="flat", font=f["base"], indent=px(16))
         st.map("Treeview", background=[("selected", c["accent_soft"])],
                foreground=[("selected", c["accent_soft_text"])])
         st.configure("Treeview.Heading", background=c["footer"], foreground=c["muted"], relief="flat",
                      borderwidth=0, font=f["small_bold"], padding=(8, 5))
         st.map("Treeview.Heading", background=[("active", c["button_hover"])])
-        st.configure("Sidebar.Treeview", background=c["panel"], fieldbackground=c["panel"], rowheight=30,
-                     indent=14, padding=(6, 4))
-        st.configure("Item.Treeview", rowheight=26)
+        st.configure("Sidebar.Treeview", background=c["panel"], fieldbackground=c["panel"], rowheight=px(30),
+                     indent=px(14), padding=(6, 4))
+        st.configure("Item.Treeview", rowheight=px(26))
         st.layout("Sidebar.Treeview", [("Treeview.field", {"sticky": "nswe", "border": "0", "children": [
             ("Treeview.padding", {"sticky": "nswe", "children": [("Treeview.treearea", {"sticky": "nswe"})]})]})])
         st.configure("TSeparator", background=c["separator"], lightcolor=c["separator"],
@@ -3697,9 +3697,55 @@ def pick_font_family(root) -> str:
     return tkfont.nametofont("TkDefaultFont").cget("family")
 
 
+def maximize_window(win) -> None:
+    """Agrandit la fenêtre à tout l'écran (barre des tâches et barre du bureau conservées)."""
+    try:
+        if osutil.IS_WINDOWS:
+            win.state("zoomed")
+        else:
+            win.attributes("-zoomed", True)
+    except tk.TclError:
+        pass
+
+
+UI_SCALE = 1.0      # 2.8 : rapport entre la taille réelle du texte et celle prévue (2 sur un écran HiDPI)
+
+
+def measure_ui_scale(root, family: str) -> float:
+    """Facteur d'agrandissement du texte appliqué par le système (Xft.dpi, réglage Windows…).
+
+    Les dimensions de l'interface (fenêtres, marges, largeur de l'accueil) sont prévues pour un texte de
+    10 points à 96 ppp. Quand le bureau agrandit le texte (écran HiDPI), elles doivent suivre : on compare
+    la hauteur de ligne d'une police de 10 points à celle de la même police fixée à 13 pixels.
+    """
+    try:
+        pt = tkfont.Font(root=root, family=family, size=10).metrics("linespace")
+        pix = tkfont.Font(root=root, family=family, size=-13).metrics("linespace")
+        ratio = pt / max(1, pix)
+    except tk.TclError:
+        return 1.0
+    return min(3.0, max(1.0, round(ratio * 4) / 4))
+
+
+def px(value: float) -> int:
+    """Dimension en pixels à l'échelle de l'affichage (voir UI_SCALE)."""
+    return int(round(value * UI_SCALE))
+
+
+def fit_window(win, width: int, height: int, min_w: int = 0, min_h: int = 0) -> None:
+    """Taille d'une fenêtre secondaire, à l'échelle de l'affichage et limitée à l'écran."""
+    sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+    w, h = min(px(width), int(sw * 0.94)), min(px(height), int(sh * 0.9))
+    win.geometry(f"{w}x{h}")
+    if min_w and min_h:
+        win.minsize(min(px(min_w), w), min(px(min_h), h))
+
+
 def setup_fonts(root) -> dict:
     """Polices de l'application : une seule famille système, hiérarchie par taille et graisse."""
+    global UI_SCALE
     fam = pick_font_family(root)
+    UI_SCALE = measure_ui_scale(root, fam)
     for name, size, weight in (("TkDefaultFont", 10, "normal"), ("TkTextFont", 10, "normal"),
                                ("TkMenuFont", 10, "normal"), ("TkHeadingFont", 10, "bold"),
                                ("TkCaptionFont", 11, "bold"), ("TkTooltipFont", 9, "normal"),
@@ -3779,7 +3825,7 @@ class PhotoViewer:
         sw, sh = app.root.winfo_screenwidth(), app.root.winfo_screenheight()
         self.max_w, self.max_h = min(sw, 3000), min(sh, 2000)
         self.win.geometry(f"{int(sw * 0.75)}x{int(sh * 0.8)}")
-        self.win.minsize(560, 420)
+        self.win.minsize(min(px(560), sw // 2), min(px(420), sh // 2))
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
         self.ids: list[int] = []
@@ -3842,10 +3888,10 @@ class PhotoViewer:
         self.info_details.pack(anchor="w", pady=(SPACE_XS, 0))
         self.info_comment = ttk.Label(info, text="", style="Small.TLabel", justify="left")
         self.info_comment.pack(anchor="w", pady=(2, 0))
-        self.info_note = ttk.Label(info, text="", style="Panel.TLabel", justify="left", wraplength=900,
+        self.info_note = ttk.Label(info, text="", style="Panel.TLabel", justify="left", wraplength=px(900),
                                    image=icons.get("file", 14, "accent"), compound="left")
         # Photo introuvable : où elle se trouvait (texte sélectionnable par Chemin › copier)
-        self.info_where = ttk.Label(info, text="", style="Small.TLabel", justify="left", wraplength=1100,
+        self.info_where = ttk.Label(info, text="", style="Small.TLabel", justify="left", wraplength=px(1100),
                                     image=icons.get("warning", 14, "missing"), compound="left")
 
         # Image : fond neutre sombre, la photo reste l'élément central
@@ -3881,7 +3927,10 @@ class PhotoViewer:
         self.win.bind("<KeyPress-1>", lambda e: self.zoom_actual())
         self.canvas.tag_bind("navprev", "<Button-1>", lambda e: self.prev())
         self.canvas.tag_bind("navnext", "<Button-1>", lambda e: self.next())
-        for t in ("navprev", "navnext"):
+        self.canvas.tag_bind("play", "<Button-1>", lambda e: self.play_video())
+        for seq in ("<Return>", "<KP_Enter>"):
+            self.win.bind(seq, lambda e: self.play_video() if self.photo and self.photo.is_video else None)
+        for t in ("navprev", "navnext", "play"):
             self.canvas.tag_bind(t, "<Enter>", lambda e: self.canvas.configure(cursor="hand2"))
             self.canvas.tag_bind(t, "<Leave>", lambda e: self.canvas.configure(cursor=""))
         self._poll()
@@ -4070,7 +4119,7 @@ class PhotoViewer:
             img = load_pil_image(path, self.max_w, self.max_h)
             note = ""
             if p.is_video:
-                note = "Vidéo — aperçu uniquement (lecture non prise en charge dans cette version)"
+                note = "Vidéo — cliquez sur ▶ ou appuyez sur Entrée pour la lire"
             elif origin == "thumb":
                 note = "Original indisponible : affichage de la miniature"
             elif file_ext(path) in RAW_TIFF_EXTS:
@@ -4186,7 +4235,7 @@ class PhotoViewer:
 
     def _toggle_100(self, event) -> None:
         if self.pil is None or self.canvas.find_withtag("current") and \
-                any(t in ("navprev", "navnext") for t in self.canvas.gettags("current")):
+                any(t in ("navprev", "navnext", "play") for t in self.canvas.gettags("current")):
             return
         if self.zoom:
             self.zoom_fit()
@@ -4267,21 +4316,59 @@ class PhotoViewer:
         self.canvas.create_image(cw // 2, ch // 2, image=self.tkimg, anchor="center")
         if self.zoom:
             label = f"{round(self.zoom * 100)} %"
-            w = self.app.font_small.measure(label) + 20
-            self.canvas.create_image(cw - pad, pad, image=self.app.pill_image(w, 24), anchor="ne")
-            self.canvas.create_text(cw - pad - w // 2, pad + 12, text=label, fill="#FFFFFF", font=self.app.font_small)
+            w = self.app.font_small.measure(label) + px(20)
+            hz = max(px(24), self.app.font_small.metrics("linespace") + px(6))
+            self.canvas.create_image(cw - pad, pad, image=self.app.pill_image(w, hz), anchor="ne")
+            self.canvas.create_text(cw - pad - w // 2, pad + hz // 2, text=label, fill="#FFFFFF",
+                                    font=self.app.font_small)
         note = getattr(self, "note", "")
         if note:
             video = bool(self.photo and self.photo.is_video)
             font = self.app.font_small
-            tw = font.measure(note) + (40 if video else 24)
-            self.canvas.create_image(pad, ch - pad, image=self.app.pill_image(tw, 26), anchor="sw")
-            x = pad + 12
+            tw = font.measure(note) + (px(40) if video else px(24))
+            hn = max(px(26), font.metrics("linespace") + px(8))
+            self.canvas.create_image(pad, ch - pad, image=self.app.pill_image(tw, hn), anchor="sw")
+            x = pad + px(12)
             if video:
-                self.canvas.create_image(x, ch - pad - 13, image=self.app.icons.get("play", 12, "white"), anchor="w")
-                x += 16
-            self.canvas.create_text(x, ch - pad - 13, text=note, fill="#FFFFFF", anchor="w", font=font)
+                self.canvas.create_image(x, ch - pad - hn // 2, image=self.app.icons.get("play", px(12), "white"),
+                                         anchor="w")
+                x += px(16)
+            self.canvas.create_text(x, ch - pad - hn // 2, text=note, fill="#FFFFFF", anchor="w", font=font)
         self._draw_nav(cw, ch)
+        if self.photo is not None and self.photo.is_video and not self.zoom:
+            self.canvas.create_image(cw // 2, ch // 2, image=self.app.play_overlay(), tags=("play",))
+
+    def _video_file(self, p: Photo) -> Optional[str]:
+        """Fichier vidéo de l'élément : original d'abord, puis fichier affiché (lecture seule)."""
+        lib = self.app.library
+        found = []
+        for mp in (p.original_path, p.image_path):
+            path = lib.existing(lib.to_linux(mp)) if mp else None
+            if path and path not in found:
+                found.append(path)
+        for path in found:
+            if file_ext(path) in VIDEO_EXTS:
+                return path
+        return found[0] if found else None
+
+    def play_video(self) -> None:
+        """Lit la vidéo affichée avec VLC, ou à défaut avec le lecteur vidéo par défaut du système (2.8)."""
+        p = self.photo
+        if p is None or not p.is_video:
+            return
+        path = self._video_file(p)
+        if not path:
+            where = last_known_location(self.app.library, p)
+            messagebox.showwarning("Vidéo introuvable", "Le fichier de cette vidéo est introuvable sur le disque."
+                                   + (f"\n\n{where}" if where else ""), parent=self.win)
+            return
+        try:
+            player = osutil.open_video(path)
+        except OSError as exc:
+            messagebox.showerror("Lecture impossible", f"Impossible de lancer le lecteur vidéo :\n{exc}",
+                                 parent=self.win)
+            return
+        self.app._set_status(f"Lecture de {os.path.basename(path)} avec {player}")
 
     def open_external(self) -> None:
         p = self.photo
@@ -4307,8 +4394,7 @@ class LibraryDialog:
         self.win.title("Ouvrir une bibliothèque — iphotor")
         self.win.configure(bg=COLORS["panel"])
         self.win.transient(app.root)
-        self.win.geometry("900x500")
-        self.win.minsize(640, 360)
+        fit_window(self.win, 900, 500, 640, 360)
         self.results: "queue.Queue[list]" = queue.Queue()
         self.cancel = threading.Event()
         self.paths: dict[str, tuple[str, str]] = {}   # iid -> (chemin, type)
@@ -4343,9 +4429,9 @@ class LibraryDialog:
         self.tree.heading("#0", text="Bibliothèque", anchor="w")
         self.tree.heading("path", text="Emplacement", anchor="w")
         self.tree.heading("state", text="État", anchor="w")
-        self.tree.column("#0", width=240)
-        self.tree.column("path", width=300)
-        self.tree.column("state", width=270)
+        self.tree.column("#0", width=px(240))
+        self.tree.column("path", width=px(300))
+        self.tree.column("state", width=px(270))
         sb = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -4572,8 +4658,7 @@ class ExifDialog:
         self.win = tk.Toplevel(parent)
         self.win.title(f"Informations — {photo.filename or photo.label}")
         self.win.configure(bg=COLORS["panel"])
-        self.win.geometry("680x640")
-        self.win.minsize(440, 320)
+        fit_window(self.win, 680, 640, 440, 320)
         top = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
         top.pack(side="top", fill="x")
         ttk.Label(top, image=app.icons.get("info", 28, "accent"), style="Panel.TLabel").pack(
@@ -4586,7 +4671,7 @@ class ExifDialog:
         except OSError:
             size = "?"
         ttk.Label(txt, text=f"{safe_text(path)}   ·   {size}", style="Muted.TLabel",
-                  wraplength=560, justify="left").pack(anchor="w")
+                  wraplength=px(560), justify="left").pack(anchor="w")
 
         btns = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         btns.pack(side="bottom", fill="x")
@@ -4601,8 +4686,8 @@ class ExifDialog:
         frame = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_L, 0, SPACE_L, SPACE_S))
         frame.pack(side="top", fill="both", expand=True)
         self.tree = ttk.Treeview(frame, columns=("v",), show="tree", selectmode="browse", style="Item.Treeview")
-        self.tree.column("#0", width=230, stretch=False)
-        self.tree.column("v", width=380, stretch=True)
+        self.tree.column("#0", width=px(230), stretch=False)
+        self.tree.column("v", width=px(380), stretch=True)
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -4689,7 +4774,7 @@ class CopyDialog(_Dialog):
         pe = ttk.Entry(prow, textvariable=self.pattern_var, width=30)
         pe.pack(side="left", padx=(SPACE_S, 0), fill="x", expand=True)
         pe.bind("<FocusIn>", lambda e: self.rename_var.set(True))
-        ttk.Label(b, text=mexport.PATTERN_HELP, style="Small.TLabel", wraplength=560, justify="left").pack(
+        ttk.Label(b, text=mexport.PATTERN_HELP, style="Small.TLabel", wraplength=px(560), justify="left").pack(
             anchor="w", padx=(26, 0))
         crow = ttk.Frame(b, style="Panel.TFrame")
         crow.pack(fill="x", pady=(4, 0))
@@ -4869,7 +4954,7 @@ class TaskDialog:
         head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, 0))
         head.pack(fill="x")
         ttk.Label(head, image=app.icons.get(icon, 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M))
-        ttk.Label(head, text=heading, style="Title.TLabel", wraplength=420, justify="left").pack(side="left", anchor="w")
+        ttk.Label(head, text=heading, style="Title.TLabel", wraplength=px(420), justify="left").pack(side="left", anchor="w")
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
         ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
@@ -4878,7 +4963,7 @@ class TaskDialog:
         self.bar = ttk.Progressbar(body, mode="indeterminate", length=440)
         self.bar.pack(fill="x")
         self.bar.start(12)
-        self.label = ttk.Label(body, text=self.text, style="Muted.TLabel", wraplength=440, justify="left")
+        self.label = ttk.Label(body, text=self.text, style="Muted.TLabel", wraplength=px(440), justify="left")
         self.label.pack(anchor="w", pady=(SPACE_S, 0))
         self.btn = ttk.Button(foot, text="Annuler", command=self.request_cancel)
         if cancellable:
@@ -5033,8 +5118,7 @@ class InfoDialog:
         self.win = tk.Toplevel(parent)
         self.win.title(f"{title} — iphotor")
         self.win.configure(bg=COLORS["panel"])
-        self.win.geometry("640x520")
-        self.win.minsize(420, 300)
+        fit_window(self.win, 640, 520, 420, 300)
         head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
         head.pack(fill="x")
         ttk.Label(head, image=app.icons.get(icon, 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M), anchor="n")
@@ -5042,7 +5126,7 @@ class InfoDialog:
         txt.pack(side="left", fill="x", expand=True)
         ttk.Label(txt, text=heading, style="Title.TLabel").pack(anchor="w")
         if subtitle:
-            ttk.Label(txt, text=subtitle, style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w")
+            ttk.Label(txt, text=subtitle, style="Muted.TLabel", wraplength=px(520), justify="left").pack(anchor="w")
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
         ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
@@ -5052,8 +5136,8 @@ class InfoDialog:
         frame = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_L, 0, SPACE_L, SPACE_S))
         frame.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(frame, columns=("v",), show="tree", style="Item.Treeview")
-        self.tree.column("#0", width=230, stretch=False)
-        self.tree.column("v", width=360, stretch=True)
+        self.tree.column("#0", width=px(230), stretch=False)
+        self.tree.column("v", width=px(360), stretch=True)
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -5088,8 +5172,7 @@ class AdvancedSearchDialog:
         self.win = tk.Toplevel(app.root)
         self.win.title("Recherche avancée — iphotor")
         self.win.configure(bg=COLORS["panel"])
-        self.win.geometry("900x560")
-        self.win.minsize(720, 380)
+        fit_window(self.win, 900, 560, 720, 380)
         self.win.transient(app.root)
         self.rows: list[dict] = []
         self.fields = [f for f in advsearch.FIELDS if f.expr(self.dialect) is not None]
@@ -5102,7 +5185,7 @@ class AdvancedSearchDialog:
         txt.pack(side="left", fill="x", expand=True)
         ttk.Label(txt, text="Modifier l'album intelligent" if smart_id else "Recherche avancée",
                   style="Title.TLabel").pack(anchor="w")
-        self.coverage = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=640, justify="left")
+        self.coverage = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(640), justify="left")
         self.coverage.pack(anchor="w")
         self.btn_analyze = ttk.Button(head, text="Analyser les métadonnées…", image=app.icons.get("refresh", 16),
                                       compound="left", command=self._analyze)
@@ -5151,7 +5234,7 @@ class AdvancedSearchDialog:
         if self.unavailable:
             names = ", ".join(f.label.lower() for f in self.unavailable)
             self.na_label = ttk.Label(self.inner, text=f"Non disponibles pour cette source : {names}.",
-                                      style="Small.TLabel", wraplength=780, justify="left")
+                                      style="Small.TLabel", wraplength=px(780), justify="left")
         else:
             self.na_label = None
         self.load(criteria or app.adv_criteria or {"match": "all", "rules": [{"field": "filename", "op": "contains", "value": ""}]})
@@ -5412,7 +5495,7 @@ class ExportDialog(_Dialog):
             ttk.Checkbutton(grid, text=label, variable=v).grid(row=i // 3, column=i % 3, sticky="w", padx=(0, SPACE_L))
         ttk.Label(b, text="Les champs EXIF ne sont remplis que pour les photos dont les métadonnées ont été "
                           "analysées (Outils › Analyser les métadonnées).", style="Small.TLabel",
-                  wraplength=560, justify="left").pack(anchor="w", pady=(SPACE_M, 0))
+                  wraplength=px(560), justify="left").pack(anchor="w", pady=(SPACE_M, 0))
         self.buttons("Exporter…", self.ok)
         self.win.bind("<Escape>", lambda e: self.win.destroy())
         self._grab()
@@ -5503,15 +5586,14 @@ class StatsWindow:
         self.win = tk.Toplevel(app.root)
         self.win.title("Statistiques — iphotor")
         self.win.configure(bg=COLORS["panel"])
-        self.win.geometry("980x760")
-        self.win.minsize(700, 420)
+        fit_window(self.win, 980, 760, 700, 420)
         head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
         head.pack(fill="x")
         ttk.Label(head, image=app.icons.get("library", 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M))
         txt = ttk.Frame(head, style="Panel.TFrame")
         txt.pack(side="left", fill="x", expand=True)
         ttk.Label(txt, text="Statistiques", style="Title.TLabel").pack(anchor="w")
-        self.sub = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=600, justify="left")
+        self.sub = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(600), justify="left")
         self.sub.pack(anchor="w")
         self.scope = tk.StringVar(value="source")
         box = ttk.Combobox(head, state="readonly", width=22,
@@ -5617,8 +5699,7 @@ class DuplicatesWindow:
         self.win = tk.Toplevel(app.root)
         self.win.title("Doublons — iphotor")
         self.win.configure(bg=COLORS["panel"])
-        self.win.geometry("1180x700")
-        self.win.minsize(820, 420)
+        fit_window(self.win, 1180, 700, 820, 420)
         self._thumb = None
         self._thumb_req = 0
         self._res: "queue.Queue[tuple]" = queue.Queue()
@@ -5633,7 +5714,7 @@ class DuplicatesWindow:
         ttk.Label(txt, text=f"{format_count(report.analysed)} fichiers analysés : {counts[dupes.IDENTICAL]} groupe(s) "
                             f"identiques, {counts[dupes.NEAR]} quasi-identiques, {counts[dupes.SIMILAR]} proches"
                             f"{when}. Aucun fichier n'est jamais supprimé.",
-                  style="Muted.TLabel", wraplength=900, justify="left").pack(anchor="w")
+                  style="Muted.TLabel", wraplength=px(900), justify="left").pack(anchor="w")
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
         ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
@@ -5663,11 +5744,11 @@ class DuplicatesWindow:
         sb.pack(side="right", fill="y")
         self.tree.tag_configure("group", font=app.font_bold)
         self.tree.tag_configure("missing", foreground=COLORS["missing"])
-        body.add(left, minsize=480, width=830)
+        body.add(left, minsize=px(480), width=px(830))
         right = ttk.Frame(body, style="Panel.TFrame", padding=(SPACE_M, 0, 0, 0))
         self.preview = tk.Canvas(right, bg=COLORS["well"], highlightthickness=0, width=300, height=300)
         self.preview.pack(fill="both", expand=True)
-        self.info = ttk.Label(right, text="", style="Small.TLabel", wraplength=300, justify="left")
+        self.info = ttk.Label(right, text="", style="Small.TLabel", wraplength=px(300), justify="left")
         self.info.pack(anchor="w", pady=(SPACE_S, 0))
         body.add(right, minsize=240)
         self.entries: dict[str, tuple] = {}
@@ -5792,7 +5873,7 @@ class CompareWindow:
         self.win.configure(bg=COLORS["panel"])
         sw, sh = app.root.winfo_screenwidth(), app.root.winfo_screenheight()
         self.win.geometry(f"{int(sw * 0.8)}x{int(sh * 0.82)}")
-        self.win.minsize(700, 480)
+        self.win.minsize(min(px(700), sw // 2), min(px(480), sh // 2))
         bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_M, SPACE_S))
         bar.pack(fill="x")
         ttk.Radiobutton(bar, text="Côte à côte", value="side", variable=self.mode, style="Segment.Toolbutton",
@@ -5807,7 +5888,7 @@ class CompareWindow:
         ttk.Separator(self.win, orient="horizontal").pack(fill="x")
         self.table = ttk.Treeview(self.win, columns=("a", "b"), show="tree headings", height=12, style="Item.Treeview")
         self.table.heading("#0", text="", anchor="w")
-        self.table.column("#0", width=170, stretch=False)
+        self.table.column("#0", width=px(170), stretch=False)
         self.table.pack(side="bottom", fill="x", padx=SPACE_L, pady=SPACE_S)
         self.table.tag_configure("diff", foreground=COLORS["accent"], font=app.font_bold)
         self.area = ttk.Frame(self.win, style="Panel.TFrame")
@@ -6020,8 +6101,7 @@ class GeoWindow:
         self.win = tk.Toplevel(app.root)
         self.win.title("Carte — iphotor")
         self.win.configure(bg=COLORS["panel"])
-        self.win.geometry("1180x720")
-        self.win.minsize(820, 460)
+        fit_window(self.win, 1180, 720, 820, 460)
         head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
         head.pack(fill="x")
         ttk.Label(head, image=app.icons.get("external", 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M))
@@ -6032,7 +6112,7 @@ class GeoWindow:
                             + (f" (dont {format_count(from_library)} d'après la base Photos)" if from_library else "")
                             + (f" ; {format_count(missing)} photos pas encore analysées" if missing else "")
                             + ". Carte locale (points et graticule) : aucune donnée n'est envoyée sur Internet.",
-                  style="Muted.TLabel", wraplength=780, justify="left").pack(anchor="w")
+                  style="Muted.TLabel", wraplength=px(780), justify="left").pack(anchor="w")
         self.level = tk.StringVar(value="secteur")
         box = ttk.Combobox(head, state="readonly", width=20, values=[lbl for _n, _s, lbl in geo.LEVELS])
         box.set(dict((n, l) for n, _s, l in geo.LEVELS)["secteur"])
@@ -6057,13 +6137,13 @@ class GeoWindow:
         self.tree = ttk.Treeview(left, columns=("n",), show="tree headings", selectmode="browse", style="Item.Treeview")
         self.tree.heading("#0", text="Lieu", anchor="w")
         self.tree.heading("n", text="Photos", anchor="e")
-        self.tree.column("n", width=70, anchor="e", stretch=False)
+        self.tree.column("n", width=px(70), anchor="e", stretch=False)
         sb = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self._on_tree)
-        body.add(left, minsize=260, width=360)
+        body.add(left, minsize=px(260), width=px(360))
         self.map = tk.Canvas(body, bg=COLORS["well"], highlightthickness=0)
         self.map.bind("<Configure>", lambda e: self.draw())
         self.map.bind("<Motion>", self._hover)
@@ -6374,7 +6454,7 @@ class HomePage:
     capture d'écran fournie avec l'application.
     """
 
-    MAX_W = 1160
+    MAX_W = 1440          # largeur maximale du contenu, avant mise à l'échelle (2.8 : 1160 auparavant)
 
     def __init__(self, app: "MainWindow", parent):
         self.app = app
@@ -6431,8 +6511,9 @@ class HomePage:
             self._imgs[key] = img
         return img
 
-    def _box(self, x, y, w, h, fill, border=None, r=14, bg=None, shadow=True, bw=1.0):
+    def _box(self, x, y, w, h, fill, border=None, r=None, bg=None, shadow=True, bw=1.0):
         """Carte arrondie (image) ; renvoie l'identifiant du canvas."""
+        r = px(14) if r is None else r
         w, h = max(8, int(w)), max(8, int(h))
         inset = 6 if shadow else 0
         dark = self.app.settings.theme == "dark"
@@ -6443,8 +6524,9 @@ class HomePage:
                                                      shadow=sh, inset=inset))
         return self.canvas.create_image(x - inset, y - inset, image=img, anchor="nw")
 
-    def _chip(self, x, y, icon, role, size=40, bg=None):
+    def _chip(self, x, y, icon, role, size=None, bg=None):
         """Pastille arrondie teintée portant une icône."""
+        size = size or px(40)
         c = COLORS
         col = c[role] if role in c else role
         surf = bg or c["panel"]
@@ -6457,7 +6539,8 @@ class HomePage:
             return img
         return self.canvas.create_image(x, y, image=self._photo(key, build), anchor="nw")
 
-    def _icon(self, x, y, icon, role, size=16):
+    def _icon(self, x, y, icon, role, size=None):
+        size = size or px(16)
         col = COLORS[role] if role in COLORS else role
         img = self._photo(("icon", icon, col, size), lambda: draw_icon(icon, size, col))
         return self.canvas.create_image(x, y, image=img, anchor="nw")
@@ -6472,8 +6555,8 @@ class HomePage:
 
     def _button(self, x, y, text, cmd, style="TButton", icon=None, anchor="nw", tip=None):
         b = ttk.Button(self.canvas, text=text, style=style, command=cmd, takefocus=True,
-                       image=self.app.icons.get(icon, 16, "on_accent" if style == "Accent.TButton" else "secondary")
-                       if icon else "", compound="left" if icon else "none", padding=(14, 7))
+                       image=self.app.icons.get(icon, px(16), "on_accent" if style == "Accent.TButton" else "secondary")
+                       if icon else "", compound="left" if icon else "none", padding=(px(14), px(7)))
         self._bind_wheel(b)
         if tip:
             Tooltip(b, tip)
@@ -6488,10 +6571,10 @@ class HomePage:
         for spec in specs:
             b, bw, bh = self._button(cx, cy, *spec)
             if cx > x and cx + bw > x + width:
-                cx, cy = x, cy + row_h + 10
+                cx, cy = x, cy + row_h + px(10)
                 self.canvas.coords(self.canvas.find_all()[-1], cx, cy)
                 row_h = 0
-            cx += bw + 10
+            cx += bw + px(10)
             row_h = max(row_h, bh)
         return cy + row_h
 
@@ -6510,10 +6593,10 @@ class HomePage:
         self.anchors[key] = y
         ax, an, js = (x + w / 2, "n", "center") if center else (x, "nw", "left")
         _i, y = self._text(ax, y, eyebrow.upper(), "eyebrow", "accent", anchor=an, justify=js)
-        _i, y = self._text(ax, y + 6, title, "h2", "text", width=w, anchor=an, justify=js)
+        _i, y = self._text(ax, y + px(6), title, "h2", "text", width=w, anchor=an, justify=js)
         if lead:
-            _i, y = self._text(ax, y + 8, lead, "lead", "muted", width=min(w, 760), anchor=an, justify=js)
-        return y + 24
+            _i, y = self._text(ax, y + px(8), lead, "lead", "muted", width=min(w, px(760)), anchor=an, justify=js)
+        return y + px(24)
 
     def _grid(self, x, y, w, cols, gap, cells, draw_cell) -> int:
         """Dispose des cartes en grille ; chaque rangée prend la hauteur de sa carte la plus haute."""
@@ -6553,7 +6636,7 @@ class HomePage:
             h = round(src.height * width / src.width)
             img = src.resize((width, h), Image.LANCZOS)
             mask = Image.new("L", (width * 2, h * 2), 0)
-            ImageDraw.Draw(mask).rounded_rectangle([0, 0, width * 2 - 1, h * 2 - 1], 20, fill=255)
+            ImageDraw.Draw(mask).rounded_rectangle([0, 0, width * 2 - 1, h * 2 - 1], px(20), fill=255)
             img.putalpha(mask.resize((width, h), Image.LANCZOS))
             return img
         return self._photo(("capture", path, width), build)
@@ -6564,7 +6647,7 @@ class HomePage:
         region = str(self.canvas.cget("scrollregion")).split()
         total = float(region[-1]) if len(region) == 4 else 0.0
         if y is not None and total > 0:
-            self.canvas.yview_moveto(max(0.0, (y - 24) / total))
+            self.canvas.yview_moveto(max(0.0, (y - px(24)) / total))
 
     def redraw(self) -> None:
         self._job = None
@@ -6583,46 +6666,47 @@ class HomePage:
         self.actions_drawn = []
         a = self.app
         col = COLORS
-        pad = 36 if W >= 900 else 18
-        cw = min(self.MAX_W, W - 2 * pad)
+        pad = px(36) if W >= px(900) else px(18)
+        cw = min(px(self.MAX_W), W - 2 * pad)
         x0 = (W - cw) // 2
-        narrow = cw < 640
-        y = 22
+        narrow = cw < px(640)
+        y = px(22)
 
         # -- barre de navigation interne --------------------------------------------------
-        self._icon(x0, y + 2, "home", "accent", 18)
-        _i, _b = self._text(x0 + 26, y + 2, "Accueil", "h3", "text")
-        bx = x0 + 26 + self.f["h3"].measure("Accueil") + 22
-        if cw >= 820:
+        self._icon(x0, y + px(2), "home", "accent", px(18))
+        _i, _b = self._text(x0 + px(26), y + px(2), "Accueil", "h3", "text")
+        bx = x0 + px(26) + self.f["h3"].measure("Accueil") + px(22)
+        if cw >= px(820):
             for key, label in accueil.SECTIONS:
-                if key == "platforms" and cw < 980:
+                if key == "platforms" and cw < px(980):
                     continue
-                self._link(bx, y + 4, label, lambda k=key: self.scroll_to(k), color="muted", font="body")
-                bx += self.f["body"].measure(label) + 20
-        back, _bw, bh = self._button(x0 + cw, y - 4, "Explorer mes photos", a.leave_home, "TButton",
+                self._link(bx, y + px(4), label, lambda k=key: self.scroll_to(k), color="muted", font="body")
+                bx += self.f["body"].measure(label) + px(20)
+        back, _bw, bh = self._button(x0 + cw, y - px(4), "Explorer mes photos", a.leave_home, "TButton",
                                      "chev_right", anchor="ne", tip="Revenir à l'explorateur (bibliothèque, "
                                      "dossier ou collections)")
         back.configure(compound="right")
-        y += max(bh, 26) + 18
+        y += max(bh, px(26)) + px(18)
 
         # -- 1. Hero ---------------------------------------------------------------------
         hero_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
-        ip = 44 if not narrow else 22
-        two = cw >= 940
+        ip = px(44) if not narrow else px(22)
+        two = cw >= px(940)
         tw = (cw - 2 * ip) * (0.47 if two else 1.0)
         tx, ty = x0 + ip, y + ip
-        c.create_image(tx, ty, image=a.icons.get("logo", 48), anchor="nw")
-        self._text(tx + 60, ty + 2, "Iphotor", "brand", "text")
-        self._text(tx + 60, ty + 30, f"Explorateur de photothèques  ·  version {APP_VERSION}", "small", "muted")
-        ty += 72
-        _i, ty = self._text(tx, ty, accueil.HERO_TITLE, "display" if cw >= 700 else "display_s", "text", width=tw)
-        _i, ty = self._text(tx, ty + 12, accueil.HERO_SUBTITLE, "lead", "muted", width=tw)
-        ty += 18
+        c.create_image(tx, ty, image=a.icons.get("logo", px(48)), anchor="nw")
+        _i, brand_b = self._text(tx + px(60), ty, "Iphotor", "brand", "text")
+        _i, sub_b = self._text(tx + px(60), brand_b + px(2), f"Explorateur de photothèques  ·  version {APP_VERSION}",
+                               "small", "muted")
+        ty = max(ty + px(48), sub_b) + px(24)
+        _i, ty = self._text(tx, ty, accueil.HERO_TITLE, "display" if cw >= px(700) else "display_s", "text", width=tw)
+        _i, ty = self._text(tx, ty + px(12), accueil.HERO_SUBTITLE, "lead", "muted", width=tw)
+        ty += px(18)
         for point in accueil.HERO_POINTS:
-            self._icon(tx, ty + 1, "check", "success", 16)
-            _i, ty = self._text(tx + 24, ty, point, "body", "text", width=tw - 24)
-            ty += 8
-        ty = self._buttons(tx, ty + 14, tw, [
+            self._icon(tx, ty + 1, "check", "success", px(16))
+            _i, ty = self._text(tx + px(24), ty, point, "body", "text", width=tw - px(24))
+            ty += px(8)
+        ty = self._buttons(tx, ty + px(14), tw, [
             ("Ouvrir une photothèque", a.open_library_dialog, "Accent.TButton", "album",
              "nw", "Ouvrir une bibliothèque iPhoto ou Photos (Ctrl+O)"),
             ("Explorer un dossier", a.open_folder_dialog, "TButton", "folder_open",
@@ -6630,29 +6714,29 @@ class HomePage:
         ])
         self.actions_drawn += ["open_library", "open_folder"]
         text_bottom = ty
-        iw = (cw - 2 * ip - tw - 40) if two else min(cw - 2 * ip, 760)
+        iw = (cw - 2 * ip - tw - px(40)) if two else min(cw - 2 * ip, px(760))
         img = self._capture(iw)
         if img is not None:
             ih = img.height()
             if two:
                 ix = x0 + cw - ip - img.width()
-                iy = y + ip + max(0, (text_bottom - (y + ip) - ih - 22) // 2)
+                iy = y + ip + max(0, (text_bottom - (y + ip) - ih - px(22)) // 2)
             else:
                 ix = x0 + (cw - img.width()) // 2
-                iy = text_bottom + 30
-            self._box(ix, iy, img.width(), ih, col["panel"], col["card_border"], r=10, bg=col["panel"])
+                iy = text_bottom + px(30)
+            self._box(ix, iy, img.width(), ih, col["panel"], col["card_border"], r=px(10), bg=col["panel"])
             c.create_image(ix, iy, image=img, anchor="nw")
-            _i, cap_b = self._text(ix + img.width() / 2, iy + ih + 10, "Capture réelle d'iphotor, bibliothèque de "
+            _i, cap_b = self._text(ix + img.width() / 2, iy + ih + px(10), "Capture réelle d'iphotor, bibliothèque de "
                                    "démonstration", "small", "faint", anchor="n", justify="center")
             bottom = max(text_bottom, cap_b)
         else:
             bottom = text_bottom
         hero_h = bottom + ip - y
-        hero = self._box(x0, y, cw, hero_h, col["panel"], col["card_border"], r=18)
+        hero = self._box(x0, y, cw, hero_h, col["panel"], col["card_border"], r=px(18))
         c.tag_lower(hero, hero_first)
-        y += hero_h + 64
+        y += hero_h + px(64)
 
-        cols3 = 3 if cw >= 900 else (2 if cw >= 600 else 1)
+        cols3 = 3 if cw >= px(900) else (2 if cw >= px(600) else 1)
 
         # -- 2. Pourquoi Iphotor ? --------------------------------------------------------
         y = self._section_head(x0, y, cw, "why", "Avantages", "Pourquoi Iphotor ?",
@@ -6660,101 +6744,101 @@ class HomePage:
                                "et qui ne touche jamais à vos fichiers.")
 
         def why_cell(cx, cy, w, item):
-            self._chip(cx + 22, cy + 22, item.icon, "accent")
-            _i, b = self._text(cx + 22, cy + 76, item.title, "h3", "text", width=w - 44)
-            _i, b = self._text(cx + 22, b + 6, item.text, "body", "muted", width=w - 44)
-            return b + 22
-        y = self._grid(x0, y, cw, cols3, 16, list(accueil.WHY), why_cell) + 72
+            self._chip(cx + px(22), cy + px(22), item.icon, "accent")
+            _i, b = self._text(cx + px(22), cy + px(76), item.title, "h3", "text", width=w - px(44))
+            _i, b = self._text(cx + px(22), b + px(6), item.text, "body", "muted", width=w - px(44))
+            return b + px(22)
+        y = self._grid(x0, y, cw, cols3, px(16), list(accueil.WHY), why_cell) + px(72)
 
         # -- 3. Fonctionnalités -----------------------------------------------------------
         y = self._section_head(x0, y, cw, "features", "Fonctionnalités", "Les fonctionnalités principales",
                                "Quatre familles d'outils, toutes accessibles depuis l'explorateur, la barre "
                                "d'outils et les menus.")
-        fcols = 3 if cw >= 900 else (2 if cw >= 560 else 1)
+        fcols = 3 if cw >= px(900) else (2 if cw >= px(560) else 1)
         for fam in accueil.FAMILIES:
-            self._chip(x0, y, fam.icon, fam.color, 44, bg=col["bg"])
-            _i, b1 = self._text(x0 + 58, y + 1, fam.name.upper(), "h3l", fam.color)
-            _i, b2 = self._text(x0 + 58, b1 + 2, fam.tagline, "body", "muted", width=cw - 58)
-            y = max(y + 44, b2) + 14
+            self._chip(x0, y, fam.icon, fam.color, px(44), bg=col["bg"])
+            _i, b1 = self._text(x0 + px(58), y + 1, fam.name.upper(), "h3l", fam.color)
+            _i, b2 = self._text(x0 + px(58), b1 + px(2), fam.tagline, "body", "muted", width=cw - px(58))
+            y = max(y + px(44), b2) + px(14)
 
             def feat_cell(cx, cy, w, item, fam=fam):
-                self._icon(cx + 18, cy + 18, item.icon, fam.color, 20)
-                _i, b = self._text(cx + 48, cy + 18, item.title, "h3", "text", width=w - 66)
-                _i, b = self._text(cx + 48, b + 4, item.text, "small", "muted", width=w - 66)
+                self._icon(cx + px(18), cy + px(18), item.icon, fam.color, px(20))
+                _i, b = self._text(cx + px(48), cy + px(18), item.title, "h3", "text", width=w - px(66))
+                _i, b = self._text(cx + px(48), b + px(4), item.text, "small", "muted", width=w - px(66))
                 cmd = a.home_action(item.action) if item.action else None
                 if cmd is not None:
-                    _i, b = self._link(cx + 48, b + 8, f"{item.action_label} ›", cmd)
+                    _i, b = self._link(cx + px(48), b + px(8), f"{item.action_label} ›", cmd)
                     self.actions_drawn.append(item.action)
-                return b + 18
-            y = self._grid(x0, y, cw, fcols, 12, list(fam.items), feat_cell) + 36
-        y += 36
+                return b + px(18)
+            y = self._grid(x0, y, cw, fcols, px(12), list(fam.items), feat_cell) + px(36)
+        y += px(36)
 
         # -- 4. Compatibilité -------------------------------------------------------------
         y = self._section_head(x0, y, cw, "compat", "Compatibilité", "Compatible avec vos bibliothèques",
                                "Des anciennes photothèques iPhoto aux bibliothèques Photos récentes, toujours "
                                "ouvertes en lecture seule.")
-        lcols = 4 if cw >= 1000 else (2 if cw >= 560 else 1)
+        lcols = 4 if cw >= px(1000) else (2 if cw >= px(560) else 1)
 
         def lib_cell(cx, cy, w, item):
-            self._chip(cx + 20, cy + 20, item.icon, "accent", 36)
-            _i, b = self._text(cx + 20, cy + 68, item.title, "h3l", "text", width=w - 40)
-            _i, b = self._text(cx + 20, b + 6, item.text, "small", "muted", width=w - 40)
-            return b + 20
-        y = self._grid(x0, y, cw, lcols, 16, list(accueil.LIBRARIES), lib_cell) + 28
+            self._chip(cx + px(20), cy + px(20), item.icon, "accent", px(36))
+            _i, b = self._text(cx + px(20), cy + px(68), item.title, "h3l", "text", width=w - px(40))
+            _i, b = self._text(cx + px(20), b + px(6), item.text, "small", "muted", width=w - px(40))
+            return b + px(20)
+        y = self._grid(x0, y, cw, lcols, px(16), list(accueil.LIBRARIES), lib_cell) + px(28)
 
         tbl_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
-        tp = 24
+        tp = px(24)
         ty = y + tp
         _i, ty = self._text(x0 + tp, ty, "Formats pris en charge", "h3l", "text")
-        ty += 14
-        stack = cw < 760
-        c1 = 260 if not stack else cw - 2 * tp
+        ty += px(14)
+        stack = cw < px(760)
+        c1 = px(260) if not stack else cw - 2 * tp
         badge_roles = {"Natif": "success", "Facultatif": "video", "Aperçu intégré": "accent", "Vignette": "secondary"}
         for k, (fmt, level, note) in enumerate(accueil.FORMATS):
             if k:
                 c.create_line(x0 + tp, ty, x0 + cw - tp, ty, fill=col["separator"])
-                ty += 12
-            _i, b1 = self._text(x0 + tp, ty, fmt, "body", "text", width=c1 - 12)
+                ty += px(12)
+            _i, b1 = self._text(x0 + tp, ty, fmt, "body", "text", width=c1 - px(12))
             role = badge_roles.get(level, "accent")
             bx = x0 + tp + (0 if stack else c1)
-            by = (b1 + 6) if stack else ty
-            bw_ = self.f["small_b"].measure(level) + 20
+            by = (b1 + px(6)) if stack else ty
+            bw_ = self.f["small_b"].measure(level) + px(20)
             pill = self._photo(("pill", bw_, col[role], col["panel"]),
-                               lambda: rounded_image(bw_, 22, 11, mix(col["panel"], col[role], 0.16), None,
+                               lambda: rounded_image(bw_, px(22), px(11), mix(col["panel"], col[role], 0.16), None,
                                                      bg=col["panel"]))
             c.create_image(bx, by, image=pill, anchor="nw")
-            self._text(bx + bw_ / 2, by + 11, level, "small_b", role, anchor="center")
-            nx = x0 + tp + (0 if stack else c1 + 140)
-            ny = (by + 30) if stack else ty
+            self._text(bx + bw_ / 2, by + px(11), level, "small_b", role, anchor="center")
+            nx = x0 + tp + (0 if stack else c1 + px(140))
+            ny = (by + px(30)) if stack else ty
             _i, b3 = self._text(nx, ny, note, "small", "muted", width=x0 + cw - tp - nx)
-            ty = max(b1, by + 22, b3) + 12
-        _i, ty = self._link(x0 + tp, ty + 4, "Vérifier les dépendances installées sur cet ordinateur ›",
+            ty = max(b1, by + px(22), b3) + px(12)
+        _i, ty = self._link(x0 + tp, ty + px(4), "Vérifier les dépendances installées sur cet ordinateur ›",
                             a.show_diagnostic)
         self.actions_drawn.append("diagnostic")
-        _i, ty = self._text(x0 + tp, ty + 8, "Les formats facultatifs ne sont décodés que si la dépendance "
+        _i, ty = self._text(x0 + tp, ty + px(8), "Les formats facultatifs ne sont décodés que si la dépendance "
                             "correspondante est installée ; sinon la vignette l'indique.", "small", "faint",
                             width=cw - 2 * tp)
         tbl = self._box(x0, y, cw, ty + tp - y, col["panel"], col["card_border"])
         c.tag_lower(tbl, tbl_first)
-        y = ty + tp + 72
+        y = ty + tp + px(72)
 
         # -- 5. Confidentialité (bande pleine largeur) --------------------------------------
         band_top = y
         band_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
         self.anchors["privacy"] = y
-        y += 56
+        y += px(56)
         soft = col["accent_soft"]
-        self._chip(x0 + cw / 2 - 28, y, "shield", "accent", 56, bg=soft)
-        y += 72
+        self._chip(x0 + cw / 2 - px(28), y, "shield", "accent", px(56), bg=soft)
+        y += px(72)
         _i, y = self._text(x0 + cw / 2, y, "CONFIDENTIALITÉ ET SÉCURITÉ", "eyebrow", "accent_soft_text",
                            anchor="n", justify="center")
-        _i, y = self._text(x0 + cw / 2, y + 6, accueil.PRIVACY_TITLE, "display_s", "accent_soft_text", width=cw,
+        _i, y = self._text(x0 + cw / 2, y + px(6), accueil.PRIVACY_TITLE, "display_s", "accent_soft_text", width=cw,
                            anchor="n", justify="center")
-        _i, y = self._text(x0 + cw / 2, y + 12, accueil.PRIVACY_TEXT, "lead", "text", width=min(cw, 720),
+        _i, y = self._text(x0 + cw / 2, y + px(12), accueil.PRIVACY_TEXT, "lead", "text", width=min(cw, px(720)),
                            anchor="n", justify="center")
-        y += 30
-        pcols = 2 if cw >= 640 else 1
-        gap = 12
+        y += px(30)
+        pcols = 2 if cw >= px(640) else 1
+        gap = px(12)
         pw = (cw - gap * (pcols - 1)) / pcols
         for r0 in range(0, len(accueil.PRIVACY), pcols):
             row = accueil.PRIVACY[r0:r0 + pcols]
@@ -6762,25 +6846,25 @@ class HomePage:
             for k, txt in enumerate(row):
                 cx = x0 + k * (pw + gap)
                 first = c.create_rectangle(0, 0, 0, 0, state="hidden")
-                self._icon(cx + 16, y + 14, "check", "success", 18)
-                _i, b = self._text(cx + 44, y + 14, txt, "body", "text", width=pw - 60)
+                self._icon(cx + px(16), y + px(14), "check", "success", px(18))
+                _i, b = self._text(cx + px(44), y + px(14), txt, "body", "text", width=pw - px(60))
                 parts.append((cx, first, b))
-            h = max(max(b for _x, _f, b in parts) + 14, y + 46) - y
+            h = max(max(b for _x, _f, b in parts) + px(14), y + px(46)) - y
             for cx, first, _b in parts:
-                card = self._box(cx, y, pw, h, col["panel"], None, r=10, bg=soft, shadow=False)
+                card = self._box(cx, y, pw, h, col["panel"], None, r=px(10), bg=soft, shadow=False)
                 c.tag_lower(card, first)
             y += h + gap
-        y += 10
+        y += px(10)
         _i, y = self._text(x0 + cw / 2, y, "Copier des photos n'est ni une synchronisation ni une sauvegarde "
                            "automatique : une copie n'a lieu que lorsque vous la demandez, vers le dossier que vous "
-                           "choisissez.", "small", "muted", width=min(cw, 720), anchor="n", justify="center")
-        _i, y = self._link(x0 + cw / 2, y + 14, "Où iphotor enregistre-t-il ses données ? ›", a.show_cache_info,
+                           "choisissez.", "small", "muted", width=min(cw, px(720)), anchor="n", justify="center")
+        _i, y = self._link(x0 + cw / 2, y + px(14), "Où iphotor enregistre-t-il ses données ? ›", a.show_cache_info,
                            color="accent_soft_text", anchor="n")
         self.actions_drawn.append("cache_info")
-        y += 56
+        y += px(56)
         band = c.create_rectangle(0, band_top, W, y, fill=soft, outline="")
         c.tag_lower(band, band_first)
-        y += 72
+        y += px(72)
 
         # -- 6. Plateformes ---------------------------------------------------------------
         y = self._section_head(x0, y, cw, "platforms", "Plateformes", "Une application multiplateforme",
@@ -6789,46 +6873,46 @@ class HomePage:
 
         def plat_cell(cx, cy, w, plat):
             name, bullets = plat
-            self._chip(cx + 22, cy + 22, "monitor", "accent", 40)
-            _i, b = self._text(cx + 76, cy + 32, name, "h3l", "text")
+            self._chip(cx + px(22), cy + px(22), "monitor", "accent", px(40))
+            _i, b = self._text(cx + px(76), cy + px(32), name, "h3l", "text")
             if name == current:
-                lw = self.f["small_b"].measure("Cet ordinateur") + 20
+                lw = self.f["small_b"].measure("Cet ordinateur") + px(20)
                 pill = self._photo(("pill", lw, col["success"], col["panel"]),
-                                   lambda: rounded_image(lw, 22, 11, mix(col["panel"], col["success"], 0.16), None,
+                                   lambda: rounded_image(lw, px(22), px(11), mix(col["panel"], col["success"], 0.16), None,
                                                          bg=col["panel"]))
-                px = cx + 76 + self.f["h3l"].measure(name) + 12
-                if px + lw <= cx + w - 16:
-                    c.create_image(px, cy + 31, image=pill, anchor="nw")
-                    self._text(px + lw / 2, cy + 42, "Cet ordinateur", "small_b", "success", anchor="center")
-            b = cy + 80
+                pill_x = cx + px(76) + self.f["h3l"].measure(name) + px(12)
+                if pill_x + lw <= cx + w - px(16):
+                    c.create_image(pill_x, cy + px(31), image=pill, anchor="nw")
+                    self._text(pill_x + lw / 2, cy + px(42), "Cet ordinateur", "small_b", "success", anchor="center")
+            b = cy + px(80)
             for bl in bullets:
-                self._icon(cx + 22, b + 1, "check", "accent", 16)
-                _i, b = self._text(cx + 48, b, bl, "body", "text", width=w - 70)
-                b += 8
-            return b + 14
-        y = self._grid(x0, y, cw, 2 if cw >= 640 else 1, 16, list(accueil.PLATFORMS), plat_cell)
+                self._icon(cx + px(22), b + 1, "check", "accent", px(16))
+                _i, b = self._text(cx + px(48), b, bl, "body", "text", width=w - px(70))
+                b += px(8)
+            return b + px(14)
+        y = self._grid(x0, y, cw, 2 if cw >= px(640) else 1, px(16), list(accueil.PLATFORMS), plat_cell)
         plat = "Windows" if osutil.IS_WINDOWS else ("Linux" if sys.platform.startswith("linux") else sys.platform)
-        _i, y = self._text(x0 + cw / 2, y + 18, f"iphotor {APP_VERSION}  ·  {plat}  ·  Python "
+        _i, y = self._text(x0 + cw / 2, y + px(18), f"iphotor {APP_VERSION}  ·  {plat}  ·  Python "
                            f"{sys.version_info.major}.{sys.version_info.minor}", "small", "muted", anchor="n",
                            justify="center")
-        y += 72
+        y += px(72)
 
         # -- 7. Appel à l'action ----------------------------------------------------------
         cta_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
-        cp = 48 if not narrow else 24
+        cp = px(48) if not narrow else px(24)
         cy = y + cp
-        c.create_rectangle(x0 + cw / 2 - 28, y + 1, x0 + cw / 2 + 28, y + 5, fill=col["accent_fill"], outline="")
+        c.create_rectangle(x0 + cw / 2 - px(28), y + 1, x0 + cw / 2 + px(28), y + px(5), fill=col["accent_fill"], outline="")
         _i, cy = self._text(x0 + cw / 2, cy, accueil.CTA_TITLE, "h2" if narrow else "display_s", "text",
                             width=cw - 2 * cp, anchor="n", justify="center")
-        _i, cy = self._text(x0 + cw / 2, cy + 12, accueil.CTA_TEXT, "lead", "muted", width=min(cw - 2 * cp, 700),
+        _i, cy = self._text(x0 + cw / 2, cy + px(12), accueil.CTA_TEXT, "lead", "muted", width=min(cw - 2 * cp, px(700)),
                             anchor="n", justify="center")
-        cy += 26
+        cy += px(26)
         specs = [("Ouvrir une bibliothèque", a.open_library_dialog, "Accent.TButton", "album"),
                  ("Explorer un dossier", a.open_folder_dialog, "TButton", "folder_open"),
                  ("Découvrir les fonctionnalités", lambda: self.scroll_to("features"), "TButton", "chev_down")]
         self.actions_drawn.append("features")
         # centrage : mesure préalable des boutons
-        probe = [ttk.Button(c, text=t, style=s, image=a.icons.get(i, 16), compound="left", padding=(14, 7))
+        probe = [ttk.Button(c, text=t, style=s, image=a.icons.get(i, px(16)), compound="left", padding=(px(14), px(7)))
                  for t, _f, s, i in specs]
         widths = []
         for p in probe:
@@ -6842,11 +6926,11 @@ class HomePage:
         else:
             for spec, bw_ in zip(specs, widths):
                 _b, _w, bh = self._button(x0 + (cw - bw_) / 2, cy, *spec)
-                cy += bh + 10
-            cy -= 10
-        cta = self._box(x0, y, cw, cy + cp - y, col["panel"], col["card_border"], r=18)
+                cy += bh + px(10)
+            cy -= px(10)
+        cta = self._box(x0, y, cw, cy + cp - y, col["panel"], col["card_border"], r=px(18))
         c.tag_lower(cta, cta_first)
-        y = cy + cp + 28
+        y = cy + cp + px(28)
 
         # -- pied de page ----------------------------------------------------------------
         foot_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
@@ -6855,16 +6939,16 @@ class HomePage:
         self._widgets.append(chk)
         self._bind_wheel(chk)
         chk.update_idletasks()
-        c.create_window(x0 + 18, y + 12, window=chk, anchor="nw")
-        fb = y + 12 + chk.winfo_reqheight()
+        c.create_window(x0 + px(18), y + px(12), window=chk, anchor="nw")
+        fb = y + px(12) + chk.winfo_reqheight()
         hint = "Accueil : bouton de la barre supérieure, menu Affichage ou Aide"
-        if cw - chk.winfo_reqwidth() - 60 > self.f["small"].measure(hint):
-            self._text(x0 + cw - 18, y + 14, hint, "small", "faint", anchor="ne")
+        if cw - chk.winfo_reqwidth() - px(60) > self.f["small"].measure(hint):
+            self._text(x0 + cw - px(18), y + px(14), hint, "small", "faint", anchor="ne")
         else:
-            _i, fb = self._text(x0 + 18, fb + 6, hint, "small", "faint", width=cw - 36)
-        foot = self._box(x0, y, cw, fb + 12 - y, col["panel"], col["card_border"], r=12, shadow=False)
+            _i, fb = self._text(x0 + px(18), fb + px(6), hint, "small", "faint", width=cw - px(36))
+        foot = self._box(x0, y, cw, fb + px(12) - y, col["panel"], col["card_border"], r=px(12), shadow=False)
         c.tag_lower(foot, foot_first)
-        y = fb + 12 + 32
+        y = fb + px(12) + px(32)
         c.configure(scrollregion=(0, 0, W, y))
         if frac:
             c.yview_moveto(frac)
@@ -6961,11 +7045,12 @@ class MainWindow:
         COLORS.clear()
         COLORS.update(PALETTES.get(self.settings.theme, PALETTES["light"]))
         root.configure(bg=COLORS["bg"])
-        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-        root.geometry(f"{min(1500, int(sw * 0.9))}x{min(950, int(sh * 0.88))}")
-        root.minsize(900, 560)
-
         self.fonts = setup_fonts(root)
+        # 2.8 : taille de repli (si la fenêtre est restaurée), puis fenêtre maximisée au démarrage
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.geometry(f"{int(sw * 0.9)}x{int(sh * 0.88)}+{int(sw * 0.05)}+{int(sh * 0.04)}")
+        root.minsize(min(px(900), int(sw * 0.9)), min(px(560), int(sh * 0.88)))
+        maximize_window(root)
         f = self.fonts
         self.font = f["base"]
         self.font_small = f["small"]
@@ -7064,6 +7149,16 @@ class MainWindow:
             img.alpha_composite(draw_icon("check", 14, "#FFFFFF"), (6, 6))
             return img
         return self._custom("badge:check", build)
+
+    def play_overlay(self):
+        """Grand bouton « lire » posé sur l'aperçu d'une vidéo dans la visionneuse (2.8)."""
+        size = px(88)
+        def build():
+            img = rounded_image(size, size, size // 2, "#0B0E13", None, fill_alpha=150)
+            s = int(size * 0.46)
+            img.alpha_composite(draw_icon("play", s, "#FFFFFF"), ((size - s) // 2 + size // 20, (size - s) // 2))
+            return img
+        return self._custom(f"overlay:play:{size}", build)
 
     def overlay_button(self, icon: str):
         def build():
@@ -7406,7 +7501,7 @@ class MainWindow:
         count_w = max(56, self.font_bold.measure("888 888") + 14)      # « 84 716 » en gras, sans coupure
         self.tree = ttk.Treeview(tree_frame, columns=("n",), show="tree", selectmode="browse",
                                  style="Sidebar.Treeview")
-        self.tree.column("#0", width=200, stretch=True)
+        self.tree.column("#0", width=px(200), stretch=True)
         self.tree.column("n", width=count_w, anchor="e", stretch=False)
         tsb = ttk.Scrollbar(tree_frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=tsb.set)
@@ -7420,7 +7515,7 @@ class MainWindow:
         self.ftree_frame = ttk.Frame(left_pane, style="Panel.TFrame")
         self.ftree = ttk.Treeview(self.ftree_frame, columns=("n",), show="tree", selectmode="browse",
                                   style="Sidebar.Treeview")
-        self.ftree.column("#0", width=200, stretch=True)
+        self.ftree.column("#0", width=px(200), stretch=True)
         self.ftree.column("n", width=count_w, anchor="e", stretch=False)
         fsb = ttk.Scrollbar(self.ftree_frame, orient="vertical", command=self.ftree.yview)
         self.ftree.configure(yscrollcommand=fsb.set)
@@ -7433,7 +7528,7 @@ class MainWindow:
         self.ctree_frame = ttk.Frame(left_pane, style="Panel.TFrame")
         self.ctree = ttk.Treeview(self.ctree_frame, columns=("n",), show="tree", selectmode="browse",
                                   style="Sidebar.Treeview")
-        self.ctree.column("#0", width=200, stretch=True)
+        self.ctree.column("#0", width=px(200), stretch=True)
         self.ctree.column("n", width=count_w, anchor="e", stretch=False)
         csb = ttk.Scrollbar(self.ctree_frame, orient="vertical", command=self.ctree.yview)
         self.ctree.configure(yscrollcommand=csb.set)
@@ -7446,7 +7541,7 @@ class MainWindow:
             t.bind("<Leave>", lambda e, tr=t: self._tree_unhover(tr), add="+")
             t.bind("<<TreeviewSelect>>", lambda e, tr=t: self._tree_unhover(tr), add="+")
         self._configure_tree_tags()
-        body.add(left_pane, minsize=220, width=320)
+        body.add(left_pane, minsize=px(220), width=px(320))
 
         content = ttk.Frame(body, style="Bg.TFrame")
         # En-tête du contenu : titre de la vue, options du mode dossier, pagination
@@ -10618,7 +10713,8 @@ class MainWindow:
         lb.selection_set(0)
         lb.configure(height=len(tags))
         e = self.search_entry
-        self._tag_popup.geometry(f"{max(220, e.winfo_width() + 40)}x{len(tags) * 22 + 4}"
+        self._tag_popup.geometry(f"{max(px(220), e.winfo_width() + px(40))}x"
+                                 f"{len(tags) * (self.font.metrics('linespace') + 4) + 4}"
                                  f"+{e.winfo_rootx() - 30}+{e.winfo_rooty() + e.winfo_height() + 6}")
         self._tag_popup.lift()
 
