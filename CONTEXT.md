@@ -70,7 +70,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.6.0 | 21/12/2026 | `d152557` | panneau gauche en accordéon ; release GitHub avec le `.deb` (pas d'archive Windows) |
 | — | 21-22/12/2026 | `20544f8` et suivants | documentation : état du projet, reste à faire, README remis en forme |
 | 2.7.0 | 23/12/2026 | `3c5ba90` | vignettes conservées hors ligne, dernier emplacement connu dans la visionneuse ; release GitHub avec le `.deb` |
-| 2.8.0 | 23/12/2026 | voir `git log` | fenêtre maximisée, mise à l'échelle HiDPI (`UI_SCALE`), accueil pleine largeur, lecture des vidéos avec VLC ; release GitHub avec le `.deb` |
+| 2.8.0 | 23/12/2026 | `215ef36` | fenêtre maximisée, mise à l'échelle HiDPI (`UI_SCALE`), accueil pleine largeur, lecture des vidéos avec VLC ; release GitHub avec le `.deb` |
+| 2.8.1 | 23/12/2026 | voir `git log` | accueil sur toute la largeur, boîtes de message et petites fenêtres à l'échelle ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -403,7 +404,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.8.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.8.1)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -507,6 +508,16 @@ Fait (écrit, compile, **pas encore essayé**) :
 - [ ] vidéo : ▶ et Entrée lancent VLC ; double-clic sur ▶ ne zoome pas ; vidéo introuvable : message ;
 - [ ] sur un écran ordinaire (Xft.dpi 96, ou Windows à 100 %) : `UI_SCALE` = 1, rien ne change ;
 - [ ] tests à adapter : ceux qui vérifient des tailles en pixels (accueil 900x560, barre d'outils).
+
+Retour de l'auteur sur la 2.8.0 (23/12) : l'accueil restait une colonne centrale et les fenêtres
+modales restaient « rikiki ». Corrigé en 2.8.1 (pas encore essayé) :
+- accueil : plus de largeur maximale, `cw = W - 2 * pad` ;
+- `apply_ui_scale` (appelée par `setup_fonts`) : `tk scaling` porté à `UI_SCALE * 96 / 72` (vérifié :
+  ne change pas la taille des polices quand Xft.dpi agrandit déjà le texte, mais double les dimensions
+  en pouces des dialogues de Tk) et `*Dialog.msg.wrapLength` / `*Dialog.dtl.wrapLength` à `px(560)`
+  (les `messagebox` d'*À propos*, des confirmations et des erreurs, environ 100 appels) ;
+- `widen_window(win, min_w)` : largeur minimale des fenêtres dimensionnées par leur contenu
+  (`_Dialog._grab` : 620 ; `CopyProgress`, `TaskDialog` : 560).
 
 Non traité : la grille des vignettes (taille des cellules, pastilles « VIDÉO » et notes), la barre
 d'outils et les autres dessins en pixels du canvas restent à l'échelle 1.

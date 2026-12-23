@@ -4,6 +4,16 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.8.1] — 2026-12-23
+
+### Corrigé
+- **Accueil** : il occupe désormais toute la largeur de la fenêtre (marges de 48 points), au lieu
+  d'une colonne centrale de largeur maximale.
+- **Boîtes de message et petites fenêtres** (*À propos*, confirmations, erreurs, tags, notes, copie,
+  albums, export, progression) : elles restaient étroites sur un écran HiDPI. Les dialogues standard
+  de Tk suivent maintenant l'échelle (`tk scaling`, largeur des messages portée à 560 points) et les
+  petites fenêtres d'iphotor s'ouvrent avec une largeur minimale (560 à 620 points).
+
 ## [2.8.0] — 2026-12-23
 
 ### Modifié

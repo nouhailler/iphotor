@@ -144,7 +144,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.8.1"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -3741,11 +3741,40 @@ def fit_window(win, width: int, height: int, min_w: int = 0, min_h: int = 0) -> 
         win.minsize(min(px(min_w), w), min(px(min_h), h))
 
 
+def widen_window(win, min_w: int) -> None:
+    """Élargit une fenêtre dimensionnée par son contenu à au moins `min_w` (mis à l'échelle)."""
+    try:
+        win.update_idletasks()
+        w = max(win.winfo_reqwidth(), min(px(min_w), int(win.winfo_screenwidth() * 0.9)))
+        win.geometry(f"{w}x{win.winfo_reqheight()}")
+    except tk.TclError:
+        pass
+
+
+def apply_ui_scale(root) -> None:
+    """Met les dialogues standard de Tk (messages, choix de dossier) à l'échelle de l'affichage (2.8.1).
+
+    Le facteur `tk scaling` (pixels par point) ne change pas la taille du texte quand le bureau l'agrandit
+    lui-même (Xft.dpi), mais il agrandit les dimensions exprimées en pouces ou en points des dialogues de Tk,
+    dont la largeur des messages (3 pouces). La largeur des messages est en outre portée à 560 points.
+    """
+    if UI_SCALE <= 1.0:
+        return
+    try:
+        current = float(root.tk.call("tk", "scaling"))
+        root.tk.call("tk", "scaling", max(current, UI_SCALE * 96 / 72))
+    except (tk.TclError, ValueError):
+        pass
+    for opt in ("*Dialog.msg.wrapLength", "*Dialog.dtl.wrapLength"):
+        root.option_add(opt, px(560), "userDefault")
+
+
 def setup_fonts(root) -> dict:
     """Polices de l'application : une seule famille système, hiérarchie par taille et graisse."""
     global UI_SCALE
     fam = pick_font_family(root)
     UI_SCALE = measure_ui_scale(root, fam)
+    apply_ui_scale(root)
     for name, size, weight in (("TkDefaultFont", 10, "normal"), ("TkTextFont", 10, "normal"),
                                ("TkMenuFont", 10, "normal"), ("TkHeadingFont", 10, "bold"),
                                ("TkCaptionFont", 11, "bold"), ("TkTooltipFont", 9, "normal"),
@@ -4601,6 +4630,7 @@ class _Dialog:
         ttk.Button(self.footer, text=cancel_text, command=self.win.destroy).pack(side="right", padx=(0, SPACE_S))
 
     def _grab(self) -> None:
+        widen_window(self.win, 620)
         try:
             self.win.wait_visibility()
             self.win.grab_set()
@@ -4853,6 +4883,7 @@ class CopyProgress:
         self.win.title("Copie en cours — iphotor")
         self.win.configure(bg=COLORS["panel"])
         self.win.resizable(False, False)
+        self.win.after_idle(lambda: widen_window(self.win, 560))
         self.win.protocol("WM_DELETE_WINDOW", self.cancel)
         head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, 0))
         head.pack(fill="x")
@@ -4950,6 +4981,7 @@ class TaskDialog:
         self.win.configure(bg=COLORS["panel"])
         self.win.resizable(False, False)
         self.win.transient(parent)
+        self.win.after_idle(lambda: widen_window(self.win, 560))
         self.win.protocol("WM_DELETE_WINDOW", self.request_cancel)
         head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, 0))
         head.pack(fill="x")
@@ -6454,7 +6486,6 @@ class HomePage:
     capture d'écran fournie avec l'application.
     """
 
-    MAX_W = 1440          # largeur maximale du contenu, avant mise à l'échelle (2.8 : 1160 auparavant)
 
     def __init__(self, app: "MainWindow", parent):
         self.app = app
@@ -6666,8 +6697,8 @@ class HomePage:
         self.actions_drawn = []
         a = self.app
         col = COLORS
-        pad = px(36) if W >= px(900) else px(18)
-        cw = min(px(self.MAX_W), W - 2 * pad)
+        pad = px(48) if W >= px(900) else px(18)
+        cw = W - 2 * pad                  # 2.8.1 : toute la largeur de la fenêtre (plus de largeur maximale)
         x0 = (W - cw) // 2
         narrow = cw < px(640)
         y = px(22)
