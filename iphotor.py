@@ -145,7 +145,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.9.1"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -7405,8 +7405,11 @@ class MainWindow:
         self.home: Optional[HomePage] = None        # 2.5 : page d'accueil, créée au premier affichage
         self.home_visible = False
         self.set_thumb_size(self.settings.thumb_size, reload=False)
+        self._tile_tip = None
+        self._tip_job = None
 
         self._setup_style()
+        self.set_thumb_size(self.settings.thumb_size, reload=False)   # légende à la taille réelle du texte
         self._build_ui()
         self._update_title()
         if show_home:
@@ -7444,11 +7447,19 @@ class MainWindow:
             pass
 
     # -- taille des vignettes -----------------------------------------------------------
+    def _caption_height(self) -> int:
+        """Hauteur de la légende sous la vignette (2.9.1) : titre, date, fichier, d'après la taille réelle
+        du texte (le bureau peut l'agrandir) ; 56 pixels tant que les polices ne sont pas créées."""
+        if not hasattr(self, "font_small"):
+            return 56
+        return (px(8) + self.font.metrics("linespace") + 2 * self.font_small.metrics("linespace") + px(2)
+                + px(12))
+
     def set_thumb_size(self, size: int, reload: bool = True) -> None:
         size = max(100, min(400, int(size)))
         self.thumb = size
         self.tile_w = size + 24
-        self.tile_h = size + 68
+        self.tile_h = size + 12 + self._caption_height()
         ThumbnailLoader.size = size
         if reload:
             self.settings.thumb_size = size
@@ -7497,7 +7508,7 @@ class MainWindow:
             shadow = None if dark else (c["shadow"], 26 if base == "normal" else 46, 3 if base == "normal" else 5)
             return rounded_image(self.tile_w, self.tile_h, 10, fill, border, 2 if (base == "current" or selected) else 1,
                                  bg=c["bg"], shadow=shadow, inset=5)
-        return self._custom(f"card:{state}:{self.thumb}", build)
+        return self._custom(f"card:{state}:{self.thumb}:{self.tile_h}", build)
 
     def well_image(self):
         return self._custom(f"well:{self.thumb}", lambda: rounded_image(self.thumb, self.thumb, 7, COLORS["well"], None,
@@ -9306,6 +9317,7 @@ class MainWindow:
 
     def _on_grid_scroll(self, first: str, last: str) -> None:
         self._grid_sb.set(first, last)
+        self._hide_tile_tip()
         if not self._continuous() or not self.page_photos:
             return
         if float(last) > 0.85 and len(self.page_photos) < self.total and not self._more_job:
@@ -9381,6 +9393,7 @@ class MainWindow:
         self.btn_next.state(["!disabled"] if self.page_no < pc - 1 else ["disabled"])
 
     def _clear_grid(self) -> None:
+        self._hide_tile_tip()
         self.generation += 1
         self.loader.cancel_pending()
         self.canvas.delete("all")
@@ -9506,17 +9519,19 @@ class MainWindow:
                               justify="center", tags=(tag,))
         bx0, by0, bx1, by1 = img_box
         # Badges sur la photo : vidéo (haut gauche), note (haut droite), favori (bas droite)
+        ph = max(20, self.font_badge.metrics("linespace") + 4)        # hauteur des pastilles (2.9.1)
         if p.is_video:
             w = self.font_badge.measure("VIDÉO") + 30
-            c.create_image(bx0 + 6, by0 + 6, image=self.pill_image(w, 20), anchor="nw", tags=(tag,))
-            c.create_image(bx0 + 15, by0 + 16, image=self.icons.get("play", 10, "white"), tags=(tag,))
-            c.create_text(bx0 + 24, by0 + 16, text="VIDÉO", fill="#FFFFFF", font=self.font_badge, anchor="w",
+            c.create_image(bx0 + 6, by0 + 6, image=self.pill_image(w, ph), anchor="nw", tags=(tag,))
+            c.create_image(bx0 + 15, by0 + 6 + ph // 2, image=self.icons.get("play", 10, "white"), tags=(tag,))
+            c.create_text(bx0 + 24, by0 + 6 + ph // 2, text="VIDÉO", fill="#FFFFFF", font=self.font_badge, anchor="w",
                           tags=(tag,))
         if p.rating:
             stars = "★" * min(p.rating, 5)
             w = self.font_small.measure(stars) + 14
-            c.create_image(bx1 - 6, by0 + 6, image=self.pill_image(w, 20), anchor="ne", tags=(tag,))
-            c.create_text(bx1 - 6 - w // 2, by0 + 16, text=stars, fill=COLORS["star"], font=self.font_small,
+            sh = max(ph, self.font_small.metrics("linespace") + 4)
+            c.create_image(bx1 - 6, by0 + 6, image=self.pill_image(w, sh), anchor="ne", tags=(tag,))
+            c.create_text(bx1 - 6 - w // 2, by0 + 6 + sh // 2, text=stars, fill=COLORS["star"], font=self.font_small,
                           tags=(tag,))
         if self.selection and self.is_selected(p):
             c.create_image(bx0 + 4, by1 - 4, image=self.badge_check(), anchor="sw", tags=(tag,))
@@ -9526,24 +9541,28 @@ class MainWindow:
         if isinstance(state, dict) and state.get("exists") is False:
             text = "Fichier introuvable"
             w = self.font_badge.measure(text) + 34
-            c.create_image(cx, wy + self.thumb - 6, image=self.pill_image(w, 22, COLORS["missing"], 235),
+            mh = max(22, ph + 2)
+            c.create_image(cx, wy + self.thumb - 6, image=self.pill_image(w, mh, COLORS["missing"], 235),
                            anchor="s", tags=(tag,))
-            c.create_image(cx - w // 2 + 14, wy + self.thumb - 17, image=self.icons.get("warning", 12, "white"),
+            c.create_image(cx - w // 2 + 14, wy + self.thumb - 6 - mh // 2, image=self.icons.get("warning", 12, "white"),
                            tags=(tag,))
-            c.create_text(cx - w // 2 + 24, wy + self.thumb - 17, text=text, fill="#FFFFFF", font=self.font_badge,
-                          anchor="w", tags=(tag,))
+            c.create_text(cx - w // 2 + 24, wy + self.thumb - 6 - mh // 2, text=text, fill="#FFFFFF",
+                          font=self.font_badge, anchor="w", tags=(tag,))
         # Légende
+        # Légende sur trois lignes (2.9.1) : titre, date, nom du fichier ; hauteurs mesurées sur le texte
         text_w = self.tile_w - 28
-        ty = wy + self.thumb + 10
+        ty = wy + self.thumb + px(8)
+        l1, l2 = self.font.metrics("linespace"), self.font_small.metrics("linespace")
         c.create_text(x + 14, ty, text=self._truncate(p.label, self.font, text_w), anchor="nw",
                       fill=COLORS["text"], font=self.font, tags=(tag,))
-        sub = format_date(p.date, with_time=False) if p.date is not None else ""
-        if p.label != p.filename and p.filename:
-            sub = (sub + "  ·  " if sub else "") + p.filename
+        date = format_date(p.date, with_time=False) if p.date is not None else ""
+        third = p.filename if (p.filename and p.label != p.filename) else ""
         if p.source == "folder" and p.size:
-            sub = (sub + "  ·  " if sub else "") + format_size(p.size)
-        c.create_text(x + 14, ty + 19, text=self._truncate(sub, self.font_small, text_w), anchor="nw",
-                      fill=COLORS["muted"], font=self.font_small, tags=(tag,))
+            third = (third + "  ·  " if third else "") + format_size(p.size)
+        for k, line in enumerate((date, third)):
+            if line:
+                c.create_text(x + 14, ty + l1 + px(2) + k * l2, text=self._truncate(line, self.font_small, text_w),
+                              anchor="nw", fill=COLORS["muted"], font=self.font_small, tags=(tag,))
 
     def _redraw_tile(self, i: int) -> None:
         if 0 <= i < len(self.page_photos):
@@ -9596,9 +9615,82 @@ class MainWindow:
         i = row * cols + col
         return i if i < len(self.page_photos) else None
 
+    # -- bulle d'informations au survol d'une vignette (2.9.1) -------------------------------------
+    TILE_TIP_DELAY = 650
+
+    def _hide_tile_tip(self, _event=None) -> None:
+        if self._tip_job is not None:
+            self.root.after_cancel(self._tip_job)
+            self._tip_job = None
+        if self._tile_tip is not None:
+            try:
+                self._tile_tip.destroy()
+            except tk.TclError:
+                pass
+            self._tile_tip = None
+
+    def _tile_tip_lines(self, i: int) -> list[tuple[str, str, str]]:
+        """Lignes de la bulle : (texte, police, couleur)."""
+        p = self.page_photos[i]
+        lines = [(p.label or p.filename or "—", "bold", "text")]
+        if p.date is not None:
+            lines.append((format_date(p.date), "base", "text"))
+        if p.source == "folder":
+            lines.append((safe_text(p.image_path), "small", "muted"))
+            if p.size:
+                lines.append((format_size(p.size), "small", "muted"))
+        else:
+            if p.filename and p.filename != p.label:
+                lines.append((f"Fichier : {p.filename}", "base", "text"))
+            if p.event_name:
+                lines.append((f"Événement : {p.event_name}", "base", "text"))
+        if p.rating:
+            lines.append(("Note : " + "★" * min(p.rating, 5) + "☆" * (5 - min(p.rating, 5)), "base", "star"))
+        if p.is_video:
+            lines.append(("Vidéo", "base", "muted"))
+        for part in self._annotation_parts(p):
+            lines.append((part, "base", "accent"))
+        comment = (p.comment or "").strip() if p.source != "folder" else ""
+        if comment and comment != p.caption:
+            short = comment if len(comment) <= 320 else comment[:318].rstrip() + "…"
+            lines.append((f"Commentaire : {short}", "small", "muted"))
+        state = self.tile_images.get(i)
+        if isinstance(state, dict) and state.get("exists") is False:
+            lines.append(("⚠ Fichier introuvable sur le disque", "base", "missing"))
+        return lines
+
+    def _show_tile_tip(self, i: int) -> None:
+        self._tip_job = None
+        if (i != self.hover_index or self.view.kind == "timeline" or i >= len(self.page_photos)
+                or self.page_photos[i] is None or not self.canvas.winfo_viewable()):
+            return
+        fonts = {"bold": self.font_bold, "base": self.font, "small": self.font_small}
+        tip = tk.Toplevel(self.root)
+        tip.wm_overrideredirect(True)
+        try:
+            tip.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        box = tk.Frame(tip, bg=COLORS["panel"], highlightthickness=1, highlightbackground=COLORS["card_border"],
+                       padx=px(12), pady=px(8))
+        box.pack()
+        for text, font, color in self._tile_tip_lines(i):
+            tk.Label(box, text=text, font=fonts[font], fg=COLORS[color], bg=COLORS["panel"], justify="left",
+                     anchor="w", wraplength=px(440)).pack(anchor="w", fill="x")
+        tip.update_idletasks()
+        w, h = tip.winfo_reqwidth(), tip.winfo_reqheight()
+        sw, sh = tip.winfo_screenwidth(), tip.winfo_screenheight()
+        mx, my = self.root.winfo_pointerxy()
+        x = mx + px(18) if mx + px(18) + w < sw else max(0, mx - px(12) - w)
+        y = my + px(20) if my + px(20) + h < sh else max(0, my - px(12) - h)
+        tip.geometry(f"+{x}+{y}")
+        tip.bind("<Enter>", self._hide_tile_tip)
+        self._tile_tip = tip
+
     def _set_hover(self, i: Optional[int]) -> None:
         if i == self.hover_index:
             return
+        self._hide_tile_tip()
         old = self.hover_index
         self.hover_index = i
         if old is not None:
@@ -9660,9 +9752,15 @@ class MainWindow:
         return parts
 
     def _on_canvas_motion(self, event) -> None:
-        self._set_hover(self._index_at(event))
+        i = self._index_at(event)
+        if i == self.hover_index:
+            return
+        self._set_hover(i)
+        if i is not None and self.view.kind != "timeline":       # bulle seulement à la souris (2.9.1)
+            self._tip_job = self.root.after(self.TILE_TIP_DELAY, lambda k=i: self._show_tile_tip(k))
 
     def _on_canvas_click(self, event) -> None:
+        self._hide_tile_tip()
         i = self._index_at(event)
         if i is None:
             return
@@ -11409,15 +11507,17 @@ class MainWindow:
                 c.create_text(cx, cy + 24, text="Aucune photo", fill=COLORS["muted"], font=self.font_small, tags=(tag,))
         if per.top and per.count:
             w = self.font_badge.measure("LA PLUS RICHE") + 30
-            c.create_image(wx + 6, wy + 6, image=self.pill_image(w, 20), anchor="nw", tags=(tag,))
-            c.create_image(wx + 15, wy + 16, image=self.icons.get("star_fill", 10, "star"), tags=(tag,))
-            c.create_text(wx + 24, wy + 16, text="LA PLUS RICHE", fill="#FFFFFF", font=self.font_badge, anchor="w",
-                          tags=(tag,))
-        ty = wy + self.thumb + 10
+            ph = max(20, self.font_badge.metrics("linespace") + 4)
+            c.create_image(wx + 6, wy + 6, image=self.pill_image(w, ph), anchor="nw", tags=(tag,))
+            c.create_image(wx + 15, wy + 6 + ph // 2, image=self.icons.get("star_fill", 10, "star"), tags=(tag,))
+            c.create_text(wx + 24, wy + 6 + ph // 2, text="LA PLUS RICHE", fill="#FFFFFF", font=self.font_badge,
+                          anchor="w", tags=(tag,))
+        ty = wy + self.thumb + px(8)
         c.create_text(x + 14, ty, text=self._truncate(per.label, self.font_bold, self.tile_w - 28), anchor="nw",
                       fill=COLORS["faint"] if empty else COLORS["text"], font=self.font_bold, tags=(tag,))
         sub = ("Période sans photo" if per.level == "gap" else plural(per.count, "photo"))
-        c.create_text(x + 14, ty + 19, text=sub, anchor="nw", fill=COLORS["muted"], font=self.font_small, tags=(tag,))
+        c.create_text(x + 14, ty + self.font_bold.metrics("linespace") + px(2), text=sub, anchor="nw",
+                      fill=COLORS["muted"], font=self.font_small, tags=(tag,))
 
     # -- collections (albums virtuels) --------------------------------------------------------
     def _populate_ctree(self) -> None:

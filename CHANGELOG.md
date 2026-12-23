@@ -4,6 +4,21 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.9.1] — 2026-12-23
+
+### Corrigé
+- **Légendes des vignettes lisibles** : le titre, la date et le nom du fichier se superposaient quand le
+  bureau agrandit le texte (positions fixes en pixels). La légende tient désormais sur trois lignes
+  séparées (titre, date, fichier), dont les hauteurs sont mesurées sur le texte réel, et la hauteur des
+  tuiles s'adapte : les rangées sont plus espacées. Même correction pour la *Chronologie* et pour les
+  pastilles « VIDÉO », note, « Fichier introuvable » et « LA PLUS RICHE ».
+
+### Ajouté
+- **Bulle d'informations au survol d'une vignette** : après un court instant, une bulle près de la
+  souris donne le titre, la date et l'heure, le nom du fichier, l'événement, la note, les tags et le
+  début du commentaire (chemin et taille en mode dossier). Elle disparaît au clic, au défilement ou
+  quand la souris quitte la vignette.
+
 ## [2.9.0] — 2026-12-23
 
 ### Ajouté

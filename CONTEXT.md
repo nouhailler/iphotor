@@ -73,7 +73,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.8.0 | 23/12/2026 | `215ef36` | fenêtre maximisée, mise à l'échelle HiDPI (`UI_SCALE`), accueil pleine largeur, lecture des vidéos avec VLC ; release GitHub avec le `.deb` |
 | 2.8.1 | 23/12/2026 | `bc5fdc8` | accueil sur toute la largeur, boîtes de message et petites fenêtres à l'échelle ; release GitHub avec le `.deb` |
 | — | 23/12/2026 | `9f83c64` | échelle lue dans `Xft.dpi`, fenêtres ajustées à leur contenu |
-| 2.9.0 | 23/12/2026 | voir `git log` | aller à une page, nuages de mots-clés et de commentaires (`iphotorlib/nuages.py`) ; release GitHub avec le `.deb` |
+| 2.9.0 | 23/12/2026 | `e31e53e` | aller à une page, nuages de mots-clés et de commentaires (`iphotorlib/nuages.py`) ; release GitHub avec le `.deb` |
+| 2.9.1 | 23/12/2026 | voir `git log` | légendes des vignettes sur trois lignes mesurées sur le texte, bulle d'informations au survol ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -406,7 +407,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.9.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.9.1)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -562,8 +563,26 @@ Fait (écrit, compile, **pas encore essayé**) :
 - [ ] mode dossier et collections : message (les nuages ne portent que sur une bibliothèque) ;
 - [ ] tests à écrire : `words_of`, `build_store` sur la photothèque de démonstration, `goto_page`.
 
-Non traité : la grille des vignettes (taille des cellules, pastilles « VIDÉO » et notes), la barre
-d'outils et les autres dessins en pixels du canvas restent à l'échelle 1.
+### 8.1 quinquies Légendes de la grille et bulle de survol (priorité 1, version 2.9.1)
+
+Retour de l'auteur sur la 2.9.0 (23/12, capture de *Toutes les photos*) : titre, date et nom de fichier
+se superposaient sous les vignettes (la 2e ligne était à +19 px, le texte mesure 37 px de haut ici).
+Demande : garder les informations sous la vignette, plus d'espace entre les rangées, et tout afficher
+au survol dans une bulle. Fait (écrit, compile, **pas encore essayé**) :
+- `_caption_height()` : légende = marge + ligne `font` + 2 lignes `font_small`, d'après `metrics`;
+  `tile_h = thumb + 12 + _caption_height()` ; `set_thumb_size` est rappelée après `_setup_style`
+  (les polices n'existent pas avant) ; clé du cache des cartes avec `tile_h`.
+- `_draw_tile` : titre / date / fichier (et taille en mode dossier) sur trois lignes ; pastilles à la
+  hauteur du texte ; `_draw_period` (chronologie) idem.
+- Bulle : `_on_canvas_motion` programme `_show_tile_tip` après 650 ms (seulement à la souris, pas au
+  clavier) ; `Toplevel` sans décor près du pointeur, recadré dans l'écran ; `_hide_tile_tip` au
+  changement de vignette, au clic, au défilement, à `_clear_grid`, quand la souris entre dans la bulle.
+- À vérifier : lisibilité en clair et sombre, tailles de vignettes 100 à 400, chronologie, mode
+  dossier ; la bulle ne reste jamais affichée (changement de page, fermeture de vue).
+
+Non traité : largeur des tuiles et taille des vignettes (200 px par défaut, réglable), icônes de la barre
+d'outils et des badges, et les autres dessins en pixels du canvas restent à l'échelle 1 (la hauteur des
+légendes et des pastilles suit le texte depuis le § 8.1 quinquies).
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 
