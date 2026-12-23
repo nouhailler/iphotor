@@ -71,7 +71,9 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | — | 21-22/12/2026 | `20544f8` et suivants | documentation : état du projet, reste à faire, README remis en forme |
 | 2.7.0 | 23/12/2026 | `3c5ba90` | vignettes conservées hors ligne, dernier emplacement connu dans la visionneuse ; release GitHub avec le `.deb` |
 | 2.8.0 | 23/12/2026 | `215ef36` | fenêtre maximisée, mise à l'échelle HiDPI (`UI_SCALE`), accueil pleine largeur, lecture des vidéos avec VLC ; release GitHub avec le `.deb` |
-| 2.8.1 | 23/12/2026 | voir `git log` | accueil sur toute la largeur, boîtes de message et petites fenêtres à l'échelle ; release GitHub avec le `.deb` |
+| 2.8.1 | 23/12/2026 | `bc5fdc8` | accueil sur toute la largeur, boîtes de message et petites fenêtres à l'échelle ; release GitHub avec le `.deb` |
+| — | 23/12/2026 | `9f83c64` | échelle lue dans `Xft.dpi`, fenêtres ajustées à leur contenu |
+| 2.9.0 | 23/12/2026 | voir `git log` | aller à une page, nuages de mots-clés et de commentaires (`iphotorlib/nuages.py`) ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -404,7 +406,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.8.1)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.9.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -522,7 +524,7 @@ modales restaient « rikiki ». Corrigé en 2.8.1 (pas encore essayé) :
 Retour de l'auteur sur la 2.8.1 (23/12, capture de la *Recherche avancée*) : il fallait encore étirer
 les fenêtres. Cause : `measure_ui_scale` comparait 10 pt à -13 px, mais avec Xft.dpi le bureau agrandit
 aussi les polices en pixels (36 px de hauteur de ligne pour -13 px) : `UI_SCALE` valait 1, et seule la
-largeur maximale de l'accueil avait changé. Corrigé (non publié, pas encore essayé) :
+largeur maximale de l'accueil avait changé. Corrigé (commit `9f83c64`, publié en 2.9.0, pas encore essayé) :
 - `_xft_dpi()` lit `xrdb -query` ; `UI_SCALE = Xft.dpi / 96` (2 ici, vérifié) ; à défaut, hauteur de
   ligne d'une police de 10 pt divisée par `10 * tk scaling * 1,36` ; `IPHOTOR_SCALE` force la valeur ;
 - `grow_to_content(win, w, h)`, lancé par `fit_window` après construction : la fenêtre prend au moins
@@ -531,6 +533,34 @@ largeur maximale de l'accueil avait changé. Corrigé (non publié, pas encore e
 - Attention : avec `UI_SCALE` à 2, tout ce qui a été mis à l'échelle en 2.8.0 double réellement pour la
   première fois (hauteur des lignes, colonnes, panneau gauche, accueil) : à vérifier visuellement.
 - Les icônes (`icons.get(nom, 16)`) restent à leur taille en pixels, hors accueil : petites à côté du texte.
+
+### 8.1 quater Aller à une page, nuages (priorité 1, version 2.9.0)
+
+Demande de l'auteur le 23/12 (bibliothèque de 84 716 photos, 848 pages) : aller à une page précise ;
+nuage de mots-clés (titre de la photo, nom de l'événement, tags) ; commentaires récupérés sans
+doublon, stockés, et présentés en nuage, chacun comme un tout, sans servir au nuage de mots.
+Fait (écrit, compile, **pas encore essayé**) :
+- `goto_page`, `goto_page_dialog` (numéro, `ttk.Spinbox`, `ttk.Scale`, première et dernière page),
+  clic sur `page_label`, Ctrl+G, Ctrl+Début, Ctrl+Fin ; rien en défilement continu (message).
+- `iphotorlib/nuages.py` (sans Tk) : `build_store` lit l'index en lecture seule et écrit
+  `nuages.sqlite3` dans le cache (fichier `.part` puis `os.replace`) ; signature = version + taille +
+  date de l'index ; `words_of` (lettres seules, au moins 3, élisions françaises retirées, mots outils
+  FR/EN et `img`, `dsc`, `pict`…) ; titre ignoré s'il vaut le nom du fichier ; commentaire ignoré
+  s'il est identique au titre ; `merge_terms` fusionne tag et mot de même forme normalisée.
+- `MainWindow.cloud_data` : tags lus dans le fil Tk (la connexion des annotations y appartient), le
+  reste dans `_run_background` ; clés `guid` / `id:N` converties en identifiants via l'index.
+- `CloudCanvas` (étiquettes en lignes, centrées verticalement, survol, clic) et `NuagesWindow`
+  (deux onglets, filtre, tri ; 500 mots-clés et 400 commentaires les plus fréquents au plus ;
+  commentaires coupés à 70 caractères dans le nuage, texte entier dans la barre du bas) ; clic →
+  `show_ids` (entrée « Nuage : … » dans le panneau gauche).
+
+À vérifier :
+- [ ] 848 pages : Ctrl+G, curseur, Première / Dernière, Ctrl+Fin ; saisie invalide sans erreur ;
+- [ ] temps de préparation des nuages sur la grande bibliothèque (une fois, puis lecture du fichier) ;
+- [ ] pertinence des mots (mots outils à compléter ?), fusion tag/mot, mots-clés Apple ;
+- [ ] commentaires identiques bien regroupés ; clic → bonnes photos ;
+- [ ] mode dossier et collections : message (les nuages ne portent que sur une bibliothèque) ;
+- [ ] tests à écrire : `words_of`, `build_store` sur la photothèque de démonstration, `goto_page`.
 
 Non traité : la grille des vignettes (taille des cellules, pastilles « VIDÉO » et notes), la barre
 d'outils et les autres dessins en pixels du canvas restent à l'échelle 1.

@@ -4,7 +4,21 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [2.9.0] — 2026-12-23
+
+### Ajouté
+- **Aller à une page** : un clic sur « Page n / N » (ou Ctrl+G) ouvre une petite fenêtre avec le
+  numéro de page, un curseur et les boutons *Première page* / *Dernière page* ; Ctrl+Début et
+  Ctrl+Fin vont directement à la première et à la dernière page.
+- **Nuages de mots-clés et de commentaires** (*Outils › Nuages…*, Ctrl+K, bibliothèques) :
+  - onglet *Mots-clés et tags* : les mots des titres des photos (sauf quand le titre n'est que le nom
+    du fichier) et des noms d'événements, les tags iphotor et les mots-clés Apple importés ; taille
+    selon le nombre de photos, sans accents ni casse, mots outils et jetons à chiffres écartés ;
+  - onglet *Commentaires* : chaque commentaire différent, pris comme un tout, une seule fois, avec
+    son nombre de photos ; les commentaires ne servent jamais au nuage de mots ;
+  - filtre, tri par fréquence ou alphabétique ; un clic affiche les photos dans la grille ;
+  - commentaires et mots enregistrés dans `nuages.sqlite3`, dans le cache de la bibliothèque
+    (module `iphotorlib/nuages.py`), recalculés quand l'index change.
 
 ### Corrigé
 - **Mise à l'échelle HiDPI réellement appliquée** : la 2.8.0 comparait une police en points à une police
@@ -14,6 +28,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - **Fenêtres ajustées à leur contenu** : chaque fenêtre secondaire, une fois construite, s'agrandit
   jusqu'à la place que demandent ses boutons, champs et textes (sans dépasser l'écran) et se recentre.
   Plus besoin de l'étirer pour tout voir (par exemple la *Recherche avancée*).
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application ni couverte par les tests.
+- Nuages : bibliothèques seulement (pas en mode dossier) ; la grille des vignettes et la barre d'outils
+  ne suivent pas encore l'échelle de l'affichage.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
 
 ## [2.8.1] — 2026-12-23
 

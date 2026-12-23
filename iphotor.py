@@ -132,6 +132,7 @@ try:
                             export as mexport, folders as folderlib, geo, metadata as mdlib,
                             osutil, search as advsearch, stats as statlib, storage, timeline as tl)
     from iphotorlib import accueil  # noqa: E402
+    from iphotorlib import nuages as nuageslib  # noqa: E402
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
     sys.stderr.write("iphotor : le dossier « iphotorlib » est introuvable (il doit se trouver à côté de "
@@ -144,7 +145,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.8.1"
+APP_VERSION = "2.9.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -5664,6 +5665,296 @@ def draw_bars(c, x: int, y: int, w: int, title: str, data: list, color: str, fon
     return 26 + len(data) * 22 + 12
 
 
+class CloudCanvas:
+    """Nuage cliquable (2.9) : des étiquettes de tailles variées, disposées en lignes qui passent à la ligne."""
+
+    def __init__(self, parent, app: "MainWindow", on_click: Callable, on_hover: Callable):
+        self.app = app
+        self.on_click, self.on_hover = on_click, on_hover
+        self.frame = ttk.Frame(parent, style="Bg.TFrame")
+        self.canvas = tk.Canvas(self.frame, bg=COLORS["bg"], highlightthickness=0, yscrollincrement=px(20))
+        sb = ttk.Scrollbar(self.frame, orient="vertical", command=self.canvas.yview, style="Grid.Vertical.TScrollbar")
+        self.canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.items: list[dict] = []
+        self.message = ""
+        self._fonts: dict = {}
+        self._job = None
+        self._width = 0
+        self._hover: Optional[int] = None
+        c = self.canvas
+        c.bind("<Configure>", self._on_configure)
+        c.bind("<Button-4>", lambda e: c.yview_scroll(-3, "units"))
+        c.bind("<Button-5>", lambda e: c.yview_scroll(3, "units"))
+        c.bind("<MouseWheel>", lambda e: c.yview_scroll(-3 if e.delta > 0 else 3, "units"))
+        c.tag_bind("item", "<Enter>", self._enter)
+        c.tag_bind("item", "<Leave>", self._leave)
+        c.tag_bind("item", "<Button-1>", self._click)
+
+    def _font(self, size: int, bold: bool):
+        key = (size, bold)
+        f = self._fonts.get(key)
+        if f is None:
+            f = self._fonts[key] = tkfont.Font(root=self.app.root, family=self.app.fonts["family"], size=size,
+                                               weight="bold" if bold else "normal")
+        return f
+
+    def set_items(self, items: list[dict], message: str = "") -> None:
+        """items : dictionnaires text, size (points), color (rôle de COLORS), boxed, bold."""
+        self.items = items
+        self.message = message
+        self._hover = None
+        self.canvas.yview_moveto(0)
+        self.redraw()
+
+    def _on_configure(self, event) -> None:
+        if abs(event.width - self._width) < 2:
+            return
+        if self._job is not None:
+            self.canvas.after_cancel(self._job)
+        self._job = self.canvas.after(60, self.redraw)
+
+    def _index(self) -> Optional[int]:
+        for t in self.canvas.gettags("current"):
+            if t.startswith("i") and t[1:].isdigit():
+                return int(t[1:])
+        return None
+
+    def _enter(self, _e=None) -> None:
+        i = self._index()
+        if i is None:
+            return
+        self._hover = i
+        self.canvas.itemconfigure(f"t{i}", fill=COLORS["accent_hover"])
+        self.canvas.itemconfigure(f"b{i}", outline=COLORS["accent"])
+        self.canvas.configure(cursor="hand2")
+        self.on_hover(self.items[i])
+
+    def _leave(self, _e=None) -> None:
+        i = self._hover
+        if i is not None and i < len(self.items):
+            self.canvas.itemconfigure(f"t{i}", fill=COLORS[self.items[i]["color"]])
+            self.canvas.itemconfigure(f"b{i}", outline=COLORS["card_border"])
+        self._hover = None
+        self.canvas.configure(cursor="")
+        self.on_hover(None)
+
+    def _click(self, _e=None) -> None:
+        i = self._index()
+        if i is not None:
+            self.on_click(self.items[i])
+
+    def redraw(self) -> None:
+        self._job = None
+        c = self.canvas
+        W = c.winfo_width()
+        if W < 50:
+            return
+        self._width = W
+        c.delete("all")
+        pad, gx, gy, bx, by = px(20), px(16), px(12), px(12), px(5)
+        if not self.items:
+            c.create_text(W // 2, px(60), text=self.message or "Rien à afficher.", fill=COLORS["muted"],
+                          font=self.app.font, width=W - 2 * pad, justify="center", anchor="n")
+            c.configure(scrollregion=(0, 0, W, px(120)))
+            return
+        # 1. mesure et répartition en lignes
+        rows, row, x = [], [], pad
+        for i, it in enumerate(self.items):
+            f = self._font(it["size"], it.get("bold", False))
+            tw, th = f.measure(it["text"]), f.metrics("linespace")
+            w = tw + (2 * bx if it.get("boxed") else 0)
+            h = th + (2 * by if it.get("boxed") else 0)
+            if row and x + w > W - pad:
+                rows.append(row)
+                row, x = [], pad
+            row.append((i, it, f, w, h))
+            x += w + gx
+        if row:
+            rows.append(row)
+        # 2. dessin, chaque étiquette centrée verticalement dans sa ligne
+        y = pad
+        for row in rows:
+            rh = max(h for *_r, h in row)
+            x = pad
+            for i, it, f, w, h in row:
+                top = y + (rh - h) / 2
+                if it.get("boxed"):
+                    c.create_rectangle(x, top, x + w, top + h, fill=COLORS["panel"], outline=COLORS["card_border"],
+                                       tags=("item", f"i{i}", f"b{i}"))
+                    c.create_text(x + bx, top + by, text=it["text"], anchor="nw", font=f, fill=COLORS[it["color"]],
+                                  tags=("item", f"i{i}", f"t{i}"))
+                else:
+                    c.create_text(x, top, text=it["text"], anchor="nw", font=f, fill=COLORS[it["color"]],
+                                  tags=("item", f"i{i}", f"t{i}"))
+                x += w + gx
+            y += rh + gy
+        c.configure(scrollregion=(0, 0, W, y + pad))
+
+
+class NuagesWindow:
+    """Nuages de mots-clés (titres, événements, tags) et de commentaires (2.9).
+
+    Les données viennent de iphotorlib.nuages (fichier nuages.sqlite3 du cache, reconstruit quand l'index
+    change) et des tags. Un clic sur une étiquette affiche ses photos dans la grille principale.
+    """
+
+    MAX_TERMS = 500
+    MAX_COMMENTS = 400
+    SORTS = ("Fréquence", "Ordre alphabétique")
+
+    def __init__(self, app: "MainWindow"):
+        self.app = app
+        self.terms: dict = {}
+        self.comments: list = []
+        self.store = ""
+        self.win = tk.Toplevel(app.root)
+        self.win.title("Nuages — iphotor")
+        self.win.configure(bg=COLORS["panel"])
+        fit_window(self.win, 1200, 820, 760, 480)
+        head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
+        head.pack(fill="x")
+        ttk.Label(head, image=app.icons.get("hash", 28, "accent"), style="Panel.TLabel").pack(side="left",
+                                                                                         padx=(0, SPACE_M))
+        txt = ttk.Frame(head, style="Panel.TFrame")
+        txt.pack(side="left", fill="x", expand=True)
+        ttk.Label(txt, text="Nuages de mots-clés et de commentaires", style="Title.TLabel").pack(anchor="w")
+        self.sub = ttk.Label(txt, text="Préparation des nuages…", style="Muted.TLabel", wraplength=px(900),
+                             justify="left")
+        self.sub.pack(anchor="w")
+        ttk.Separator(self.win, orient="horizontal").pack(fill="x")
+        self.hint = ttk.Label(self.win, text="Cliquez sur un mot ou un commentaire pour afficher ses photos.",
+                             style="Small.TLabel", padding=(SPACE_XL, SPACE_S), wraplength=px(1100), justify="left")
+        self.hint.pack(side="bottom", fill="x")
+        ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
+        nb = ttk.Notebook(self.win)
+        nb.pack(fill="both", expand=True, padx=SPACE_L, pady=(SPACE_M, 0))
+        self.tabs = {}
+        for key, label in (("terms", "Mots-clés et tags"), ("comments", "Commentaires")):
+            page = ttk.Frame(nb, style="Bg.TFrame")
+            nb.add(page, text=f"  {label}  ")
+            bar = ttk.Frame(page, style="Bg.TFrame", padding=(SPACE_M, SPACE_M, SPACE_M, SPACE_S))
+            bar.pack(fill="x")
+            ttk.Label(bar, text="Filtrer", style="Muted.TLabel").pack(side="left", padx=(0, SPACE_S))
+            var = tk.StringVar()
+            entry = ttk.Entry(bar, textvariable=var, width=30)
+            entry.pack(side="left")
+            ttk.Label(bar, text="Trier par", style="Muted.TLabel").pack(side="left", padx=(SPACE_L, SPACE_S))
+            sort = ttk.Combobox(bar, state="readonly", width=20, values=self.SORTS)
+            sort.set(self.SORTS[0])
+            sort.pack(side="left")
+            count = ttk.Label(bar, text="", style="Muted.TLabel")
+            count.pack(side="right")
+            cloud = CloudCanvas(page, app, lambda it, k=key: self._open(k, it), self._hover)
+            cloud.frame.pack(fill="both", expand=True)
+            self.tabs[key] = {"var": var, "sort": sort, "count": count, "cloud": cloud}
+            var.trace_add("write", lambda *_a, k=key: self._schedule(k))
+            sort.bind("<<ComboboxSelected>>", lambda e, k=key, s=sort: (s.selection_clear(), self.refresh(k)))
+        self._jobs: dict = {}
+        self.win.bind("<Escape>", lambda e: self.win.destroy())
+        for t in self.tabs.values():
+            t["cloud"].set_items([], "Préparation des nuages…")
+        app.cloud_data(self._loaded)
+
+    def _loaded(self, result, error) -> None:
+        if not self.win.winfo_exists():
+            return
+        if error is not None:
+            self.sub.config(text=f"Les nuages n'ont pas pu être préparés : {error}")
+            for t in self.tabs.values():
+                t["cloud"].set_items([], "Les nuages n'ont pas pu être préparés.")
+            return
+        self.terms, self.comments, self.store, built = result
+        n_tags = sum(1 for t in self.terms.values() if t.sources - {"mot"})
+        parts = [f"{format_count(len(self.terms))} mots-clés et tags (dont {format_count(n_tags)} tags)",
+                 f"{format_count(len(self.comments))} commentaires différents"]
+        self.sub.config(text="   ·   ".join(parts) + f"\nCommentaires enregistrés dans {self.store}"
+                        + (" (mis à jour)" if built else ""))
+        self.refresh("terms")
+        self.refresh("comments")
+
+    def _schedule(self, key: str) -> None:
+        job = self._jobs.get(key)
+        if job is not None:
+            self.win.after_cancel(job)
+        self._jobs[key] = self.win.after(250, lambda: self.refresh(key))
+
+    def refresh(self, key: str) -> None:
+        self._jobs.pop(key, None)
+        tab = self.tabs[key]
+        q = nuageslib.normalize(tab["var"].get().strip())
+        alpha = tab["sort"].get() == self.SORTS[1]
+        if key == "terms":
+            pool = [t for t in self.terms.values() if t.count and (not q or q in t.norm)]
+            total = len(pool)
+            pool.sort(key=lambda t: (-t.count, t.norm))
+            shown = pool[:self.MAX_TERMS]
+            if alpha:
+                shown.sort(key=lambda t: t.norm)
+            counts = [t.count for t in shown] or [1]
+            lo, hi = min(counts), max(counts)
+            items = []
+            for t in shown:
+                w = nuageslib.weight(t.count, lo, hi)
+                color = "accent" if "tag" in t.sources else ("video" if "mot-clé Apple" in t.sources else "text")
+                items.append({"text": t.label, "size": int(round(9 + w * 15)), "bold": w > 0.55, "color": color,
+                              "data": t})
+            what = "mots-clés"
+            limit = self.MAX_TERMS
+        else:
+            pool = [cm for cm in self.comments if not q or q in nuageslib.normalize(cm.text)]
+            total = len(pool)
+            pool.sort(key=lambda cm: (-cm.count, nuageslib.normalize(cm.text)))
+            shown = pool[:self.MAX_COMMENTS]
+            if alpha:
+                shown.sort(key=lambda cm: nuageslib.normalize(cm.text))
+            counts = [cm.count for cm in shown] or [1]
+            lo, hi = min(counts), max(counts)
+            items = []
+            for cm in shown:
+                w = nuageslib.weight(cm.count, lo, hi)
+                text = cm.text if len(cm.text) <= 70 else cm.text[:68].rstrip() + "…"
+                items.append({"text": f"{text}   {format_count(cm.count)}", "size": int(round(9 + w * 5)),
+                              "bold": False, "color": "text", "boxed": True, "data": cm})
+            what = "commentaires"
+            limit = self.MAX_COMMENTS
+        msg = "Aucun résultat pour ce filtre." if q else f"Aucun {what[:-1]} dans cette bibliothèque."
+        tab["cloud"].set_items(items, msg)
+        if total > limit:
+            tab["count"].config(text=f"{format_count(len(items))} {what} les plus fréquents sur {format_count(total)}")
+        else:
+            tab["count"].config(text=f"{format_count(total)} {what}")
+
+    def _hover(self, item) -> None:
+        if item is None:
+            self.hint.config(text="Cliquez sur un mot ou un commentaire pour afficher ses photos.")
+            return
+        d = item["data"]
+        if isinstance(d, nuageslib.Term):
+            src = ", ".join(sorted(d.sources))
+            self.hint.config(text=f"{d.label} — {plural(d.count, 'photo')} ({src})")
+        else:
+            self.hint.config(text=f"{plural(d.count, 'photo')} — « {d.text} »")
+
+    def _open(self, key: str, item) -> None:
+        d = item["data"]
+        try:
+            if key == "terms":
+                ids = sorted(d.ids)
+                label = d.label
+                self.app.show_ids(ids, f"Mot-clé : {label}", tree_label=f"Nuage : {label}",
+                                  desc=f"titres, événements et tags contenant « {label} »")
+            else:
+                ids = nuageslib.comment_photo_ids(self.store, d.id)
+                short = d.text if len(d.text) <= 40 else d.text[:38].rstrip() + "…"
+                self.app.show_ids(ids, "Commentaire", tree_label=f"Nuage : {short}", desc=f"« {d.text} »")
+        except (sqlite3.Error, OSError) as exc:
+            messagebox.showerror("Nuages", f"Impossible d'afficher ces photos :\n{exc}", parent=self.win)
+            return
+        self.app._set_status(f"{plural(len(ids), 'photo')} affichée(s) depuis le nuage.")
+
+
 class StatsWindow:
     """Statistiques photographiques (calculées localement)."""
 
@@ -7425,6 +7716,8 @@ class MainWindow:
         m_tools.add_command(label="Recherche avancée…", command=self.open_advanced_search, accelerator="Ctrl+Maj+F")
         m_tools.add_command(label="Carte des photos géolocalisées", command=self.open_map)
         m_tools.add_command(label="Statistiques", command=self.open_stats)
+        m_tools.add_command(label="Nuages de mots-clés et de commentaires…", command=self.open_clouds,
+                            accelerator="Ctrl+K")
         m_tools.add_separator()
         m_tools.add_command(label="Rechercher les doublons…", command=self.find_duplicates)
         m_tools.add_command(label="Derniers résultats de doublons", command=self.open_last_duplicates)
@@ -7649,8 +7942,11 @@ class MainWindow:
                                    style="TButton", command=self.prev_page)
         self.btn_prev.pack(side="left")
         Tooltip(self.btn_prev, "Page précédente (Page préc.)")
-        self.page_label = ttk.Label(nav, text="", style="Header.TLabel", width=13, anchor="center")
+        self.page_label = ttk.Label(nav, text="", style="Header.TLabel", width=13, anchor="center", cursor="hand2")
         self.page_label.pack(side="left", padx=SPACE_XS)
+        self.page_label.bind("<Button-1>", self.goto_page_dialog)
+        Tooltip(self.page_label, "Aller à une page précise (Ctrl+G) ; première et dernière page : Ctrl+Début, "
+                "Ctrl+Fin")
         self.btn_next = ttk.Button(nav, text="Suivant", compound="right",
                                    image=(ic.get("chev_right", 16, "text"), "disabled", ic.get("chev_right", 16, "faint")),
                                    style="TButton", command=self.next_page)
@@ -7754,6 +8050,10 @@ class MainWindow:
         self.canvas.configure(yscrollincrement=20)
         root.bind("<Prior>", lambda e: self.prev_page() if not self._focus_in_entry() else None)
         root.bind("<Next>", lambda e: self.next_page() if not self._focus_in_entry() else None)
+        root.bind("<Control-g>", self.goto_page_dialog)
+        root.bind("<Control-Home>", lambda e: self.goto_page(1) if not self._focus_in_entry() else None)
+        root.bind("<Control-End>", lambda e: self.goto_page(self.page_count()) if not self._focus_in_entry() else None)
+        root.bind("<Control-k>", lambda e: self.open_clouds())
         root.bind("<Configure>", self._on_root_resize, add="+")
 
         # Indicateur de chargement (au centre de la grille)
@@ -11470,6 +11770,137 @@ class MainWindow:
                 self._stats_cache = {"key": cache_key, "value": result}
             done(result, error)
         self._run_background(work, finished)
+
+    # -- nuages (2.9) ----------------------------------------------------------------------------
+    def open_clouds(self) -> None:
+        if self.mode != MODE_LIBRARY or self.photos is None or self.con is None:
+            messagebox.showinfo("Nuages", "Les nuages de mots-clés et de commentaires portent sur une bibliothèque "
+                                "iPhoto ou Photos. Ouvrez d'abord une bibliothèque.", parent=self.root)
+            return
+        win = getattr(self, "_clouds_win", None)
+        if win is not None and win.win.winfo_exists():
+            win.win.lift()
+            return
+        self._clouds_win = NuagesWindow(self)
+
+    def cloud_data(self, done: Callable) -> None:
+        """Prépare les nuages en arrière-plan ; done((termes, commentaires, fichier, reconstruit), erreur)."""
+        cache = self.cache
+        index_path = cache.index_path
+        uri = osutil.sqlite_uri(index_path)
+        store = os.path.join(cache.cache_dir, nuageslib.STORE_NAME)
+        self.library.assert_outside(store)
+        snap = self.annotation_source()            # tags lus ici : la connexion appartient au fil Tk
+        tags = {t: set(keys) for t, keys in snap.tags.items()}
+        meta = self.meta_index() if os.path.isfile(self.meta_path()) else None
+
+        def work():
+            built = False
+            if not nuageslib.store_is_current(store, index_path):
+                nuageslib.build_store(uri, index_path, store)
+                built = True
+            terms = nuageslib.load_terms(store)
+            comments = nuageslib.load_comments(store)
+            con = sqlite3.connect(uri, uri=True)
+            try:
+                by_guid = {g: i for i, g in con.execute("SELECT id, guid FROM photos") if g}
+            finally:
+                con.close()
+
+            def ids_of(keys):
+                out = []
+                for k in keys:
+                    if k.startswith("id:") and k[3:].isdigit():
+                        out.append(int(k[3:]))
+                    elif k in by_guid:
+                        out.append(by_guid[k])
+                return out
+            for tag, keys in tags.items():
+                nuageslib.merge_terms(terms, tag, ids_of(keys), "tag")
+            if meta is not None:
+                try:
+                    mcon = meta.connect()
+                    try:
+                        kw: dict = {}
+                        for key, value in mcon.execute("SELECT key, value FROM apple_terms WHERE kind = 'keyword'"):
+                            kw.setdefault(value, []).append(key)
+                    finally:
+                        mcon.close()
+                    for value, keys in kw.items():
+                        nuageslib.merge_terms(terms, value, ids_of(keys), "mot-clé Apple")
+                except sqlite3.Error:
+                    pass
+            return terms, comments, store, built
+
+        self._run_background(work, done)
+
+    # -- aller à une page (2.9) ---------------------------------------------------------------------
+    def goto_page(self, number: int) -> None:
+        pc = self.page_count()
+        if self._continuous() or not self.total or pc <= 0:
+            return
+        number = max(1, min(pc, int(number)))
+        if number - 1 != self.page_no:
+            self.page_no = number - 1
+            self.load_page()
+
+    def goto_page_dialog(self, _event=None) -> None:
+        """Petite fenêtre pour aller directement à une page : numéro, curseur, première et dernière page."""
+        if self._continuous():
+            messagebox.showinfo("Aller à la page", "En défilement continu, toutes les photos sont sur une seule "
+                                "page : faites défiler, ou repassez en affichage par pages (menu Affichage).",
+                                parent=self.root)
+            return
+        pc = self.page_count()
+        if not self.total or pc <= 1:
+            return
+        pop = tk.Toplevel(self.root)
+        pop.title("Aller à la page — iphotor")
+        pop.configure(bg=COLORS["panel"])
+        pop.transient(self.root)
+        pop.resizable(True, False)
+        body = ttk.Frame(pop, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L))
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Aller à la page", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(body, text=f"Page actuelle : {self.page_no + 1} sur {format_count(pc)}   ·   "
+                  f"{plural(self.total, 'photo')}, {PAGE_SIZE} par page",
+                  style="Muted.TLabel").pack(anchor="w", pady=(0, SPACE_M))
+        var = tk.StringVar(value=str(self.page_no + 1))
+        row = ttk.Frame(body, style="Panel.TFrame")
+        row.pack(fill="x")
+        ttk.Label(row, text="Numéro de page", style="Panel.TLabel").pack(side="left", padx=(0, SPACE_S))
+        spin = ttk.Spinbox(row, from_=1, to=pc, textvariable=var, width=8)
+        spin.pack(side="left")
+        ttk.Label(row, text=f"sur {format_count(pc)}", style="Muted.TLabel").pack(side="left", padx=(SPACE_S, 0))
+        scale = ttk.Scale(body, from_=1, to=pc, orient="horizontal",
+                          command=lambda v: var.set(str(int(round(float(v))))))
+        scale.set(self.page_no + 1)
+        scale.pack(fill="x", pady=(SPACE_M, 0))
+        ends = ttk.Frame(body, style="Panel.TFrame")
+        ends.pack(fill="x")
+        ttk.Label(ends, text="1", style="Small.TLabel").pack(side="left")
+        ttk.Label(ends, text=format_count(pc), style="Small.TLabel").pack(side="right")
+
+        def go(n=None):
+            try:
+                target = int(n if n is not None else str(var.get()).replace("\u202f", "").replace(" ", ""))
+            except ValueError:
+                spin.focus_set()
+                return
+            pop.destroy()
+            self.goto_page(target)
+        foot = ttk.Frame(pop, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
+        foot.pack(side="bottom", fill="x")
+        ttk.Button(foot, text="Aller", style="Accent.TButton", command=go).pack(side="right")
+        ttk.Button(foot, text="Annuler", command=pop.destroy).pack(side="right", padx=(0, SPACE_S))
+        ttk.Button(foot, text="Première page", command=lambda: go(1)).pack(side="left")
+        ttk.Button(foot, text="Dernière page", command=lambda: go(pc)).pack(side="left", padx=(SPACE_S, 0))
+        pop.bind("<Return>", lambda e: go())
+        pop.bind("<KP_Enter>", lambda e: go())
+        pop.bind("<Escape>", lambda e: pop.destroy())
+        widen_window(pop, 560)
+        spin.focus_set()
+        spin.selection_range(0, "end")
 
     def open_stats(self) -> None:
         if self.photos is None or self.total_photos() == 0:

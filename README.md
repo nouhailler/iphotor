@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.8.1" src="https://img.shields.io/badge/version-2.8.1-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.9.0" src="https://img.shields.io/badge/version-2.9.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -36,7 +36,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.8.1**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.9.0**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -62,17 +62,27 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 ## ✨ Nouveautés
 
-### 🆕 Version 2.8 — plein écran, écrans HiDPI, vidéos
+### 🆕 Version 2.9 — aller à une page, nuages de mots-clés et de commentaires
+
+- 🔢 **Aller à une page** : un clic sur « Page 28 / 848 » (ou Ctrl+G) ouvre un numéro de page et un
+  curseur ; Ctrl+Début et Ctrl+Fin vont à la première et à la dernière page.
+- ☁ **Nuages de mots-clés et de commentaires** (*Outils*, Ctrl+K) : les mots des titres et des noms
+  d'événements, les tags et les mots-clés Apple, en plus gros quand ils sont plus fréquents ;
+  les commentaires, chacun pris comme un tout et compté une seule fois. Un clic affiche les photos.
+- 🔍 **Écrans HiDPI** : l'agrandissement du texte est lu dans le réglage du bureau (`Xft.dpi`), et
+  chaque fenêtre s'ajuste à son contenu.
+
+> [!WARNING]
+> La 2.9.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> couverte par les tests. Voir [🗺 13. État du projet](#etat).
+
+### Version 2.8 — plein écran, écrans HiDPI, vidéos
 
 - 🖥 **Plein écran** : la fenêtre s'ouvre maximisée, et l'accueil occupe toute sa largeur (2.8.1).
 - 🔍 **Écrans HiDPI** : quand le bureau agrandit le texte, les fenêtres, colonnes et marges
-  s'agrandissent avec lui, boîtes de message comprises (2.8.1). Plus besoin d'étirer les fenêtres.
+  s'agrandissent avec lui, boîtes de message comprises (2.8.1).
 - ▶ **Vidéos** : la visionneuse lit la vidéo avec VLC (ou le lecteur par défaut) d'un clic sur ▶
   ou avec la touche Entrée.
-
-> [!WARNING]
-> La 2.8.1 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
-> couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.7 — consultation hors ligne
 
@@ -180,10 +190,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.8.1_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.9.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.8.1_all.deb
+sudo apt install ./iphotor_2.9.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -219,7 +229,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.8.1. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.9.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -318,7 +328,8 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   | ⚠ *Fichiers introuvables* | vérifie la présence de chaque fichier | — |
 
 - **Grille** : 100 vignettes par page maximum, boutons *Précédent / Suivant* (ou touches
-  Page préc. / Page suiv.). Un bandeau rouge « Fichier introuvable » signale une photo absente
+  Page préc. / Page suiv.). Un clic sur le numéro de page, ou Ctrl+G, permet d'aller
+  directement à une page ; Ctrl+Début et Ctrl+Fin vont à la première et à la dernière. Un bandeau rouge « Fichier introuvable » signale une photo absente
   du disque ; un badge orange signale une vidéo.
 - **Visionneuse** (clic sur une vignette) : photo ajustée à la fenêtre sans déformation,
   légende, commentaire, date, note, nom de fichier et événement. Une mention indique l'origine
@@ -448,6 +459,7 @@ avec **un dossier par bibliothèque** :
 ├── bibliotheques/
 │   ├── iPhoto_Library-0123456789/      <nom>-<empreinte du chemin>
 │   │   ├── index.sqlite3               index des photos, albums, dossiers, événements (≈ 120 Mo)
+│   │   ├── nuages.sqlite3              commentaires uniques et mots des titres et événements (nuages)
 │   │   └── thumbs/                     vignettes 200 px générées à la demande
 │   │       ├── 00/ … ff/               répartition par identifiant de photo
 │   │       └── <id>_<horodatage>.jpg
@@ -479,6 +491,10 @@ bibliothèque au premier lancement.
   - `album_photos` : contenu ordonné de chaque album,
   - `photo_gps` : coordonnées GPS lues dans la base Photos,
   - `meta` : taille et date des fichiers source, version du schéma.
+- **nuages.sqlite3** (*Outils › Nuages*) : chaque commentaire différent, une seule fois, avec les
+  photos qui le portent (`comments`, `comment_photos`), et les mots des titres et des noms
+  d'événements (`words`, `word_photos`). Recalculé quand l'index change. Les commentaires ne sont
+  jamais découpés en mots.
 - **Validité** : à chaque ouverture, la taille et la date de modification des fichiers source
   (`AlbumData.xml` pour iPhoto, base et journal WAL pour Photos) sont comparées à celles
   enregistrées. L'index n'est reconstruit qu'en cas de différence (ou via *Fichier ›
@@ -639,10 +655,11 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.8.1 | ✅ publié dans la [release v2.8.1](../../releases) |
+| 🐧 Paquet Debian 2.9.0 | ✅ publié dans la [release v2.9.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
-| 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1, **pas encore essayé** |
+| 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
+| 🔢 Aller à une page, ☁ nuages | ⚠ publié en 2.9.0 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
