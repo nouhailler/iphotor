@@ -519,6 +519,19 @@ modales restaient « rikiki ». Corrigé en 2.8.1 (pas encore essayé) :
 - `widen_window(win, min_w)` : largeur minimale des fenêtres dimensionnées par leur contenu
   (`_Dialog._grab` : 620 ; `CopyProgress`, `TaskDialog` : 560).
 
+Retour de l'auteur sur la 2.8.1 (23/12, capture de la *Recherche avancée*) : il fallait encore étirer
+les fenêtres. Cause : `measure_ui_scale` comparait 10 pt à -13 px, mais avec Xft.dpi le bureau agrandit
+aussi les polices en pixels (36 px de hauteur de ligne pour -13 px) : `UI_SCALE` valait 1, et seule la
+largeur maximale de l'accueil avait changé. Corrigé (non publié, pas encore essayé) :
+- `_xft_dpi()` lit `xrdb -query` ; `UI_SCALE = Xft.dpi / 96` (2 ici, vérifié) ; à défaut, hauteur de
+  ligne d'une police de 10 pt divisée par `10 * tk scaling * 1,36` ; `IPHOTOR_SCALE` force la valeur ;
+- `grow_to_content(win, w, h)`, lancé par `fit_window` après construction : la fenêtre prend au moins
+  `winfo_reqwidth/reqheight` (taille naturelle du contenu), 94 % x 90 % de l'écran au plus, recentrée ;
+  `widen_window` tient aussi compte de la hauteur.
+- Attention : avec `UI_SCALE` à 2, tout ce qui a été mis à l'échelle en 2.8.0 double réellement pour la
+  première fois (hauteur des lignes, colonnes, panneau gauche, accueil) : à vérifier visuellement.
+- Les icônes (`icons.get(nom, 16)`) restent à leur taille en pixels, hors accueil : petites à côté du texte.
+
 Non traité : la grille des vignettes (taille des cellules, pastilles « VIDÉO » et notes), la barre
 d'outils et les autres dessins en pixels du canvas restent à l'échelle 1.
 

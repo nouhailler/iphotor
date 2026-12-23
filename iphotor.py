@@ -3711,19 +3711,49 @@ def maximize_window(win) -> None:
 UI_SCALE = 1.0      # 2.8 : rapport entre la taille réelle du texte et celle prévue (2 sur un écran HiDPI)
 
 
+def _xft_dpi() -> Optional[float]:
+    """Résolution du texte déclarée par le bureau (ressource X « Xft.dpi »), ou None."""
+    if osutil.IS_WINDOWS or not shutil.which("xrdb"):
+        return None
+    try:
+        out = subprocess.run(["xrdb", "-query"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        key, _sep, value = line.partition(":")
+        if key.strip().lower() == "xft.dpi":
+            try:
+                return float(value.strip())
+            except ValueError:
+                return None
+    return None
+
+
 def measure_ui_scale(root, family: str) -> float:
     """Facteur d'agrandissement du texte appliqué par le système (Xft.dpi, réglage Windows…).
 
     Les dimensions de l'interface (fenêtres, marges, largeur de l'accueil) sont prévues pour un texte de
-    10 points à 96 ppp. Quand le bureau agrandit le texte (écran HiDPI), elles doivent suivre : on compare
-    la hauteur de ligne d'une police de 10 points à celle de la même police fixée à 13 pixels.
+    10 points à 96 ppp. Quand le bureau agrandit le texte (écran HiDPI), elles doivent suivre.
+    Ordre : variable d'environnement IPHOTOR_SCALE (réglage manuel), ressource Xft.dpi (le bureau agrandit
+    alors toutes les polices, y compris celles données en pixels), puis hauteur de ligne réelle d'une police
+    de 10 points comparée à celle attendue (environ 1,36 fois la taille en pixels).
     """
-    try:
-        pt = tkfont.Font(root=root, family=family, size=10).metrics("linespace")
-        pix = tkfont.Font(root=root, family=family, size=-13).metrics("linespace")
-        ratio = pt / max(1, pix)
-    except tk.TclError:
-        return 1.0
+    env = os.environ.get("IPHOTOR_SCALE", "").replace(",", ".").strip()
+    if env:
+        try:
+            return min(4.0, max(0.5, float(env)))
+        except ValueError:
+            pass
+    dpi = _xft_dpi()
+    if dpi:
+        ratio = dpi / 96.0
+    else:
+        try:
+            line = tkfont.Font(root=root, family=family, size=10).metrics("linespace")
+            expected = 10 * float(root.tk.call("tk", "scaling")) * 1.36
+            ratio = line / max(1.0, expected)
+        except (tk.TclError, ValueError):
+            return 1.0
     return min(3.0, max(1.0, round(ratio * 4) / 4))
 
 
@@ -3739,14 +3769,38 @@ def fit_window(win, width: int, height: int, min_w: int = 0, min_h: int = 0) -> 
     win.geometry(f"{w}x{h}")
     if min_w and min_h:
         win.minsize(min(px(min_w), w), min(px(min_h), h))
+    win.after_idle(lambda: grow_to_content(win, w, h))
+
+
+def grow_to_content(win, w: int = 0, h: int = 0) -> None:
+    """Agrandit une fenêtre jusqu'à la place que demande son contenu (2.8.2), sans dépasser l'écran.
+
+    Une fois la fenêtre construite, Tk connaît la taille naturelle de chaque élément (boutons, champs,
+    textes) : `winfo_reqwidth/reqheight` donnent l'espace nécessaire pour tout afficher. La fenêtre prend
+    le plus grand de cette taille et de celle prévue, puis elle est recentrée sur l'écran.
+    """
+    try:
+        if not win.winfo_exists():
+            return
+        win.update_idletasks()
+        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+        cur_w, cur_h = max(w, win.winfo_width()), max(h, win.winfo_height())
+        new_w = min(max(cur_w, win.winfo_reqwidth()), int(sw * 0.94))
+        new_h = min(max(cur_h, win.winfo_reqheight()), int(sh * 0.9))
+        if (new_w, new_h) != (cur_w, cur_h):
+            win.geometry(f"{new_w}x{new_h}+{max(0, (sw - new_w) // 2)}+{max(0, (sh - new_h) // 2)}")
+    except tk.TclError:
+        pass
 
 
 def widen_window(win, min_w: int) -> None:
     """Élargit une fenêtre dimensionnée par son contenu à au moins `min_w` (mis à l'échelle)."""
     try:
         win.update_idletasks()
-        w = max(win.winfo_reqwidth(), min(px(min_w), int(win.winfo_screenwidth() * 0.9)))
-        win.geometry(f"{w}x{win.winfo_reqheight()}")
+        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+        w = min(max(win.winfo_reqwidth(), px(min_w)), int(sw * 0.94))
+        h = min(win.winfo_reqheight(), int(sh * 0.9))
+        win.geometry(f"{w}x{h}")
     except tk.TclError:
         pass
 

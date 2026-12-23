@@ -4,6 +4,17 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Corrigé
+- **Mise à l'échelle HiDPI réellement appliquée** : la 2.8.0 comparait une police en points à une police
+  en pixels, mais quand le bureau déclare `Xft.dpi` il agrandit les deux ; le facteur mesuré valait donc 1
+  et presque rien n'était agrandi. Le facteur est désormais lu dans `Xft.dpi` (192 → 2), à défaut déduit
+  de la hauteur réelle du texte, et peut être forcé par la variable d'environnement `IPHOTOR_SCALE`.
+- **Fenêtres ajustées à leur contenu** : chaque fenêtre secondaire, une fois construite, s'agrandit
+  jusqu'à la place que demandent ses boutons, champs et textes (sans dépasser l'écran) et se recentre.
+  Plus besoin de l'étirer pour tout voir (par exemple la *Recherche avancée*).
+
 ## [2.8.1] — 2026-12-23
 
 ### Corrigé
