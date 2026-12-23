@@ -144,7 +144,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.7.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1228,6 +1228,7 @@ class Settings:
         self.continuous: bool = False
         self.toolbar: bool = True
         self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
+        self.offline_thumbs: bool = True     # 2.7 : préparer toutes les vignettes (consultation hors ligne)
         self.load()
 
     def load(self) -> None:
@@ -1262,6 +1263,7 @@ class Settings:
             self.continuous = bool(data.get("continuous", False))
             self.toolbar = bool(data.get("toolbar", True))
             self.home_startup = bool(data.get("home_startup", False))
+            self.offline_thumbs = bool(data.get("offline_thumbs", True))
             try:
                 self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
                 self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
@@ -1284,7 +1286,8 @@ class Settings:
                            "copy_pattern": self.copy_pattern, "copy_convert": self.copy_convert,
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
                            "thumb_size": self.thumb_size, "continuous": self.continuous,
-                           "toolbar": self.toolbar, "home_startup": self.home_startup},
+                           "toolbar": self.toolbar, "home_startup": self.home_startup,
+                           "offline_thumbs": self.offline_thumbs},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
@@ -1885,6 +1888,104 @@ class ThumbnailLoader:
     def shutdown(self) -> None:
         self.cancel_pending()
         self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+class OfflineThumbPreparer:
+    """Prépare, en arrière-plan, la vignette en cache de chaque photo d'une bibliothèque.
+
+    But : garder un aperçu de toutes les photos quand le disque sera débranché (le cache est
+    hors de la bibliothèque, qui n'est que lue). Un seul thread, qui laisse passer la grille
+    (busy()) et s'arrête si la bibliothèque devient inaccessible ou si cancel() est appelé.
+    """
+
+    BATCH = 400
+
+    def __init__(self, library: "LibraryManager", cache: "CacheManager", busy: Callable[[], bool]):
+        self.library, self.cache, self.busy = library, cache, busy
+        self.stopped = threading.Event()
+        self.total = self.seen = self.made = self.failed = 0
+        self.finished = False
+        self.interrupted = ""            # raison d'un arrêt avant la fin
+        self.thread = threading.Thread(target=self._run, daemon=True, name="vignettes-hors-ligne")
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def cancel(self) -> None:
+        self.stopped.set()
+
+    def _run(self) -> None:
+        try:
+            con = sqlite3.connect(osutil.sqlite_uri(self.cache.index_path), uri=True)
+            con.row_factory = sqlite3.Row
+        except sqlite3.Error as exc:
+            self.interrupted = f"index illisible ({exc})"
+            self.finished = True
+            return
+        try:
+            pm = PhotoManager(con)
+            view = View("all")
+            self.total = pm.count(view)
+            for offset in range(0, self.total, self.BATCH):
+                for photo in pm.page(view, offset, self.BATCH):
+                    if self.stopped.is_set():
+                        self.interrupted = "annulée"
+                        return
+                    self.seen += 1
+                    self._one(photo)
+                if not self.library.is_available():
+                    self.interrupted = "bibliothèque déconnectée"
+                    return
+        except sqlite3.Error as exc:
+            self.interrupted = f"index illisible ({exc})"
+        finally:
+            con.close()
+            self.finished = True
+
+    def _one(self, photo: "Photo") -> None:
+        path = self.cache.thumb_cache_path(photo)
+        if os.path.isfile(path) or os.path.isfile(path[:-4] + "_400.jpg"):
+            return
+        while self.busy() and not self.stopped.is_set():
+            time.sleep(0.2)              # la grille passe d'abord
+        try:
+            src, _origin = self.library.find_display_file(photo, for_thumbnail=True)
+            if not src:
+                return                   # vidéo sans miniature, fichier absent… : rien à préparer
+            img = load_pil_image(src, THUMB_CACHE_SIZE, THUMB_CACHE_SIZE)
+            self.library.assert_outside(path)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = f"{path}.{threading.get_ident()}.part"
+            img.save(tmp, "JPEG", quality=85)
+            os.replace(tmp, path)
+            self.made += 1
+        except Exception as exc:          # une photo illisible n'arrête pas la préparation
+            self.failed += 1
+            sys.stderr.write(f"[vignettes hors ligne] {photo.id} : {exc}\n")
+
+
+def last_known_location(app_library, photo: "Photo") -> str:
+    """Où se trouvait le fichier la dernière fois que la bibliothèque ou le dossier était branché."""
+    lines = []
+    if not photo.source:                     # photo d'une bibliothèque
+        root = getattr(app_library, "root", "")
+        if root:
+            lines.append(f"Bibliothèque : {safe_text(os.path.basename(root.rstrip('/')) or root)}")
+            lines.append(f"Dernier emplacement connu de la bibliothèque : {safe_text(root)}")
+        seen = set()
+        for label, mp in (("Fichier", photo.image_path), ("Original", photo.original_path)):
+            if not mp:
+                continue
+            path = app_library.to_linux(mp) if hasattr(app_library, "to_linux") else mp
+            if path in seen:
+                continue
+            seen.add(path)
+            outside = root and not is_inside(path, root)
+            lines.append(f"{label}{' (hors de la bibliothèque)' if outside else ''} : {safe_text(path)}")
+    else:
+        lines.append(f"Dossier : {safe_text(os.path.dirname(photo.image_path))}")
+        lines.append(f"Fichier : {safe_text(photo.image_path)}")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -3743,6 +3844,9 @@ class PhotoViewer:
         self.info_comment.pack(anchor="w", pady=(2, 0))
         self.info_note = ttk.Label(info, text="", style="Panel.TLabel", justify="left", wraplength=900,
                                    image=icons.get("file", 14, "accent"), compound="left")
+        # Photo introuvable : où elle se trouvait (texte sélectionnable par Chemin › copier)
+        self.info_where = ttk.Label(info, text="", style="Small.TLabel", justify="left", wraplength=1100,
+                                    image=icons.get("warning", 14, "missing"), compound="left")
 
         # Image : fond neutre sombre, la photo reste l'élément central
         self.canvas = tk.Canvas(self.win, bg=COLORS["viewer_bg"], highlightthickness=0)
@@ -3949,12 +4053,19 @@ class PhotoViewer:
         try:
             path, origin = lib.find_display_file(p, for_thumbnail=False)
             if not path:
-                if not lib.is_available():
-                    self.results.put((no, None, "Bibliothèque inaccessible : le disque externe n'est pas connecté.", "", None))
-                elif file_ext(p.image_path) in RAW_EXTS and not p.original_path:
+                if file_ext(p.image_path) in RAW_EXTS and not p.original_path and lib.is_available():
                     self.results.put((no, None, "Format RAW sans aperçu JPEG exploitable : affichage impossible.", "", None))
+                    return
+                why = ("Bibliothèque inaccessible : le disque externe n'est pas connecté."
+                       if not lib.is_available() else "Fichier introuvable sur le disque.")
+                where = last_known_location(lib, p)
+                thumb = self._cached_thumbnail(p)
+                if thumb is not None:
+                    self.results.put((no, thumb, "", why.split(" :")[0] + " — vignette conservée par iphotor",
+                                      None, where))
                 else:
-                    self.results.put((no, None, "Fichier introuvable sur le disque.\n" + safe_text(lib.to_linux(p.image_path) or ""), "", None))
+                    self.results.put((no, None, why + "\nAucune vignette n'a été conservée pour cette photo.",
+                                      "", None, where))
                 return
             img = load_pil_image(path, self.max_w, self.max_h)
             note = ""
@@ -3976,10 +4087,40 @@ class PhotoViewer:
             detail = "format d'image non reconnu" if "cannot identify image file" in str(exc) else str(exc)
             self.results.put((no, None, f"Impossible d'ouvrir cette image (fichier illisible ou corrompu).\n{detail}", "", None))
 
+    def _cached_thumbnail(self, p: Photo):
+        """Vignette du cache d'iphotor (la plus grande disponible), agrandie pour la visionneuse."""
+        cache = self.app.cache
+        if not hasattr(cache, "thumb_cache_path"):
+            return None
+        base = cache.thumb_cache_path(p)
+        for path in (base[:-4] + "_400.jpg", base):
+            try:
+                if os.path.isfile(path):
+                    img = load_pil_image(path, 4000, 4000)
+                    k = min(900 / max(img.size), 4.0)
+                    if k > 1:
+                        img = img.resize((int(img.width * k), int(img.height * k)), Image.BICUBIC)
+                    return img
+            except Exception:
+                continue
+        return None
+
+    def _show_where(self, where: str) -> None:
+        """Dernier emplacement connu du fichier (photo introuvable), sous les informations."""
+        if where:
+            self.info_where.config(text="Fichier introuvable — " + where)
+            if not self.info_where.winfo_ismapped():
+                self.info_where.pack(anchor="w", fill="x", pady=(SPACE_S, 0))
+        elif self.info_where.winfo_ismapped():
+            self.info_where.pack_forget()
+
     def _poll(self) -> None:
         try:
             while True:
-                no, img, err, note, dims = self.results.get_nowait()
+                item = self.results.get_nowait()
+                no, img, err, note, dims = item[:5]
+                if no == self.request_no:
+                    self._show_where(item[5] if len(item) > 5 else "")
                 if no != self.request_no and no != "hires":
                     continue
                 if no == "hires":
@@ -7064,6 +7205,9 @@ class MainWindow:
         m_file.add_command(label="Recharger", command=self.reload_current, accelerator="F5")
         m_file.add_command(label="Reconstruire l'index de la bibliothèque", command=self.rebuild_index)
         m_file.add_separator()
+        self.offline_var = tk.BooleanVar(value=self.settings.offline_thumbs)
+        m_file.add_checkbutton(label="Conserver les vignettes de toute la bibliothèque (hors ligne)",
+                               variable=self.offline_var, command=self.toggle_offline_thumbs)
         m_file.add_command(label="Vider le cache des miniatures", command=self.clear_thumb_cache)
         m_file.add_command(label="Informations sur le cache", command=self.show_cache_info)
         m_file.add_command(label="Nettoyer les caches obsolètes…", command=self.clean_obsolete_caches)
@@ -8267,6 +8411,7 @@ class MainWindow:
             return
         self._populate_tree()
         self._disk_ok = self.library.is_available()
+        self.start_offline_thumbs()
         self._attach_meta()
         self.tree.selection_set("all")
         self.tree.focus("all")
@@ -8274,7 +8419,54 @@ class MainWindow:
             self._set_status(f"Index du {meta.get('built_at', '?').replace('T', ' à ')} — "
                              f"{plural(int(meta.get('photo_count', 0)), 'photo')}.")
 
+    # -- vignettes conservées pour la consultation hors ligne -------------------------------
+    def start_offline_thumbs(self, announce: bool = False) -> None:
+        """Lance la préparation des vignettes manquantes de la bibliothèque ouverte (si le disque est là)."""
+        self.stop_offline_thumbs()
+        if (not self.settings.offline_thumbs or self.mode != MODE_LIBRARY or self.con is None
+                or not isinstance(self.cache, CacheManager) or not self.library.is_available()):
+            return
+        loader = self.loader
+        prep = OfflineThumbPreparer(self.library, self.cache,
+                                    busy=lambda: any(not f.done() for f in list(loader.futures)))
+        self._offline = prep
+        prep.start()
+        if announce:
+            self._set_status("Préparation des vignettes de toute la bibliothèque, en arrière-plan.")
+        self.root.after(2000, lambda: self._poll_offline(prep))
+
+    def stop_offline_thumbs(self) -> None:
+        prep = getattr(self, "_offline", None)
+        if prep is not None:
+            prep.cancel()
+        self._offline = None
+
+    def _poll_offline(self, prep: "OfflineThumbPreparer") -> None:
+        if prep is not getattr(self, "_offline", None):
+            return
+        if not prep.finished:
+            self.root.after(2000, lambda: self._poll_offline(prep))
+            return
+        self._offline = None
+        if prep.made and not prep.interrupted:
+            self._set_status(f"Vignettes conservées pour la consultation hors ligne : "
+                             f"{plural(prep.made, 'nouvelle')} ({format_count(prep.total)} photos en tout).")
+        elif prep.interrupted == "bibliothèque déconnectée":
+            self._set_status(f"Préparation des vignettes interrompue (disque débranché) après "
+                             f"{plural(prep.made, 'nouvelle vignette', 'nouvelles vignettes')} ; "
+                             "elle reprendra au rebranchement.")
+
+    def toggle_offline_thumbs(self) -> None:
+        self.settings.offline_thumbs = bool(self.offline_var.get())
+        self.settings.save()
+        if self.settings.offline_thumbs:
+            self.start_offline_thumbs(announce=True)
+        else:
+            self.stop_offline_thumbs()
+            self._set_status("Les vignettes ne seront plus préparées d'avance ; celles déjà conservées restent.")
+
     def _close_db(self) -> None:
+        self.stop_offline_thumbs()
         if self.con is not None:
             try:
                 self.con.close()
@@ -11498,10 +11690,12 @@ class MainWindow:
         self._disk_ok = avail
         if not avail:
             self.loader.cancel_pending()
+            self.stop_offline_thumbs()
             self._set_status("⚠ Bibliothèque déconnectée : l'index reste consultable, les originaux ne sont plus "
                              "accessibles. Rebranchez le disque : la reprise est automatique.")
         else:
             self._set_status("Bibliothèque de nouveau accessible : les fichiers sont relus.")
+            self.start_offline_thumbs()
             if self.page_photos and self.view.kind != "timeline":
                 self.load_page()
 
@@ -11588,11 +11782,20 @@ class MainWindow:
     def clear_thumb_cache(self) -> None:
         what = ("Les dossiers consultés ne sont pas concernés." if self.mode == MODE_FOLDER
                 else "La bibliothèque iPhoto n'est pas concernée.")
+        if self.mode == MODE_LIBRARY:
+            what += ("\n\nSans elles, les photos n'auront plus d'aperçu quand le disque sera débranché. "
+                     "La préparation automatique des vignettes sera désactivée (menu Fichier).")
         if messagebox.askyesno("Vider le cache",
                                "Supprimer les miniatures enregistrées dans le cache local ?\n"
                                f"({self.cache.thumb_dir})\n\n{what}",
                                parent=self.root):
             self.loader.cancel_pending()
+            if self.mode == MODE_LIBRARY:
+                self.stop_offline_thumbs()
+                if self.settings.offline_thumbs:
+                    self.settings.offline_thumbs = False      # sinon elles seraient aussitôt refaites
+                    self.offline_var.set(False)
+                    self.settings.save()
             try:
                 self.cache.clear_thumbnails()
             except (PermissionError, OSError) as exc:

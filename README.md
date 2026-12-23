@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.6.0" src="https://img.shields.io/badge/version-2.6.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.7.0" src="https://img.shields.io/badge/version-2.7.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -36,7 +36,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.6.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.7.0**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -62,7 +62,18 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 ## ✨ Nouveautés
 
-### 🆕 Version 2.6 — panneau gauche en accordéon
+### 🆕 Version 2.7 — consultation hors ligne
+
+- 🖼 **Vignettes conservées hors ligne** : disque branché, iphotor garde en arrière-plan une
+  vignette de chaque photo. Disque débranché, toutes les vues montrent un aperçu de chaque photo.
+- 📍 **Photo introuvable** : la visionneuse affiche sa vignette et le **dernier emplacement
+  connu** du fichier (bibliothèque, chemin du fichier et de l'original), pour le retrouver vite.
+
+> [!WARNING]
+> La 2.7.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> couverte par les tests. Voir [🗺 13. État du projet](#etat).
+
+### Version 2.6 — panneau gauche en accordéon
 
 - 🪗 **Accordéon** : un clic sur une rubrique la déplie ou la replie. En ouvrir une referme les
   autres du même niveau.
@@ -75,7 +86,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🔢 Les nombres à partir de 1 000 ne sont plus coupés dans le panneau gauche.
 
 > [!WARNING]
-> La 2.6.0 n'a pas encore été essayée dans l'application ni couverte par les tests. Voir
+> La 2.6.0 a été essayée par l'auteur (accordéon, années, événements), pas encore couverte par les tests. Voir
 > [🗺 13. État du projet](#etat).
 
 <details>
@@ -157,10 +168,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.6.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.7.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.6.0_all.deb
+sudo apt install ./iphotor_2.7.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -196,7 +207,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 et 2.6.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.7.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -301,6 +312,15 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   légende, commentaire, date, note, nom de fichier et événement. Une mention indique l'origine
   de l'image (version retouchée, rendu du RAW, aperçu intégré, miniature). Navigation ← / →,
   Début / Fin, Échap pour fermer. Elle parcourt toute la vue courante, pas seulement la page.
+  **Photo introuvable** (disque débranché, fichier déplacé) : la vignette conservée par iphotor
+  s'affiche en grand, avec en dessous le **dernier emplacement connu** (nom et chemin de la
+  bibliothèque, chemin du fichier et de l'original).
+- 🖼 **Consultation hors ligne** : tant que la bibliothèque est branchée, iphotor prépare en
+  arrière-plan la vignette de chaque photo (sans gêner l'affichage, arrêt si le disque est
+  débranché, reprise au rebranchement). Débranchée, la bibliothèque reste ainsi consultable avec un
+  aperçu de chaque photo dans toutes les vues. Réglage : *Fichier › Conserver les vignettes de
+  toute la bibliothèque (hors ligne)* (activé par défaut). Ordre de grandeur : environ 15 Ko par
+  photo, soit environ 1,3 Go pour 85 000 photos, dans le cache (§ 7).
 - **Recherche** (Ctrl+F, puis Entrée) : insensible à la casse **et aux accents** (`ete` trouve
   `Été`). Elle porte sur la légende, le commentaire, le nom de fichier et le nom d'événement des
   photos, et sur les noms d'albums, de dossiers et d'événements, qui apparaissent sous le nœud
@@ -431,7 +451,7 @@ enregistrées, pour ne rien écrire dans le dossier consulté.
 
 | Fichier | Contenu |
 |---|---|
-| ⚙ `~/.config/iphotor/config.json` | préférences : dernière bibliothèque, liste des récentes, dernier dossier exploré, dossiers récents et favoris, tri, thème, dernier dossier de destination des copies… (l'option des sous-dossiers n'y est plus enregistrée depuis la 2.6) |
+| ⚙ `~/.config/iphotor/config.json` | préférences : dernière bibliothèque, liste des récentes, dernier dossier exploré, dossiers récents et favoris, tri, thème, dernier dossier de destination des copies, préparation des vignettes hors ligne (`offline_thumbs`)… (l'option des sous-dossiers n'y est plus enregistrée depuis la 2.6) |
 | ❤ `~/.local/share/iphotor/annotations.sqlite3` | favoris, tags et notes (ou `$XDG_DATA_HOME/iphotor/`) : ce ne sont pas des caches, ils ne sont pas effacés quand on vide le cache. Pour les sauvegarder, copiez ce fichier |
 | 📚 `~/.local/share/iphotor/collections.sqlite3` | albums virtuels, albums intelligents et recherches enregistrées |
 
@@ -453,7 +473,8 @@ bibliothèque au premier lancement.
   bibliothèque (`ThumbPath` pour iPhoto, `resources/proxies/derivatives` pour Photos), ou à
   défaut de l'image elle-même. Le nom de fichier inclut la date de modification de la photo.
   Les vignettes déjà en cache restent visibles même quand le disque est débranché.
-  *Fichier › Vider le cache des miniatures* les supprime sans toucher à la bibliothèque.
+  *Fichier › Vider le cache des miniatures* les supprime sans toucher à la bibliothèque, et
+  désactive leur préparation automatique (sinon elles seraient aussitôt refaites).
 - 🧹 Supprimer tout le dossier `~/.cache/photoexplorer_iphoto/` est sans risque : il sera
   recréé. *Fichier › Vider le cache des miniatures* ne concerne que la bibliothèque ouverte.
 
@@ -501,7 +522,7 @@ bibliothèque au premier lancement.
 
 | Situation | Comportement |
 |---|---|
-| 🔌 Disque externe débranché | message « Bibliothèque inaccessible » ; si un index existe, navigation possible dans les albums (vignettes en cache) |
+| 🔌 Disque externe débranché | message « Bibliothèque inaccessible » ; si un index existe, navigation possible dans toutes les vues, avec les vignettes conservées ; la visionneuse montre la vignette et le dernier emplacement connu du fichier |
 | Photo déplacée ou supprimée | bandeau « Fichier introuvable » sur la vignette, message dans la visionneuse |
 | Miniature absente | repli sur `ImagePath`, sinon placeholder « Aucun aperçu » |
 | Image illisible ou corrompue | placeholder « Image illisible », message dans la visionneuse |
@@ -603,8 +624,9 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.6.0 | ✅ publié dans la [release v2.6.0](../../releases) |
-| 🪗 Panneau gauche en accordéon | ⚠ écrit, compile, **pas encore essayé** dans l'application |
+| 🐧 Paquet Debian 2.7.0 | ✅ publié dans la [release v2.7.0](../../releases) |
+| 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
+| 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |

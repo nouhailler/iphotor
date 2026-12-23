@@ -69,6 +69,7 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | — | 21/12/2026 | `f1fb53d` | mode dossier : sous-dossiers toujours inclus à l'ouverture |
 | 2.6.0 | 21/12/2026 | `d152557` | panneau gauche en accordéon ; release GitHub avec le `.deb` (pas d'archive Windows) |
 | — | 21-22/12/2026 | `20544f8` et suivants | documentation : état du projet, reste à faire, README remis en forme |
+| 2.7.0 | 23/12/2026 | voir `git log` | vignettes conservées hors ligne, dernier emplacement connu dans la visionneuse ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -93,6 +94,21 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
   manquante remplacée (`docs/captures/v2/14_accueil.png` n'a jamais existé : la page d'accueil est
   dans `iphotorlib/assets/accueil-clair.png`), deux titres de version abîmés du CHANGELOG réparés
   (2.0.0 et 1.5.0), cette section et la liste « Reste à faire ».
+
+- **Vignettes hors ligne et dernier emplacement connu** (23 décembre, version 2.7.0, publiée pour essai, non testée) : demande
+  de l'auteur après essai de la 2.6.0 disque débranché. Les seules vignettes visibles hors ligne
+  étaient celles déjà affichées une fois (cache rempli au fil de la navigation). Ajouts :
+  `OfflineThumbPreparer` (classe placée après `ThumbnailLoader`) prépare en arrière-plan la vignette
+  200 px de chaque photo absente du cache : propre connexion SQLite en lecture seule
+  (`osutil.sqlite_uri`), lots de 400 photos, pause tant que la grille charge (`busy()` = futures du
+  `ThumbnailLoader` en cours), arrêt si la bibliothèque devient inaccessible ou sur `cancel()`, fichier
+  temporaire propre au fil puis `os.replace`, écriture sous `assert_outside`. Lancée par `_open_db`
+  (`start_offline_thumbs`) et au rebranchement (`_watch_disk`) ; arrêtée par `_close_db`, au
+  débranchement et par *Vider le cache des miniatures* (qui désactive aussi le réglage). Réglage
+  `offline_thumbs` (défaut : vrai), menu *Fichier*. Bilan dans la barre d'état (`_poll_offline`).
+  Visionneuse : `PhotoViewer._cached_thumbnail` (cache `_400`, sinon 200 px, agrandi à 900 px) et
+  `last_known_location()` (bibliothèque, chemins du fichier et de l'original) affiché par
+  `info_where` ; les messages de la file de la visionneuse ont un 6e champ facultatif (`where`).
 
 ### Méthode de travail convenue
 
@@ -386,7 +402,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 22 décembre 2026, après la 2.6.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.7.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -422,6 +438,37 @@ photothèque Photos 1 à 4, une Photos 5+ et en mode dossier :
       par préfixe de chemin.
 
 Fini quand : tout est coché, ou les défauts trouvés sont corrigés et revérifiés.
+
+L'auteur a installé et ouvert la 2.6.0 le 23/12 sur une photothèque Photos 1 à 4, disque débranché :
+démarrage, *Toutes les photos* dépliée par année, *Événements* dépliés et compteurs complets
+(nombres à quatre chiffres entiers) fonctionnent. Le reste de la liste ci-dessus est à vérifier.
+
+### 8.1 bis Vignettes hors ligne et dernier emplacement connu (priorité 1, version 2.7.0)
+
+Publiée en 2.7.0 à la demande de l'auteur pour qu'il l'essaie (`iphotor_2.7.0_all.deb`, release
+v2.7.0). À vérifier :
+
+- [ ] bibliothèque branchée : la préparation démarre seule, ne ralentit pas visiblement la grille,
+      le bilan s'affiche dans la barre d'état à la fin ; la relance ne refait rien (vignettes déjà là) ;
+- [ ] débrancher le disque pendant la préparation : arrêt propre, message ; rebrancher : reprise ;
+- [ ] disque débranché : toutes les vues (*Toutes les photos*, *Chronologie*, *Mes favoris*, *Albums*,
+      *Événements*, *Dossiers*) montrent une vignette pour chaque photo (sauf vidéos sans miniature) ;
+- [ ] visionneuse, disque débranché : vignette agrandie, mention « vignette conservée par iphotor »,
+      dernier emplacement connu sous la photo ; *Chemin* copie bien le chemin ;
+- [ ] fichier supprimé, disque branché : même affichage avec « Fichier introuvable sur le disque » ;
+- [ ] *Fichier › Conserver les vignettes…* : décocher arrête, recocher relance ; *Vider le cache des
+      miniatures* prévient et désactive le réglage ;
+- [ ] grande bibliothèque (environ 85 000 photos) : durée de la première préparation (lecture du
+      disque USB), taille du cache (environ 15 Ko par photo, soit environ 1,3 Go), aucun blocage de
+      l'interface ; vérifier que la lecture des métadonnées ou les doublons ne sont pas trop ralentis.
+- Tests à écrire : `OfflineThumbPreparer` (vignettes créées hors de la bibliothèque, aucune écriture
+  dans la bibliothèque, saut des vignettes existantes, arrêt sur `cancel()` et sur bibliothèque
+  inaccessible), `last_known_location` (iPhoto, Photos, original hors bibliothèque, dossier),
+  `_cached_thumbnail`.
+- Limites connues : *Collections* (albums virtuels) et mode dossier gardent une vignette seulement si
+  la taille et la date du fichier sont connues (clé du cache des dossiers : chemin + taille + date) ;
+  une image d'album virtuel devenue introuvable n'a donc pas d'aperçu. Le mode dossier ne peut de
+  toute façon pas lister un dossier débranché.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 

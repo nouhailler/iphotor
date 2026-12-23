@@ -4,7 +4,27 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [2.7.0] — 2026-12-23
+
+### Ajouté
+- **Vignettes conservées pour la consultation hors ligne** : quand la bibliothèque est branchée,
+  iphotor prépare en arrière-plan la vignette de chaque photo qui n'en a pas encore dans son cache
+  (un seul fil, qui laisse passer la grille ; arrêt si le disque est débranché, reprise au
+  rebranchement). Disque débranché, toutes les vues (*Toutes les photos*, *Chronologie*, *Mes
+  favoris*, *Albums*, *Événements*, *Dossiers*) montrent donc un aperçu de chaque photo. Réglage
+  *Fichier › Conserver les vignettes de toute la bibliothèque (hors ligne)*, activé par défaut
+  (`offline_thumbs`). Vider le cache des miniatures le désactive, pour ne pas tout refaire aussitôt.
+- **Visionneuse, photo introuvable** : elle affiche la vignette conservée (agrandie) au lieu d'un
+  écran vide, avec la mention « vignette conservée par iphotor », et, sous la photo, le **dernier
+  emplacement connu** : nom et chemin de la bibliothèque, chemin du fichier et de l'original
+  (signalé s'il est hors de la bibliothèque) ; pour un dossier, le dossier et le chemin du fichier.
+
+### Problèmes connus
+- Version publiée pour essai par l'auteur : ni essayée dans l'application ni couverte par les
+  tests avant publication.
+- Albums virtuels (*Collections*) et mode dossier : pas d'aperçu pour une image devenue
+  introuvable.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
 
 ### Documentation
 - **README** remis en forme : logo, badges, sommaire, icônes, encadrés (note, avertissement,
