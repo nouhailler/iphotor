@@ -110,7 +110,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 2.15.1 | 23/12/2026 | `271024c` | légende des pastilles, aide au survol des pastilles, menus qui se referment au clic extérieur ; release GitHub avec le `.deb` |
 | 2.16.0 | 23/12/2026 | `00633a6` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
 | 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
-| — | 23/12/2026 | voir `git log` | documentation : README (historiques, raccourcis clavier, cache, nouveautés regroupées), CONTEXT (récit 2.7 à 2.17, vue d'ensemble du reste à faire, demandes non faites), CHANGELOG |
+| — | 23/12/2026 | `b5fd1c4` et suivant | documentation : README (historiques, raccourcis clavier, cache, nouveautés regroupées), CONTEXT (récit 2.7 à 2.17, vue d'ensemble du reste à faire, demandes non faites), CHANGELOG ; état « essayé » des versions aligné entre README et CONTEXT |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -822,7 +822,7 @@ une base d'essai de 4 villes) :
 - À vérifier : vrai téléchargement GeoNames et durée de `load_places` sur 45 000 points ; frontières
   (ville la plus proche dans le pays voisin) ; la vignette quand le disque est débranché.
 
-### 8.1 decies Itinéraire sur la carte (priorité 1, version 2.13.0)
+### 8.1 decies Itinéraire sur la carte (priorité 1, version 2.13.0, essayé : retours → 2.14.0)
 
 Demande de l'auteur : recréer l'itinéraire parcouru (« avec GPSDateStamp ou d'autres infos EXIF »),
 en lignes ou pointillés entre les photos, pour un groupe de photos, une période ou une région. Fait
@@ -870,7 +870,7 @@ détail selon le zoom. Fait (écrit, compile, **pas encore essayé**) :
 - À vérifier : lisibilité à Vieste au zoom 17 ; fluidité de la lecture ; coût de la fusion des
   groupes sur 45 000 points en vue monde.
 
-### 8.1 duodecies Écran principal allégé, badges, raccourcis (priorité 1, version 2.15.0)
+### 8.1 duodecies Écran principal allégé, badges, raccourcis (priorité 1, version 2.15.0, essayé : retours → 2.15.1)
 
 Retour de l'auteur sur la 2.14 (capture de la grille « Cáceres ») : décongestionner l'en-tête,
 fichiers introuvables avec nombre et actions, défilement fluide, badges RAW / GPS / favori,

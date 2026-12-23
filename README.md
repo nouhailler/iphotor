@@ -844,10 +844,10 @@ python3 video/capture/capturer.py
 | 📊 Statistiques refaites, filtrage croisé, export | ⚠ publié en 2.10.0 pour essai, **pas encore essayé** |
 | 📍 Photos proches, retour à la carte, période | ⚠ publié en 2.11.0 pour essai, **pas encore essayé** |
 | 🏘 Noms de lieux (pays › région › ville), retour après une photo | ⚠ publié en 2.12.0 pour essai, **pas encore essayé** |
-| 🧭 Itinéraire sur la carte, période au jour près | ⚠ publié en 2.13.0 pour essai, **pas encore essayé** |
-| 🧹 Itinéraire nettoyé, lecture, survol croisé | ⚠ publié en 2.14.0 pour essai, **pas encore essayé** |
-| 🗂 Écran principal allégé, pastilles, raccourcis | ⚠ publié en 2.15.0 pour essai, **pas encore essayé** |
-| 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1 pour essai, **pas encore essayé** |
+| 🧭 Itinéraire sur la carte, période au jour près | ✅ essayé par l'auteur en 2.13.0 (captures d'un voyage) ; retours pris en compte en 2.14.0 |
+| 🧹 Itinéraire nettoyé, lecture, survol croisé | ⚠ publié en 2.14.0 pour essai, **pas encore essayé en détail** |
+| 🗂 Écran principal allégé, pastilles, raccourcis | ✅ essayé par l'auteur en 2.15.0 ; retours (légende, menus) pris en compte en 2.15.1 |
+| 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1, utilisé par l'auteur sans remarque, **pas vérifié point par point** |
 | 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
 | 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, installé par l'auteur, **pas encore essayé** |
 | 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 23/12/2026 (2.17.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |

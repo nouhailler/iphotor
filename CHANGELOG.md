@@ -23,6 +23,8 @@ Documentation seulement, à la demande de l'auteur ; aucun changement du program
   contextuels, ordres de grandeur, **vue d'ensemble du reste à faire** (§ 8.0), liste de vérification
   de l'historique des dossiers, tests à écrire pour chaque version 2.7 à 2.17, cause de l'échec
   Windows confirmée, **demandes de l'auteur pas encore faites** (§ 8.8).
+- **État des versions** aligné entre README et CONTEXT : 2.13.0 et 2.15.0 marquées essayées par
+  l'auteur (leurs retours ont donné la 2.14.0 et la 2.15.1), 2.15.1 utilisée sans remarque.
 
 ## [2.17.0] — 2026-12-23
 
