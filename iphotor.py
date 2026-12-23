@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+from collections import Counter
 import datetime as _dt
 import hashlib
 import io
@@ -134,6 +135,7 @@ try:
     from iphotorlib import accueil  # noqa: E402
     from iphotorlib import nuages as nuageslib  # noqa: E402
     from iphotorlib import tiles as tilelib  # noqa: E402
+    from iphotorlib import lieux as lieuxlib  # noqa: E402
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
     sys.stderr.write("iphotor : le dossier « iphotorlib » est introuvable (il doit se trouver à côté de "
@@ -146,7 +148,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.11.0"
+APP_VERSION = "2.12.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -2019,6 +2021,7 @@ FOLDER_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff",
                      # un format non décodable est signalé sur sa vignette.
                      ".cr2", ".nef", ".arw", ".dng", ".pef", ".srw", ".heic", ".heif"}
 FOLDER_CACHE_DIR = os.path.join(CACHE_DIR, "dossiers")
+PLACES_DIR = os.path.join(CACHE_DIR, "lieux")          # 2.12 : noms de lieux GeoNames (hors ligne)
 
 # (libellé, clé, ordre décroissant)
 FOLDER_SORTS = [
@@ -4137,6 +4140,9 @@ class PhotoViewer:
         self.win.withdraw()
         if not getattr(self, "detached", False):
             self.app.viewer_closed()
+        cb = getattr(self, "on_close", None)          # visionneuse de la carte : revenir sur la photo
+        if cb is not None and self.photo is not None:
+            cb(self.photo)
 
     # -- affichage -----------------------------------------------------------
     def _update_info(self) -> None:
@@ -7246,6 +7252,13 @@ class GeoWindow:
         years = sorted(set(self._years.values()))
         self.year_min, self.year_max = (years[0], years[-1]) if years else (None, None)
         self.visible: list = []
+        self.gaz = None                        # noms de lieux (iphotorlib.lieux), chargés en arrière-plan
+        self._names: dict = {}                 # id(point) → (ville, région, pays) ou None
+        self._node_points: dict = {}           # nœud de la liste → points
+        self._by_key = {p.key: p for p in points}
+        self.highlight = None                  # photo revue dans la visionneuse : (point, photo)
+        self._hl_img = None
+        self._hl_feeder: Optional[ThumbFeeder] = None
         self.box = geo.bounds(points)
         self.clusters: list = []           # liste de gauche (regroupement fixe)
         self.selected: Optional[int] = None
@@ -7298,7 +7311,9 @@ class GeoWindow:
         box.pack(side="right")
         box.bind("<<ComboboxSelected>>", lambda e: (box.selection_clear(), self.level.set(
             next(n for n, _s, l in geo.LEVELS if l == box.get())), self.rebuild()))
-        ttk.Label(head, text="Liste par", style="Muted.TLabel").pack(side="right", padx=(0, SPACE_S))
+        self.level_label = ttk.Label(head, text="Liste par", style="Muted.TLabel")
+        self.level_label.pack(side="right", padx=(0, SPACE_S))
+        self.level_box = box
         ttk.Checkbutton(head, text="Fond de carte OpenStreetMap", variable=self.tiles_var,
                         command=self._toggle_tiles).pack(side="right", padx=(0, SPACE_XL))
 
@@ -7356,6 +7371,16 @@ class GeoWindow:
         body = tk.PanedWindow(self.win, orient="horizontal", sashwidth=5, bg=COLORS["panel"], bd=0)
         body.pack(fill="both", expand=True, padx=SPACE_L, pady=SPACE_S)
         left = ttk.Frame(body, style="Panel.TFrame")
+        self.places_box = ttk.Frame(left, style="Panel.TFrame", padding=(0, 0, 0, SPACE_S))
+        self.places_msg = ttk.Label(self.places_box, text="", style="Small.TLabel", wraplength=px(300),
+                                    justify="left")
+        self.places_msg.pack(anchor="w", fill="x")
+        self.places_btn = ttk.Button(self.places_box, text="Télécharger les noms de lieux…",
+                                     image=app.icons.get("export", 16), compound="left", command=self.install_places)
+        self.places_btn.pack(anchor="w", pady=(SPACE_XS, 0))
+        self.places_box.pack(side="top", fill="x")
+        self.attrib = ttk.Label(left, text="", style="Muted.TLabel")
+        self.attrib.pack(side="bottom", anchor="w", pady=(SPACE_XS, 0))
         self.tree = ttk.Treeview(left, columns=("n",), show="tree headings", selectmode="browse", style="Item.Treeview")
         self.tree.heading("#0", text="Lieu", anchor="w")
         self.tree.heading("n", text="Photos", anchor="e")
@@ -7409,6 +7434,7 @@ class GeoWindow:
         self._update_sub()
         self._apply_filters(refit=False)
         self.win.after(100, self._poll_tiles)
+        self.load_places()
 
     # -- projection --------------------------------------------------------------------------
     def _world(self, mx: float, my: float, z: Optional[int] = None) -> tuple[float, float]:
@@ -7523,6 +7549,7 @@ class GeoWindow:
             self._draw_graticule(w, h)
         self._draw_focus()
         self._draw_groups(w, h)
+        self._draw_highlight(w, h)
         self._draw_legend(w, h)
         # attribution (obligatoire avec les tuiles OpenStreetMap)
         if self.tiles_var.get():
@@ -7590,6 +7617,75 @@ class GeoWindow:
             if label:
                 m.create_text(sx, sy, text=label, fill="#FFFFFF", font=self.app.font_bold)
             self.groups.append((sx, sy, r, pts))
+
+    # -- noms de lieux (GeoNames, hors ligne) ------------------------------------------------------
+    def load_places(self) -> None:
+        if not lieuxlib.is_installed(PLACES_DIR):
+            self.places_msg.config(text="Pour classer les lieux par pays, région et ville plutôt que par "
+                                        "coordonnées, iphotor a besoin de la liste des villes du monde "
+                                        f"(GeoNames, {lieuxlib.DOWNLOAD_SIZE}, téléchargée une seule fois).")
+            self.places_btn.pack(anchor="w", pady=(SPACE_XS, 0))
+            return
+        self.places_msg.config(text="Recherche des noms de lieux…")
+        self.places_btn.pack_forget()
+        points = self.points
+        app = self.app
+
+        def work():
+            gaz = getattr(app, "_gazetteer", None) or lieuxlib.Gazetteer(PLACES_DIR)
+            names = {id(p): gaz.nearest(p.lat, p.lon) for p in points}
+            return gaz, names
+
+        def done(result, error):
+            if not self.win.winfo_exists():
+                return
+            if error is not None:
+                self.places_msg.config(text=f"Noms de lieux indisponibles : {error}")
+                return
+            self.gaz, self._names = result
+            app._gazetteer = self.gaz
+            self.places_box.pack_forget()
+            self.attrib.config(text=lieuxlib.ATTRIBUTION)
+            self.level_box.pack_forget()
+            self.level_label.pack_forget()
+            self.rebuild()
+            if self.sel_points:
+                self.select_points(self.sel_points, self._focus_title() if self.focus else self._group_name(self.sel_points))
+            self.redraw()
+        app._run_background(work, done)
+
+    def install_places(self) -> None:
+        if not messagebox.askyesno(
+                "Noms de lieux",
+                "iphotor va télécharger depuis download.geonames.org la liste des villes de plus de 1 000 "
+                f"habitants, avec leurs régions et pays ({lieuxlib.DOWNLOAD_SIZE}, licence CC BY 4.0).\n\n"
+                "Elle est gardée dans le cache d'iphotor : ensuite les noms de lieux sont trouvés sans "
+                "connexion, et aucune coordonnée de vos photos n'est envoyée.\n\nTélécharger maintenant ?",
+                parent=self.win):
+            return
+        ua = f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)"
+
+        def work(task):
+            def prog(k, n, text):
+                task.total, task.done, task.text = n, k, text
+            return lieuxlib.install(PLACES_DIR, ua, prog, task.cancel)
+
+        def done(n, error):
+            if not self.win.winfo_exists():
+                return
+            if isinstance(error, InterruptedError):
+                return
+            if error is not None:
+                messagebox.showerror("Noms de lieux", f"Téléchargement impossible :\n{error}", parent=self.win)
+                return
+            self.app._set_status(f"Noms de lieux installés : {format_count(n)} villes.")
+            self.load_places()
+
+        TaskDialog(self.app, self.win, "Noms de lieux", "Téléchargement de la liste des villes (GeoNames)",
+                   work, done, icon="pin")
+
+    def _place_text(self, n) -> str:
+        return f"{n[0]} ({n[1]}, {n[2]})" if n else "Lieu isolé"
 
     # -- années : filtre de période, couleurs ----------------------------------------------------
     def _year_of(self, p) -> Optional[int]:
@@ -7688,7 +7784,11 @@ class GeoWindow:
         days = self._days()
         when = "toutes les années" if not days or f.get("ts") is None else \
             f"{self.days_box.get()} autour du {time.strftime('%d/%m/%Y', time.localtime(f['ts']))}"
-        return f"À moins de {self.radius_box.get()} de {f['name']} ({when})"
+        where = ""
+        if self.gaz is not None:
+            n = self.gaz.nearest(f["lat"], f["lon"])
+            where = f", {n[0]}" if n else ""
+        return f"À moins de {self.radius_box.get()} de {f['name']}{where} ({when})"
 
     def _update_context(self) -> None:
         if self.focus:
@@ -7705,6 +7805,7 @@ class GeoWindow:
     def set_focus(self, focus: dict) -> None:
         """Photos proches d'une photo : rayon et écart de dates réglables dans la barre des filtres."""
         self.restrict = None
+        self.highlight = None
         self.focus = focus
         if not self._ready:
             self._pending_focus, self.focus = focus, None
@@ -7725,6 +7826,7 @@ class GeoWindow:
     def clear_context(self) -> None:
         self.focus = None
         self.restrict = None
+        self.highlight = None
         self._apply_filters()
 
     def _fit_focus(self) -> None:
@@ -7814,15 +7916,26 @@ class GeoWindow:
         if drag and drag[4]:
             self.redraw()
             return
+        if "hl" in self.map.gettags("current"):
+            self._highlight_click()
+            return
         g = self._group_at(e.x, e.y)
         if g is not None:
+            self.highlight = None
             self.open_group(g[3])
 
     def _on_motion(self, e) -> None:
         if self._drag is not None:
             return
         lat, lon = self._latlon_at(e.x, e.y)
-        self.coord.config(text=geo.format_coords(lat, lon))
+        if self.gaz is not None:
+            n = self.gaz.nearest(lat, lon)
+            self.coord.config(text=f"Près de {self._place_text(n)}" if n else "")
+        else:
+            self.coord.config(text=geo.format_coords(lat, lon))
+        if "hl" in self.map.gettags("current"):
+            self.map.configure(cursor="hand2")
+            return
         g = self._group_at(e.x, e.y)
         self.map.configure(cursor="hand2" if g else "")
         if g is self._hover_group:
@@ -7869,6 +7982,21 @@ class GeoWindow:
         return a if a == b else f"{a} – {b}"
 
     def _group_name(self, pts: list) -> str:
+        if self._names:
+            ns = [n for n in (self._names.get(id(p)) for p in pts) if n]
+            if not ns:
+                return "Lieux isolés"
+            cities = Counter(ns)
+            top = cities.most_common(1)[0][0]
+            if len(cities) == 1:
+                return self._place_text(top)
+            regions = {(n[1], n[2]) for n in ns}
+            if len(regions) == 1:
+                return f"{top[0]} et alentours ({top[1]}, {top[2]})"
+            countries = Counter(n[2] for n in ns)
+            if len(countries) == 1:
+                return f"{top[2]} — {plural(len(regions), 'région')}, {plural(len(cities), 'ville')}"
+            return f"{plural(len(countries), 'pays', 'pays')} — principalement {countries.most_common(1)[0][0]}"
         places: dict = {}
         for p in pts:
             if p.place:
@@ -7988,7 +8116,7 @@ class GeoWindow:
         self._pop_feeder = ThumbFeeder(self.app, c, photos, size, put)
 
     # -- groupe choisi : zoom et vignettes 100 px ------------------------------------------------
-    def open_group(self, pts: list) -> None:
+    def open_group(self, pts: list, name: str = "", zoom_in: bool = True) -> None:
         self._hide_pop()
         lat0, lat1 = min(p.lat for p in pts), max(p.lat for p in pts)
         lon0, lon1 = min(p.lon for p in pts), max(p.lon for p in pts)
@@ -7996,10 +8124,13 @@ class GeoWindow:
         z = tilelib.fit_zoom(lat0, lat1, lon0, lon1, int(w / self.k), int(h / self.k))
         if lat1 - lat0 < 1e-4 and lon1 - lon0 < 1e-4:
             z = max(self.z, 16)
-        z = max(self.z + 1, min(z, 17)) if self.z < 17 else self.z
+        if zoom_in:
+            z = max(self.z + 1, min(z, 17)) if self.z < 17 else self.z
+        else:
+            z = min(z, 17)
         self.store.forget_pending()
         self._center_on((lat0 + lat1) / 2, (lon0 + lon1) / 2, z)
-        self.select_points(pts, self._group_name(pts))
+        self.select_points(pts, name or self._group_name(pts))
         self.redraw()
 
     def select_points(self, pts: list, name: str) -> None:
@@ -8075,10 +8206,109 @@ class GeoWindow:
         if self.viewer is None or not self.viewer.win.winfo_exists():
             self.viewer = PhotoViewer(self.app)
             self.viewer.detached = True
+            self.viewer.on_close = self._viewer_closed
         self.viewer.show(ids, index)
+
+    # -- retour sur la carte après la visionneuse ------------------------------------------------
+    def _viewer_closed(self, photo) -> None:
+        """Zoom sur l'endroit de la dernière photo vue, avec sa vignette et les photos autour."""
+        if not self.win.winfo_exists():
+            return
+        p = self._by_key.get(self.app.meta_key(photo))
+        if p is None:
+            return
+        self._hide_pop()
+        radius = self._radius()
+        near = same_day = 0
+        for _x, _y, q in self.visible:
+            if q is p or abs(q.lat - p.lat) > radius / 110.0 + 0.01:
+                continue
+            if geo.distance_km(p.lat, p.lon, q.lat, q.lon) <= radius:
+                near += 1
+                if p.date is not None and q.date is not None and abs(q.date - p.date) < 86400:
+                    same_day += 1
+        self.highlight = {"point": p, "photo": photo, "near": near, "same_day": same_day, "radius": radius}
+        self._hl_img = None
+        if self._hl_feeder is not None:
+            self._hl_feeder.cancel()
+
+        def put(_k, img):
+            if img is not None and self.highlight and self.highlight["photo"] is photo:
+                self._hl_img = ImageTk.PhotoImage(img, master=self.map)
+                self.redraw()
+        self._hl_feeder = ThumbFeeder(self.app, self.map, [photo], px(110), put)
+        self.store.forget_pending()
+        self._center_on(p.lat, p.lon, max(self.z, 17))
+        self.redraw()
+        self.win.lift()
+
+    def _draw_highlight(self, w: int, h: int) -> None:
+        hl = self.highlight
+        if not hl:
+            return
+        m, f = self.map, self.app.fonts
+        p, photo = hl["point"], hl["photo"]
+        mx, my = [v / tilelib.TILE_SIZE for v in tilelib.to_world(p.lat, p.lon, 0)]
+        sx, sy = self._screen(mx, my)
+        size, pad = px(110), px(8)
+        name = photo.filename or photo.label
+        date = format_date(photo.date, with_time=False) if photo.date is not None else ""
+        lines = [f"{name}" + (f" · {date}" if date else "")]
+        if self.gaz is not None:
+            n = self._names.get(id(p)) or self.gaz.nearest(p.lat, p.lon)
+            if n:
+                lines.append(self._place_text(n))
+        r_txt = dict(self.RADII).get(hl["radius"], f"{hl['radius']:g} km")
+        if hl["near"]:
+            lines.append(f"{plural(hl['near'], 'autre photo', 'autres photos')} à moins de {r_txt}"
+                         + (f" (dont {hl['same_day']} le même jour)" if hl["same_day"] else ""))
+            lines.append("Clic : voir les photos proches")
+        else:
+            lines.append(f"Aucune autre photo à moins de {r_txt}")
+        fs = f["small"]
+        tw = max(size, max(fs.measure(t) for t in lines))
+        bw = tw + 2 * pad
+        bh = pad + size + px(6) + len(lines) * fs.metrics("linespace") + pad
+        x0 = min(max(px(4), sx - bw / 2), w - bw - px(4))
+        above = sy - px(22) - bh >= px(4)
+        y0 = sy - px(22) - bh if above else sy + px(22)
+        tags = ("hl",)
+        m.create_line(sx, sy, sx, y0 + bh if above else y0, fill=COLORS["favorite"], width=max(2, px(2)), tags=tags)
+        m.create_rectangle(x0 + px(3), y0 + px(3), x0 + bw + px(3), y0 + bh + px(3), fill="#000000", outline="",
+                           stipple="gray25", tags=tags)
+        m.create_rectangle(x0, y0, x0 + bw, y0 + bh, fill="#FFFFFF", outline=COLORS["favorite"],
+                           width=max(2, px(2)), tags=tags)
+        cx = x0 + bw / 2
+        if self._hl_img is not None:
+            m.create_image(cx, y0 + pad + size / 2, image=self._hl_img, tags=tags)
+        else:
+            m.create_rectangle(cx - size / 2, y0 + pad, cx + size / 2, y0 + pad + size, fill="#EEEEEE", outline="",
+                               tags=tags)
+        ty = y0 + pad + size + px(6)
+        for i, t in enumerate(lines):
+            m.create_text(cx, ty, text=t, anchor="n", font=f["small_bold"] if i == 0 else fs, tags=tags,
+                          fill=COLORS["favorite"] if t.startswith("Clic") else "#222222")
+            ty += fs.metrics("linespace")
+        rr = px(8)
+        m.create_oval(sx - rr, sy - rr, sx + rr, sy + rr, fill=COLORS["favorite"], outline="#FFFFFF",
+                      width=max(2, px(2)), tags=tags)
+
+    def _highlight_click(self) -> None:
+        hl = self.highlight
+        if not hl:
+            return
+        p, photo = hl["point"], hl["photo"]
+        self.highlight = None
+        if not hl["near"]:
+            self.redraw()
+            return
+        self.set_focus({"key": p.key, "lat": p.lat, "lon": p.lon, "ts": p.date, "name": photo.filename or photo.label})
 
     # -- liste de gauche -----------------------------------------------------------------------
     def rebuild(self) -> None:
+        if self._names:
+            self._rebuild_names()
+            return
         self.clusters = geo.clusters([p for _x, _y, p in self.visible], self.level.get())
         self.tree.delete(*self.tree.get_children())
         for i, c in enumerate(self.clusters):
@@ -8086,9 +8316,61 @@ class GeoWindow:
                              image=self.app.icons.get("dot", 12, "accent"))
         self.selected = None
 
+    def _rebuild_names(self) -> None:
+        """Accordéon : pays › région › ville, triés par nombre de photos."""
+        t = self.tree
+        t.delete(*t.get_children())
+        self._node_points = {}
+        self.selected = None
+        tree: dict = {}
+        isolated = []
+        for _x, _y, p in self.visible:
+            n = self._names.get(id(p))
+            if n is None:
+                isolated.append(p)
+                continue
+            city, region, country = n
+            tree.setdefault(country, {}).setdefault(region, {}).setdefault(city, []).append(p)
+        ic = self.app.icons
+
+        def count(d):
+            return sum(count(v) for v in d.values()) if isinstance(d, dict) else len(d)
+
+        def flat(d):
+            if isinstance(d, list):
+                return d
+            out = []
+            for v in d.values():
+                out += flat(v)
+            return out
+        for ci, (country, regions) in enumerate(sorted(tree.items(), key=lambda kv: -count(kv[1]))):
+            cid = f"P{ci}"
+            t.insert("", "end", iid=cid, text=f" {country}", values=(format_count(count(regions)),),
+                     image=ic.get("pin", 14, "accent"))
+            self._node_points[cid] = (flat(regions), country)
+            for ri, (region, cities) in enumerate(sorted(regions.items(), key=lambda kv: -count(kv[1]))):
+                rid = f"{cid}.{ri}"
+                t.insert(cid, "end", iid=rid, text=f" {region}", values=(format_count(count(cities)),))
+                self._node_points[rid] = (flat(cities), f"{region}, {country}")
+                for vi, (city, pts) in enumerate(sorted(cities.items(), key=lambda kv: -len(kv[1]))):
+                    vid = f"{rid}.{vi}"
+                    t.insert(rid, "end", iid=vid, text=f" {city}", values=(format_count(len(pts)),))
+                    self._node_points[vid] = (pts, f"{city} ({region}, {country})")
+        if isolated:
+            t.insert("", "end", iid="ISO", text=" Lieux isolés (à plus de 40 km d'une ville)",
+                     values=(format_count(len(isolated)),), image=ic.get("pin", 14, "faint"))
+            self._node_points["ISO"] = (isolated, "Lieux isolés")
+        if len(tree) == 1:
+            t.item("P0", open=True)
+
     def _on_tree(self, _e=None) -> None:
         sel = self.tree.selection()
         if not sel:
+            return
+        if self._names:
+            node = self._node_points.get(sel[0])
+            if node and self._ready:
+                self.open_group(node[0], node[1], zoom_in=False)
             return
         try:
             self.selected = int(sel[0][1:])
@@ -8141,6 +8423,8 @@ class GeoWindow:
 
     def close(self) -> None:
         self._hide_pop()
+        if self._hl_feeder is not None:
+            self._hl_feeder.cancel()
         if getattr(self.app, "_map_win", None) is self:
             self.app._map_win = None
         for f in (self._strip_feeder,):

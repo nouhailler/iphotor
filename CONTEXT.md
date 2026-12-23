@@ -77,7 +77,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.9.1 | 23/12/2026 | `8faab81` | légendes des vignettes sur trois lignes mesurées sur le texte, bulle d'informations au survol ; release GitHub avec le `.deb` |
 | 2.9.2 | 23/12/2026 | `cd74b2a` | carte OpenStreetMap (zoom, vignettes, visionneuse), emplacement disque et albums dans la visionneuse, liste des bibliothèques en couleurs ; release GitHub avec le `.deb` |
 | 2.10.0 | 23/12/2026 | `5734b2a` | statistiques refaites (cartes, filtrage croisé, qualité de l'index, santé, export) ; release GitHub avec le `.deb` |
-| 2.11.0 | 23/12/2026 | voir `git log` | photos proches sur la carte (rayon, écart de dates), retour à la carte depuis le titre « Lieu », vue sur la carte, période et couleurs par année ; release GitHub avec le `.deb` |
+| 2.11.0 | 23/12/2026 | `6bdf5e8` | photos proches sur la carte (rayon, écart de dates), retour à la carte depuis le titre « Lieu », vue sur la carte, période et couleurs par année ; release GitHub avec le `.deb` |
+| 2.12.0 | 23/12/2026 | voir `git log` | noms de lieux GeoNames hors ligne (accordéon pays › région › ville), retour sur la carte après une photo ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -410,7 +411,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.11.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.12.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -680,6 +681,29 @@ quelle photo (bibliothèque ou dossier) afficher les photos proches (rayon ≈ 1
   *Informations*, Outils › *Vue affichée sur la carte*.
 - À vérifier : photo non analysée (lecture de l'EXIF) ; disque débranché ; mode dossier ; vitesse du
   filtre sur 45 000 points ; visionneuse de la carte qui appelle M.
+
+### 8.1 nonies Noms de lieux, retour sur la carte (priorité 1, version 2.12.0)
+
+Retour de l'auteur : à la fermeture d'une photo ouverte depuis la carte, zoomer sur son endroit avec
+sa vignette et dire s'il y a d'autres photos autour ; remplacer les coordonnées par des noms, liste en
+accordéon pays › région › ville. Fait (écrit, compile, **pas encore essayé** ; recherche vérifiée sur
+une base d'essai de 4 villes) :
+- Choix : **GeoNames hors ligne** plutôt que Nominatim (géocodage en ligne : coordonnées envoyées,
+  1 requête/s, des heures pour 45 000 photos). `iphotorlib/lieux.py` (sans Tk) : `install` (télécharge
+  `cities1000.zip`, `admin1CodesASCII.txt`, `countryInfo.txt`, construit `lieux.sqlite3` via `.part`
+  puis `os.replace`), `is_installed`, `Gazetteer` (grille de 0,2°, anneaux jusqu'à 40 km, cache
+  arrondi au millième), `COUNTRY_FR` (244 pays en français). `PLACES_DIR` = `<cache>/lieux`.
+  Téléchargement par `GeoWindow.install_places` (confirmation, `TaskDialog`), jamais automatique.
+- `GeoWindow.load_places` (arrière-plan : `nearest` pour chaque point → `_names`), `_rebuild_names`
+  (accordéon, nœuds `P0`, `P0.1`, `P0.1.2`, `ISO` pour les lieux isolés), `_group_name` à partir des
+  noms, survol « Près de … », `open_group(pts, name, zoom_in)`.
+- `PhotoViewer.on_close(photo)` (visionneuse de la carte) → `GeoWindow._viewer_closed` : zoom ≥ 17,
+  `highlight` (vignette 110 px par `ThumbFeeder`, nom, date, lieu, nombre de photos visibles dans le
+  rayon réglé et le même jour), `_draw_highlight` (tag `hl`), clic → `set_focus`.
+- Non fait : noms des régions en français (GeoNames `alternateNames` est trop gros) ; mise à jour de
+  la base GeoNames (re-télécharger : supprimer `lieux/`).
+- À vérifier : vrai téléchargement GeoNames et durée de `load_places` sur 45 000 points ; frontières
+  (ville la plus proche dans le pays voisin) ; la vignette quand le disque est débranché.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 

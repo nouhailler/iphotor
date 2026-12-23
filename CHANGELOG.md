@@ -4,6 +4,34 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.12.0] — 2026-12-23
+
+### Ajouté
+- **Noms de lieux** sur la carte (retour : « les coordonnées ne me servent à rien ») : la liste de
+  gauche devient un **accordéon pays › région › ville**, trié par nombre de photos ; un clic sur un
+  pays, une région ou une ville cadre la carte et montre ses photos. Les groupes, le bandeau, la bulle,
+  le titre « Lieu : … » de la grille et le survol (« Près de Peschici (Apulia, Italie) ») utilisent ces
+  noms ; les coordonnées ne s'affichent plus (sauf *Copier les coordonnées*).
+- Source : **GeoNames** (villes de plus de 1 000 habitants, régions, pays ; CC BY 4.0), téléchargé
+  **une seule fois** à la demande (bouton dans la carte, ≈ 10 Mo) puis réduit dans
+  `~/.cache/photoexplorer_iphoto/lieux/lieux.sqlite3`. La recherche est locale : aucune coordonnée de
+  photo n'est envoyée. Lieu d'une photo = ville la plus proche à moins de 40 km ; au-delà, « Lieux
+  isolés ». Pays en français ; régions sous leur nom GeoNames (souvent en anglais).
+- **Retour sur la carte après une photo** : à la fermeture de la visionneuse ouverte depuis la carte,
+  la carte zoome sur l'emplacement de la dernière photo vue, la montre en vignette avec son nom, sa
+  date et son lieu, et indique combien d'autres photos sont à moins de 1 km (dont le même jour) ; un
+  clic sur cette vignette affiche ces photos proches.
+
+### Modifié
+- Le choix *Liste par* (zone, secteur, lieu) disparaît une fois les noms de lieux installés.
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- Noms des régions en anglais ou en langue locale (GeoNames), pas en français.
+- Près d'une frontière, la ville la plus proche peut être dans le pays voisin.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.11.0] — 2026-12-23
 
 ### Ajouté

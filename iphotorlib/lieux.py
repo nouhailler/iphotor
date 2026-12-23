@@ -1,0 +1,204 @@
+"""Noms de lieux hors ligne (2.12) : ville, région, pays d'une position GPS, sans Tkinter.
+
+Source : GeoNames (https://www.geonames.org, licence CC BY 4.0) — villes de plus de 1 000 habitants
+(cities1000), régions (admin1CodesASCII) et pays (countryInfo). Les fichiers sont téléchargés UNE fois,
+à la demande de l'utilisateur, puis réduits dans une petite base SQLite du cache d'iphotor. Ensuite,
+toute recherche est locale : aucune coordonnée de photo n'est jamais envoyée.
+
+Le lieu d'une position est la ville la plus proche (dans un rayon de MAX_KM), avec sa région et son pays.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import os
+import sqlite3
+import threading
+import urllib.request
+import zipfile
+from typing import Callable, Optional
+
+BASE_URL = "https://download.geonames.org/export/dump/"
+FILES = ("cities1000.zip", "admin1CodesASCII.txt", "countryInfo.txt")
+DB_NAME = "lieux.sqlite3"
+DB_VERSION = "1"
+ATTRIBUTION = "Noms de lieux : GeoNames (CC BY 4.0)"
+DOWNLOAD_SIZE = "≈ 10 Mo"
+MAX_KM = 40.0
+STEP = 0.2                     # case de la grille de recherche, en degrés (≈ 22 km)
+
+# Noms des pays en français (codes ISO 3166-1) ; à défaut, le nom anglais de GeoNames.
+_FR = """AD Andorre;AE Émirats arabes unis;AF Afghanistan;AG Antigua-et-Barbuda;AI Anguilla;AL Albanie;AM Arménie;
+AO Angola;AQ Antarctique;AR Argentine;AS Samoa américaines;AT Autriche;AU Australie;AW Aruba;AX Åland;AZ Azerbaïdjan;
+BA Bosnie-Herzégovine;BB Barbade;BD Bangladesh;BE Belgique;BF Burkina Faso;BG Bulgarie;BH Bahreïn;BI Burundi;
+BJ Bénin;BL Saint-Barthélemy;BM Bermudes;BN Brunei;BO Bolivie;BQ Pays-Bas caribéens;BR Brésil;BS Bahamas;
+BT Bhoutan;BW Botswana;BY Biélorussie;BZ Belize;CA Canada;CC Îles Cocos;CD République démocratique du Congo;
+CF République centrafricaine;CG Congo;CH Suisse;CI Côte d'Ivoire;CK Îles Cook;CL Chili;CM Cameroun;CN Chine;
+CO Colombie;CR Costa Rica;CU Cuba;CV Cap-Vert;CW Curaçao;CX Île Christmas;CY Chypre;CZ Tchéquie;DE Allemagne;
+DJ Djibouti;DK Danemark;DM Dominique;DO République dominicaine;DZ Algérie;EC Équateur;EE Estonie;EG Égypte;
+EH Sahara occidental;ER Érythrée;ES Espagne;ET Éthiopie;FI Finlande;FJ Fidji;FK Îles Malouines;FM Micronésie;
+FO Îles Féroé;FR France;GA Gabon;GB Royaume-Uni;GD Grenade;GE Géorgie;GF Guyane;GG Guernesey;GH Ghana;
+GI Gibraltar;GL Groenland;GM Gambie;GN Guinée;GP Guadeloupe;GQ Guinée équatoriale;GR Grèce;GT Guatemala;GU Guam;
+GW Guinée-Bissau;GY Guyana;HK Hong Kong;HN Honduras;HR Croatie;HT Haïti;HU Hongrie;ID Indonésie;IE Irlande;
+IL Israël;IM Île de Man;IN Inde;IQ Irak;IR Iran;IS Islande;IT Italie;JE Jersey;JM Jamaïque;JO Jordanie;JP Japon;
+KE Kenya;KG Kirghizistan;KH Cambodge;KI Kiribati;KM Comores;KN Saint-Christophe-et-Niévès;KP Corée du Nord;
+KR Corée du Sud;KW Koweït;KY Îles Caïmans;KZ Kazakhstan;LA Laos;LB Liban;LC Sainte-Lucie;LI Liechtenstein;
+LK Sri Lanka;LR Liberia;LS Lesotho;LT Lituanie;LU Luxembourg;LV Lettonie;LY Libye;MA Maroc;MC Monaco;MD Moldavie;
+ME Monténégro;MF Saint-Martin;MG Madagascar;MH Îles Marshall;MK Macédoine du Nord;ML Mali;MM Birmanie;MN Mongolie;
+MO Macao;MP Îles Mariannes du Nord;MQ Martinique;MR Mauritanie;MS Montserrat;MT Malte;MU Maurice;MV Maldives;
+MW Malawi;MX Mexique;MY Malaisie;MZ Mozambique;NA Namibie;NC Nouvelle-Calédonie;NE Niger;NF Île Norfolk;NG Nigeria;
+NI Nicaragua;NL Pays-Bas;NO Norvège;NP Népal;NR Nauru;NU Niue;NZ Nouvelle-Zélande;OM Oman;PA Panama;PE Pérou;
+PF Polynésie française;PG Papouasie-Nouvelle-Guinée;PH Philippines;PK Pakistan;PL Pologne;PM Saint-Pierre-et-Miquelon;
+PN Îles Pitcairn;PR Porto Rico;PS Palestine;PT Portugal;PW Palaos;PY Paraguay;QA Qatar;RE La Réunion;RO Roumanie;
+RS Serbie;RU Russie;RW Rwanda;SA Arabie saoudite;SB Îles Salomon;SC Seychelles;SD Soudan;SE Suède;SG Singapour;
+SH Sainte-Hélène;SI Slovénie;SJ Svalbard et Jan Mayen;SK Slovaquie;SL Sierra Leone;SM Saint-Marin;SN Sénégal;
+SO Somalie;SR Suriname;SS Soudan du Sud;ST Sao Tomé-et-Principe;SV Salvador;SX Saint-Martin (Pays-Bas);SY Syrie;
+SZ Eswatini;TC Îles Turques-et-Caïques;TD Tchad;TG Togo;TH Thaïlande;TJ Tadjikistan;TK Tokelau;TL Timor oriental;
+TM Turkménistan;TN Tunisie;TO Tonga;TR Turquie;TT Trinité-et-Tobago;TV Tuvalu;TW Taïwan;TZ Tanzanie;UA Ukraine;
+UG Ouganda;US États-Unis;UY Uruguay;UZ Ouzbékistan;VA Vatican;VC Saint-Vincent-et-les-Grenadines;VE Venezuela;
+VG Îles Vierges britanniques;VI Îles Vierges des États-Unis;VN Viêt Nam;VU Vanuatu;WF Wallis-et-Futuna;WS Samoa;
+XK Kosovo;YE Yémen;YT Mayotte;ZA Afrique du Sud;ZM Zambie;ZW Zimbabwe"""
+COUNTRY_FR = dict(item.strip().split(" ", 1) for item in _FR.replace("\n", "").split(";") if item.strip())
+
+SCHEMA = """
+CREATE TABLE info (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE city (name TEXT, lat REAL, lon REAL, cc TEXT, a1 TEXT, pop INTEGER);
+CREATE TABLE admin1 (code TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE country (cc TEXT PRIMARY KEY, name TEXT);
+"""
+
+
+def db_path(cache_dir: str) -> str:
+    return os.path.join(cache_dir, DB_NAME)
+
+
+def is_installed(cache_dir: str) -> bool:
+    p = db_path(cache_dir)
+    if not os.path.isfile(p):
+        return False
+    try:
+        con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+        try:
+            r = con.execute("SELECT value FROM info WHERE key = 'version'").fetchone()
+            return bool(r and r[0] == DB_VERSION)
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+
+
+def install(cache_dir: str, user_agent: str, progress: Optional[Callable] = None,
+            cancel: Optional[threading.Event] = None) -> int:
+    """Télécharge les fichiers GeoNames et construit la base locale ; renvoie le nombre de villes."""
+    os.makedirs(cache_dir, exist_ok=True)
+    data = {}
+    for k, name in enumerate(FILES):
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError
+        if progress:
+            progress(k, len(FILES) + 1, f"Téléchargement de {name}…")
+        req = urllib.request.Request(BASE_URL + name, headers={"User-Agent": user_agent})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            buf = io.BytesIO()
+            while True:
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError
+                chunk = resp.read(1 << 16)
+                if not chunk:
+                    break
+                buf.write(chunk)
+        data[name] = buf.getvalue()
+    if progress:
+        progress(len(FILES), len(FILES) + 1, "Préparation de la base des lieux…")
+    tmp = db_path(cache_dir) + ".part"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    con = sqlite3.connect(tmp)
+    n = 0
+    try:
+        con.executescript(SCHEMA)
+        with zipfile.ZipFile(io.BytesIO(data["cities1000.zip"])) as z:
+            with z.open("cities1000.txt") as f:
+                rows = []
+                for raw in io.TextIOWrapper(f, encoding="utf-8"):
+                    c = raw.rstrip("\n").split("\t")
+                    if len(c) < 15:
+                        continue
+                    try:
+                        rows.append((c[1], float(c[4]), float(c[5]), c[8], c[10], int(c[14] or 0)))
+                    except ValueError:
+                        continue
+                con.executemany("INSERT INTO city VALUES (?, ?, ?, ?, ?, ?)", rows)
+                n = len(rows)
+        for line in data["admin1CodesASCII.txt"].decode("utf-8").splitlines():
+            c = line.split("\t")
+            if len(c) >= 2:
+                con.execute("INSERT OR REPLACE INTO admin1 VALUES (?, ?)", (c[0], c[1]))
+        for line in data["countryInfo.txt"].decode("utf-8").splitlines():
+            if line.startswith("#"):
+                continue
+            c = line.split("\t")
+            if len(c) >= 5:
+                con.execute("INSERT OR REPLACE INTO country VALUES (?, ?)", (c[0], c[4]))
+        con.execute("INSERT INTO info VALUES ('version', ?)", (DB_VERSION,))
+        con.commit()
+    finally:
+        con.close()
+    if n == 0:
+        os.remove(tmp)
+        raise ValueError("aucune ville lue dans le fichier GeoNames")
+    os.replace(tmp, db_path(cache_dir))
+    return n
+
+
+class Gazetteer:
+    """Recherche locale de la ville la plus proche (grille de cases de STEP degrés)."""
+
+    def __init__(self, cache_dir: str):
+        self.grid: dict = {}
+        self.admin1: dict = {}
+        self.country: dict = {}
+        con = sqlite3.connect(f"file:{db_path(cache_dir)}?mode=ro", uri=True)
+        try:
+            for name, lat, lon, cc, a1, pop in con.execute("SELECT name, lat, lon, cc, a1, pop FROM city"):
+                key = (math.floor(lat / STEP), math.floor(lon / STEP))
+                self.grid.setdefault(key, []).append((lat, lon, name, cc, a1, pop))
+            self.admin1 = dict(con.execute("SELECT code, name FROM admin1"))
+            self.country = dict(con.execute("SELECT cc, name FROM country"))
+        finally:
+            con.close()
+        self._cache: dict = {}
+
+    def country_name(self, cc: str) -> str:
+        return COUNTRY_FR.get(cc) or self.country.get(cc) or cc or "Pays inconnu"
+
+    def region_name(self, cc: str, a1: str) -> str:
+        return self.admin1.get(f"{cc}.{a1}") or "Région inconnue"
+
+    def nearest(self, lat: float, lon: float, max_km: float = MAX_KM) -> Optional[tuple]:
+        """(ville, région, pays) de la ville la plus proche, ou None au-delà de max_km."""
+        ck = (round(lat, 3), round(lon, 3))
+        if ck in self._cache:
+            return self._cache[ck]
+        i0, j0 = math.floor(lat / STEP), math.floor(lon / STEP)
+        k = max(0.05, math.cos(math.radians(lat)))
+        best, best_d = None, None
+        rings = int(max_km / (STEP * 111.0 * k)) + 1
+        for ring in range(0, min(rings, 6) + 1):
+            for i in range(i0 - ring, i0 + ring + 1):
+                for j in range(j0 - ring, j0 + ring + 1):
+                    if max(abs(i - i0), abs(j - j0)) != ring:
+                        continue
+                    for c in self.grid.get((i, j), ()):
+                        d = (c[0] - lat) ** 2 + ((c[1] - lon) * k) ** 2
+                        if best_d is None or d < best_d:
+                            best, best_d = c, d
+            # au-delà de cet anneau, rien ne peut être plus proche que le meilleur trouvé
+            if best is not None and math.sqrt(best_d) <= ring * STEP * k:
+                break
+        result = None
+        if best is not None and math.sqrt(best_d) * 111.0 <= max_km:
+            result = (best[2], self.region_name(best[3], best[4]), self.country_name(best[3]))
+        self._cache[ck] = result
+        return result
