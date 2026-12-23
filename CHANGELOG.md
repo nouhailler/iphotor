@@ -4,6 +4,46 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.10.0] — 2026-12-23
+
+### Modifié
+- **Statistiques refaites** (retour : page illisible, textes qui se chevauchent, graphiques serrés à
+  gauche) :
+  - **mise en page** en cartes arrondies, sur deux colonnes (une seule si la fenêtre est étroite),
+    sections *Dans le temps*, *Technique photo*, *Stockage*, *Santé de la photothèque*, séparateur
+    entre les indicateurs et les graphiques ;
+  - toutes les tailles viennent des polices : colonne des libellés de largeur fixe (libellé tronqué,
+    texte complet dans l'infobulle), barre, valeur alignée à droite ; plus aucun chevauchement ;
+  - **Photos par année sur toute la largeur**, avec la part géolocalisée en foncé ; années isolées
+    (dates à vérifier, comme 1979) écartées de l'axe ;
+  - **échelle logarithmique** au choix ; extensions séparées **photos / vidéos** ;
+  - tranches (ISO, focales, ouvertures, vitesses, tailles) en intervalles semi-ouverts, dans l'ordre
+    croissant (une focale de 20 mm tombait dans « < 20 mm ») ;
+  - indicateurs précisés : *Photos* (hors vidéos), *Vidéos*, *Photos et vidéos* avec le détail,
+    nombre de **fichiers sans taille connue**, taille médiane et P90, *Dates à vérifier*.
+- Infobulle sur chaque barre, case et indicateur (valeur, pourcentage).
+
+### Ajouté
+- **Filtrage croisé** : un clic sur une barre, une case ou un indicateur filtre tout l'écran ; les
+  filtres se cumulent (pastilles en haut, ✕ pour en retirer un) ; *Voir ces N photos dans la grille*.
+- **Qualité de l'index** : part des photos analysées, avec EXIF, GPS, objectif, dimensions, empreinte ;
+  date de la dernière analyse ; nombre de photos à analyser, aussi sur le bouton *Analyser*.
+- **Exporter…** : instantané des statistiques en Markdown, CSV ou JSON.
+- Nouveaux graphiques : photos par mois, habitudes **jour de la semaine × heure**, **périodes sans
+  photos** (6 mois ou plus), lieux (noms Apple), **appareils par volume**, **appareil principal de
+  chaque année**, **boîtier × objectif**, ouvertures, vitesses (flou de bougé, basse lumière),
+  orientation, format (3:2, 4:3, 16:9…), **volume par année**, tailles de fichier, plus gros fichiers.
+- **Santé de la photothèque** : doublons exacts (même SHA-256, place perdue), rafales (3 vues ou plus
+  à 2 s d'intervalle, même appareil et mêmes dimensions), paires RAW + JPEG (place des RAW et des
+  JPEG), dates à vérifier, photos sans date, sans EXIF ; chaque ligne filtre l'écran.
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Les doublons exacts ne portent que sur les photos dont l'empreinte a été calculée par la recherche
+  de doublons.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.9.2] — 2026-12-23
 
 ### Modifié

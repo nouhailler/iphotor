@@ -146,7 +146,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.9.2"
+APP_VERSION = "2.10.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -5698,43 +5698,6 @@ class ExportDialog(_Dialog):
         self.app.export_metadata(scope, fmt, fields, path)
 
 
-def draw_bars(c, x: int, y: int, w: int, title: str, data: list, color: str, fonts, max_items: int = 15,
-              vertical: bool = False) -> int:
-    """Diagramme en barres simple sur un Canvas ; renvoie la hauteur utilisée."""
-    c.create_text(x, y, text=title, anchor="nw", fill=COLORS["text"], font=fonts["bold"])
-    y0 = y + 26
-    data = [(str(k), v) for k, v in data][:max_items] if not vertical else [(str(k), v) for k, v in data]
-    if not data or not any(v for _k, v in data):
-        c.create_text(x, y0, text="Aucune donnée disponible.", anchor="nw", fill=COLORS["muted"], font=fonts["small"])
-        return 56
-    vmax = max(v for _k, v in data) or 1
-    if vertical:
-        h = 150
-        n = len(data)
-        bw = max(4, min(42, (w - 10) // max(1, n) - 4))
-        for i, (k, v) in enumerate(data):
-            bh = int((h - 30) * v / vmax)
-            bx = x + i * (bw + 4)
-            c.create_rectangle(bx, y0 + h - 20 - bh, bx + bw, y0 + h - 20, fill=color, outline="")
-            if n <= 24 or i % max(1, n // 12) == 0:
-                c.create_text(bx + bw / 2, y0 + h - 16, text=k if len(k) <= 6 else k[:5] + ".", anchor="n",
-                              fill=COLORS["muted"], font=fonts["badge"])
-            if v and (n <= 16):
-                c.create_text(bx + bw / 2, y0 + h - 24 - bh, text=format_count(v), anchor="s",
-                              fill=COLORS["muted"], font=fonts["badge"])
-        return h + 34
-    label_w = 170
-    for i, (k, v) in enumerate(data):
-        yy = y0 + i * 22
-        c.create_text(x, yy + 8, text=(k if len(k) <= 26 else k[:25] + "…"), anchor="w", fill=COLORS["text"],
-                      font=fonts["small"])
-        bw = int((w - label_w - 70) * v / vmax)
-        c.create_rectangle(x + label_w, yy + 2, x + label_w + max(2, bw), yy + 15, fill=color, outline="")
-        c.create_text(x + label_w + max(2, bw) + 6, yy + 8, text=format_count(v), anchor="w",
-                      fill=COLORS["muted"], font=fonts["small"])
-    return 26 + len(data) * 22 + 12
-
-
 class CloudCanvas:
     """Nuage cliquable (2.9) : des étiquettes de tailles variées, disposées en lignes qui passent à la ligne."""
 
@@ -6025,22 +5988,58 @@ class NuagesWindow:
         self.app._set_status(f"{plural(len(ids), 'photo')} affichée(s) depuis le nuage.")
 
 
+def mix_color(c1: str, c2: str, t: float) -> str:
+    """Couleur entre c1 (t = 0) et c2 (t = 1)."""
+    t = max(0.0, min(1.0, t))
+    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+
+def fit_text(font, text: str, width: float) -> str:
+    """Texte tronqué (avec « … ») pour tenir dans `width` pixels."""
+    text = str(text)
+    if width <= 0:
+        return ""
+    if font.measure(text) <= width:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if font.measure(text[:mid].rstrip() + "…") <= width:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + "…"
+
+
 class StatsWindow:
-    """Statistiques photographiques (calculées localement)."""
+    """Statistiques photographiques (2.10) : tableau de bord en cartes, lisible à toute échelle.
+
+    Tout est mesuré d'après les polices (colonnes de libellés et de valeurs de largeur fixe, libellés
+    tronqués avec infobulle). Un clic sur une barre, une case ou un indicateur filtre tout l'écran
+    (filtres cumulables, en tête de page) ; « Voir ces photos » les affiche dans la grille.
+    """
 
     def __init__(self, app: "MainWindow"):
         self.app = app
+        self.base: Optional[dict] = None       # statistiques de toute la portée
+        self.stats: Optional[dict] = None      # statistiques affichées (filtrées)
+        self.filters: list = []                # (facette, valeur, libellé)
+        self._hits: dict = {}
+        self._render_job = None
         self.win = tk.Toplevel(app.root)
         self.win.title("Statistiques — iphotor")
         self.win.configure(bg=COLORS["panel"])
-        fit_window(self.win, 980, 760, 700, 420)
-        head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
+        fit_window(self.win, 1400, 900, 760, 480)
+        head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_L))
         head.pack(fill="x")
-        ttk.Label(head, image=app.icons.get("library", 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M))
+        ttk.Label(head, image=app.icons.get("chart", 28, "accent"), style="Panel.TLabel").pack(side="left",
+                                                                                           padx=(0, SPACE_M))
         txt = ttk.Frame(head, style="Panel.TFrame")
         txt.pack(side="left", fill="x", expand=True)
         ttk.Label(txt, text="Statistiques", style="Title.TLabel").pack(anchor="w")
-        self.sub = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(600), justify="left")
+        self.sub = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(700), justify="left")
         self.sub.pack(anchor="w")
         self.scope = tk.StringVar(value="source")
         box = ttk.Combobox(head, state="readonly", width=22,
@@ -6049,93 +6048,692 @@ class StatsWindow:
         box.pack(side="right")
         box.bind("<<ComboboxSelected>>", lambda e: (box.selection_clear(), self.compute(
             next(c for c, l in SCOPE_LABELS if l == box.get()))))
-        ab = ttk.Button(head, text="Analyser…", image=app.icons.get("refresh", 16), compound="left",
-                        command=lambda: app.analyze_metadata(parent=self.win, done=lambda: self.compute(self.scope.get())))
-        ab.pack(side="right", padx=(0, SPACE_S))
-        Tooltip(ab, "Analyser les métadonnées (EXIF, GPS) des photos qui ne le sont pas encore")
+        ttk.Label(head, text="Portée", style="Muted.TLabel").pack(side="right", padx=(SPACE_L, SPACE_S))
+        self.analyse_btn = ttk.Button(head, text="Analyser…", image=app.icons.get("refresh", 16), compound="left",
+                                      command=self.analyse)
+        self.analyse_btn.pack(side="right", padx=(SPACE_S, 0))
+        self.analyse_tip = Tooltip(self.analyse_btn, "Analyser les métadonnées (EXIF, GPS, dimensions) des photos "
+                                                     "qui ne le sont pas encore")
+        ttk.Button(head, text="Exporter…", image=app.icons.get("file", 16), compound="left",
+                   command=self.export).pack(side="right", padx=(SPACE_S, 0))
+        self.log_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(head, text="Échelle logarithmique", variable=self.log_var,
+                        command=lambda: self.stats and self.render(self.stats)).pack(side="right", padx=(0, SPACE_L))
         ttk.Separator(self.win, orient="horizontal").pack(fill="x")
         frame = ttk.Frame(self.win, style="Bg.TFrame")
         frame.pack(fill="both", expand=True)
         self.canvas = tk.Canvas(frame, bg=COLORS["bg"], highlightthickness=0)
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.canvas.yview, style="Grid.Vertical.TScrollbar")
-        self.canvas.configure(yscrollcommand=sb.set, yscrollincrement=20)
+        self.canvas.configure(yscrollcommand=sb.set, yscrollincrement=px(20))
         self.canvas.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
+        c = self.canvas
         for seq, d in (("<Button-4>", -3), ("<Button-5>", 3)):
-            self.canvas.bind(seq, lambda e, d=d: self.canvas.yview_scroll(d, "units"))
-        self.canvas.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-3 if e.delta > 0 else 3, "units"))
-        self.canvas.bind("<Configure>", lambda e: self.stats and self.render(self.stats))
-        self.stats = None
+            c.bind(seq, lambda e, d=d: c.yview_scroll(d, "units"))
+        c.bind("<MouseWheel>", lambda e: c.yview_scroll(-3 if e.delta > 0 else 3, "units"))
+        c.bind("<Configure>", lambda e: self._schedule_render())
+        c.tag_bind("hit", "<Enter>", self._hit_enter)
+        c.tag_bind("hit", "<Motion>", self._hit_motion)
+        c.tag_bind("hit", "<Leave>", self._hit_leave)
+        c.tag_bind("hit", "<Button-1>", self._hit_click)
         self.win.bind("<Escape>", lambda e: self.win.destroy())
         self.compute("source")
 
+    # -- calcul -----------------------------------------------------------------------------------
+    def _message(self, text: str, error: bool = False) -> None:
+        self.canvas.delete("all")
+        self.canvas.create_text(px(30), px(30), text=text, anchor="nw", font=self.app.font_big,
+                                fill=COLORS["missing"] if error else COLORS["muted"])
+
     def compute(self, scope: str) -> None:
         self.scope.set(scope)
-        self.canvas.delete("all")
-        self.canvas.create_text(30, 30, text="Calcul des statistiques…", anchor="nw", fill=COLORS["muted"],
-                                font=self.app.font_big)
+        self.filters = []
+        self._message("Calcul des statistiques…")
         t0 = time.time()
 
         def done(result, error):
             if not self.win.winfo_exists():
                 return
             if error is not None:
-                self.canvas.delete("all")
-                self.canvas.create_text(30, 30, text=f"Calcul impossible : {error}", anchor="nw",
-                                        fill=COLORS["missing"], font=self.app.font_big)
+                self._message(f"Calcul impossible : {error}", error=True)
                 return
-            self.stats = result
-            self.sub.config(text=f"{dict(SCOPE_LABELS)[scope]} — calculées en {time.time() - t0:.1f} s, "
-                                 f"à partir de l'index local (aucun fichier relu).")
+            self.base = self.stats = result
+            self.sub.config(text=f"{dict(SCOPE_LABELS)[scope]} — calculées en {time.time() - t0:.1f} s à partir de "
+                                 "l'index local (aucun fichier relu). Cliquez sur une barre, une case ou un "
+                                 "indicateur pour filtrer tout l'écran.")
+            pending = result["extra"].get("pending", 0)
+            self.analyse_btn.config(text=f"Analyser ({format_count(pending)} à faire)…" if pending else "Analyser…")
+            self.analyse_tip.text = (
+                f"Lit les EXIF, le GPS et les dimensions des {plural(pending, 'photo')} pas encore analysées "
+                "(lecture seule), puis recalcule toutes les statistiques." if pending else
+                "Toutes les photos sont analysées : une nouvelle analyse ne relit que les fichiers modifiés.")
             self.render(result)
 
         self.app.compute_stats(scope, done)
 
+    def analyse(self) -> None:
+        self.app.analyze_metadata(parent=self.win, done=lambda: self.compute(self.scope.get()))
+
+    def _apply_filters(self) -> None:
+        base = self.base
+        if base is None:
+            return
+        if not self.filters:
+            self.stats = base
+            self.render(base)
+            return
+        flt = [(k, v) for k, v, _l in self.filters]
+        recs = base["_records"]
+
+        def work():
+            sub = [r for r in recs if statlib.matches(r, flt)]
+            res = statlib.compute(sub, base["extra"], base["_suspect"])
+            res["_subset"] = sub
+            return res
+
+        def done(result, error):
+            if not self.win.winfo_exists():
+                return
+            if error is not None:
+                self._message(f"Calcul impossible : {error}", error=True)
+                return
+            self.stats = result
+            self.render(result)
+        self._run(work, done)
+
+    def _run(self, work, done) -> None:
+        self.app._run_background(work, done)
+
+    def _filtered_photos(self) -> list:
+        s, base = self.stats, self.base
+        if s is None or base is None:
+            return []
+        recs = s.get("_subset", base["_records"])
+        photos = base["_photos"]
+        return [photos[r["_i"]] for r in recs]
+
+    def show_in_grid(self, photos: Optional[list] = None, title: str = "") -> None:
+        photos = self._filtered_photos() if photos is None else photos
+        if not photos:
+            return
+        app = self.app
+        if app.mode == MODE_LIBRARY:
+            ids = [p.id for p in photos]
+        else:
+            pos = {id(ph): i for i, ph in enumerate(app.folder.photos)}
+            ids = [pos[id(ph)] for ph in photos if id(ph) in pos]
+        desc = " · ".join(lbl for _k, _v, lbl in self.filters)
+        app.show_ids(ids, title or "Statistiques", desc=desc)
+        app.root.lift()
+
+    # -- export -----------------------------------------------------------------------------------
+    def export(self) -> None:
+        s = self.stats
+        if s is None:
+            return
+        name = os.path.basename(self.app.library.root or self.app.folder.root or "") or "photothèque"
+        path = filedialog.asksaveasfilename(
+            parent=self.win, title="Exporter les statistiques", initialfile=f"statistiques-{name}.md",
+            defaultextension=".md", filetypes=[("Markdown", "*.md"), ("CSV", "*.csv"), ("JSON", "*.json")])
+        if not path:
+            return
+        ext = os.path.splitext(path)[1].lower()
+        fmt = {".csv": "csv", ".json": "json"}.get(ext, "md")
+        title = f"Statistiques — {name} — {dict(SCOPE_LABELS)[self.scope.get()]}"
+        if self.filters:
+            title += " — " + ", ".join(lbl for _k, _v, lbl in self.filters)
+        try:
+            mexport.check_destination(path, self.app._protected_roots())
+            tmp = path + ".part"
+            with open(tmp, "w", encoding="utf-8", newline="") as f:
+                f.write(statlib.export_text(s, fmt, title))
+            os.replace(tmp, path)
+        except (OSError, ValueError, PermissionError) as exc:
+            messagebox.showerror("Export", f"Export impossible :\n{exc}", parent=self.win)
+            return
+        self.app._set_status(f"Statistiques exportées dans {safe_text(path)}")
+        messagebox.showinfo("Export terminé", f"Instantané des statistiques enregistré dans :\n{safe_text(path)}",
+                            parent=self.win)
+
+    # -- zones cliquables et infobulles -------------------------------------------------------------
+    def _new_hit(self, flt: list, tip: str) -> str:
+        n = len(self._hits)
+        self._hits[n] = (flt, tip)
+        return f"h{n}"
+
+    def _hit_of(self) -> Optional[int]:
+        for t in self.canvas.gettags("current"):
+            if t.startswith("h") and t[1:].isdigit():
+                return int(t[1:])
+        return None
+
+    def _hit_enter(self, e) -> None:
+        n = self._hit_of()
+        if n is None:
+            return
+        self.canvas.configure(cursor="hand2" if self._hits[n][0] else "")
+        self.canvas.itemconfigure(f"bg{n}", fill=COLORS["accent_soft"])
+        self._show_tip(e, self._hits[n][1])
+
+    def _hit_motion(self, e) -> None:
+        n = self._hit_of()
+        if n is not None:
+            self._show_tip(e, self._hits[n][1])
+
+    def _hit_leave(self, _e) -> None:
+        self.canvas.configure(cursor="")
+        self.canvas.itemconfigure("rowbg", fill=COLORS["card"])
+        self.canvas.delete("tip")
+
+    def _show_tip(self, e, text: str) -> None:
+        c = self.canvas
+        c.delete("tip")
+        if not text:
+            return
+        f = self.app.fonts["small"]
+        x, y = c.canvasx(e.x) + px(16), c.canvasy(e.y) + px(18)
+        t = c.create_text(x + px(10), y + px(7), text=text, anchor="nw", font=f, fill=COLORS["panel"],
+                          width=px(520), tags=("tip",))
+        x0, y0, x1, y1 = c.bbox(t)
+        w = c.winfo_width()
+        if x1 + px(10) > c.canvasx(w):                 # bulle à gauche du pointeur si elle déborde
+            dx = (x1 + px(10)) - c.canvasx(w) + px(4)
+            c.move(t, -dx, 0)
+            x0, x1 = x0 - dx, x1 - dx
+        bg = self._round_rect(x0 - px(10), y0 - px(7), x1 + px(10), y1 + px(7), px(8), fill=COLORS["text"],
+                              outline="", tags=("tip",))
+        c.tag_raise(t, bg)
+
+    def _hit_click(self, _e) -> None:
+        n = self._hit_of()
+        if n is None:
+            return
+        flt, _tip = self._hits[n]
+        if not flt:
+            return
+        if flt[0][0] == "action":
+            flt[0][1]()
+            return
+        if flt[0][0] == "file":
+            recs = self.stats.get("_subset", self.base["_records"])
+            self.show_in_grid([self.base["_photos"][recs[flt[0][1]]["_i"]]], "Statistiques : fichier")
+            return
+        for k, v in flt:
+            label = self._chip_label(k, v)
+            self.filters = [f for f in self.filters if f[0] != k] + [(k, v, label)]
+        self.canvas.yview_moveto(0)
+        self._message("Filtrage…")
+        self._apply_filters()
+
+    def _chip_label(self, k: str, v) -> str:
+        name = statlib.FACET_NAMES.get(k, k)
+        if v is None:
+            return f"{name} : aucune"
+        if k == "month":
+            v = statlib.MONTHS_LONG[v - 1]
+        elif k == "weekday":
+            v = statlib.WEEKDAYS_LONG[v]
+        elif k == "hour":
+            v = f"{v} h – {v + 1} h"
+        elif k == "raw":
+            return "Fichiers RAW"
+        elif v == "oui":
+            return name
+        return f"{name} : {v}"
+
+    def _remove_filter(self, k: Optional[str]) -> None:
+        self.filters = [] if k is None else [f for f in self.filters if f[0] != k]
+        self._apply_filters()
+
+    # -- dessin ----------------------------------------------------------------------------------------
+    def _round_rect(self, x0, y0, x1, y1, r, **kw):
+        r = max(1, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+        pts = [x0 + r, y0, x0 + r, y0, x1 - r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y0 + r, x1, y1 - r,
+               x1, y1 - r, x1, y1, x1 - r, y1, x1 - r, y1, x0 + r, y1, x0 + r, y1, x0, y1, x0, y1 - r,
+               x0, y1 - r, x0, y0 + r, x0, y0 + r, x0, y0]
+        return self.canvas.create_polygon(pts, smooth=True, **kw)
+
+    def _schedule_render(self) -> None:
+        if self._render_job is not None:
+            self.win.after_cancel(self._render_job)
+        self._render_job = self.win.after(80, lambda: self.stats and self.render(self.stats))
+
+    def _fmt(self, v, unit: str) -> str:
+        return statlib.format_bytes(v) if unit == "bytes" else format_count(v)
+
+    def _pct(self, v, total) -> str:
+        if not total:
+            return ""
+        p = 100.0 * v / total
+        return (f"{p:.1f} %" if p < 10 else f"{p:.0f} %").replace(".", ",")
+
     def render(self, s: dict) -> None:
+        self._render_job = None
         c = self.canvas
         c.delete("all")
+        self._hits = {}
         f = self.app.fonts
-        w = max(600, c.winfo_width())
-        pad = SPACE_XL
-        y = pad
-        tiles = [
-            ("Photos et vidéos", format_count(s["total"])), ("Vidéos", format_count(s["videos"])),
-            ("Fichiers RAW", format_count(s["raw"])),
-            ("Taille totale", statlib.format_bytes(s["size_total"]) + ("" if s["size_known"] == s["total"] else " (connue)")),
-            ("Taille moyenne", statlib.format_bytes(s["size_avg"]) if s["size_known"] else "—"),
-            ("Géolocalisées", f"{s['gps_pct']:.0f} %".replace(".", ",") if s["analysed"] else "—"),
-            ("Sans date exploitable", format_count(s["no_date"])),
-            ("Sans EXIF", format_count(s["without_exif"]) if s["analysed"] else "—"),
-        ]
-        cols = max(2, min(4, (w - 2 * pad) // 210))
-        tw = (w - 2 * pad - (cols - 1) * 12) // cols
-        for i, (label, value) in enumerate(tiles):
-            x0 = pad + (i % cols) * (tw + 12)
-            y0 = y + (i // cols) * 84
-            c.create_rectangle(x0, y0, x0 + tw, y0 + 72, fill=COLORS["card"], outline=COLORS["card_border"])
-            c.create_text(x0 + 14, y0 + 12, text=label, anchor="nw", fill=COLORS["muted"], font=f["small"])
-            c.create_text(x0 + 14, y0 + 32, text=value, anchor="nw", fill=COLORS["text"], font=f["title"])
-        y += ((len(tiles) + cols - 1) // cols) * 84 + 8
-        if s["analysed"] < s["total"]:
-            c.create_text(pad, y, text=f"Métadonnées analysées pour {format_count(s['analysed'])} photos sur "
-                                       f"{format_count(s['total'])} : appareils, objectifs, ISO, focales, dimensions "
-                                       "et GPS ne portent que sur celles-ci.",
-                          anchor="nw", fill=COLORS["missing"] if s["analysed"] == 0 else COLORS["muted"],
-                          font=f["small"], width=w - 2 * pad)
-            y += 34
+        self.ls = f["small"].metrics("linespace")
+        self.row_h = self.ls + px(8)
+        self.pad, self.gap, self.cpad = px(24), px(18), px(18)
+        W = max(px(700), c.winfo_width())
+        x, w = self.pad, W - 2 * self.pad
+        y = self.pad
+        y = self._draw_filters(s, x, y, w)
+        y = self._draw_kpis(s, x, y, w)
+        y = self._draw_coverage(s, x, y, w)
+        c.create_line(x, y, x + w, y, fill=COLORS["card_border"], width=max(1, px(1)))
+        y += self.gap
+        two = w >= px(1000)
+        half = (w - self.gap) // 2 if two else w
+        ch = s["charts"]
         acc, sec = COLORS["accent_fill"], COLORS["secondary"]
-        y += draw_bars(c, pad, y, w - 2 * pad, "Photos par année", s["years"], acc, f, vertical=True)
-        y += draw_bars(c, pad, y, w - 2 * pad, "Photos par mois (toutes années)", s["months"], sec, f, vertical=True)
-        half = (w - 2 * pad - 24) // 2
-        rows = [("Extensions", s["extensions"], "Dimensions les plus fréquentes", s["dimensions"]),
-                ("Appareils les plus utilisés", s["cameras"], "Objectifs les plus utilisés", s["lenses"]),
-                ("Sensibilité ISO", s["iso"], "Focales (équivalent 24×36 si connu)", s["focal"])]
-        for t1, d1, t2, d2 in rows:
-            h1 = draw_bars(c, pad, y, half, t1, d1, acc, f, max_items=10)
-            h2 = draw_bars(c, pad + half + 24, y, half, t2, d2, sec, f, max_items=10)
-            y += max(h1, h2) + 8
-        c.configure(scrollregion=(0, 0, w, y + pad))
+        total, size_total = s["total"], s["size_total"]
 
+        def pair(left, right):
+            nonlocal y
+            if not two:
+                for item in (left, right):
+                    if item:
+                        h = self._card(x, y, w, *item)
+                        y += h + self.gap
+                return
+            h1 = self._card(x, y, half, *left, draw_bg=False) if left else 0
+            h2 = self._card(x + half + self.gap, y, half, *right, draw_bg=False) if right else 0
+            h = max(h1, h2)
+            if left:
+                self._card_bg(x, y, half, h)
+            if right:
+                self._card_bg(x + half + self.gap, y, half, h)
+            y += h + self.gap
+
+        def full(item):
+            nonlocal y
+            y += self._card(x, y, w, *item) + self.gap
+
+        def section(title):
+            nonlocal y
+            y += px(6)
+            c.create_text(x, y, text=title, anchor="nw", font=f["title"], fill=COLORS["text"])
+            y += f["title"].metrics("linespace") + px(10)
+
+        hb = lambda rows, color, unit="count", tot=None: ("hbar", rows, color, unit, tot)
+        section("Dans le temps")
+        geo_note = ("Barre bleue : toutes les photos ; partie foncée : photos géolocalisées. "
+                    + (f"Années isolées écartées de l'axe (dates à vérifier) : "
+                       f"{', '.join(map(str, s['suspect_years']))}." if s["suspect_years"] else ""))
+        full(("Photos par année", geo_note, ("vbar", ch["years"], acc, "count", px(210), sec)))
+        pair(("Photos par mois (toutes années)", "", ("vbar", ch["months"], sec, "count", px(150), None)),
+             ("Habitudes : jour de la semaine × heure", "Date de l'index (heure locale). Plus la case est foncée, "
+                                                          "plus il y a de photos.", ("heat", s["heat"])))
+        gaps = s["gaps"]
+        gap_rows = [{"label": g["label"], "value": g["months"], "flt": [], "text": plural(g["months"], "mois", "mois")}
+                    for g in gaps]
+        pair(("Périodes sans photos (6 mois ou plus)", "Trous possibles dans l'archivage." if gaps else
+              "Aucune période de 6 mois sans photo.", hb(gap_rows, COLORS["favorite"])),
+             ("Lieux les plus fréquents", "Noms de lieux des bases Apple (aucun géocodage)." if ch["places"] else
+              "Aucun nom de lieu dans les bases Apple : voir la carte pour les coordonnées.",
+              hb(ch["places"], acc, "count", total)))
+        section("Technique photo")
+        pair(("Appareils les plus utilisés", "Nombre de photos.", hb(ch["cameras"], acc, "count", total)),
+             ("Appareils par volume", "Place occupée sur le disque.", hb(ch["camera_bytes"], sec, "bytes", size_total)))
+        main_rows = [dict(r, text=f"{format_count(r['value'])} · {round(r['share'] * 100)} %") for r in ch["main_camera"]]
+        pair(("Objectifs les plus utilisés", "", hb(ch["lenses"], acc, "count", total)),
+             ("Appareil principal de chaque année", "Part des photos de l'année prises avec cet appareil.",
+              hb(main_rows, sec)))
+        mx = s["matrix"]
+        if mx["rows"] and mx["cols"]:
+            full(("Boîtier × objectif", "Photos par couple appareil / objectif (les plus fréquents).", ("matrix", mx)))
+        pair(("Sensibilité ISO", "", hb(ch["iso"], acc, "count", total)),
+             ("Focales (équivalent 24×36 si connu)", "Tranches dans l'ordre croissant.", hb(ch["focal"], sec, "count", total)))
+        pair(("Ouvertures", "", hb(ch["aperture"], acc, "count", total)),
+             ("Vitesses d'obturation", "En dessous de 1/60 s à main levée, risque de flou de bougé.",
+              hb(ch["exposure"], sec, "count", total)))
+        pair(("Orientation", "", hb(ch["orientation"], acc, "count", total)),
+             ("Format (rapport largeur / hauteur)", "", hb(ch["ratio"], sec, "count", total)))
+        pair(("Dimensions les plus fréquentes", "", hb(ch["dimensions"], acc, "count", total)),
+             ("Extensions des photos", "Cochez « Échelle logarithmique » pour voir les petites valeurs.",
+              hb(ch["ext_photos"], sec, "count", total)))
+        section("Stockage")
+        full(("Volume par année", "Place occupée par les photos et vidéos de chaque année.",
+              ("vbar", ch["year_bytes"], sec, "bytes", px(170), None)))
+        med = (f"Médiane : {statlib.format_bytes(s['size_median'])} · P90 : {statlib.format_bytes(s['size_p90'])} · "
+               f"moyenne : {statlib.format_bytes(s['size_avg'])}." if s["size_known"] else "Aucune taille connue.")
+        pair(("Tailles de fichier", med, hb(ch["sizes"], acc, "count", total)),
+             ("Plus gros fichiers", "Clic : afficher le fichier dans la grille.",
+              hb(ch["biggest"], COLORS["video"], "bytes")))
+        pair(("Extensions des vidéos", "", hb(ch["ext_videos"], COLORS["video"], "count", total)), None)
+        section("Santé de la photothèque")
+        full(("Doublons, rafales, paires RAW + JPEG", self._health_note(s), ("health", s)))
+        c.configure(scrollregion=(0, 0, W, y + self.pad))
+
+    def _health_note(self, s: dict) -> str:
+        if s["analysed"] and s["hashed"] < s["analysed"]:
+            return (f"Empreintes (SHA-256) connues pour {format_count(s['hashed'])} photos sur "
+                    f"{format_count(s['analysed'])} analysées : lancez Outils › Rechercher les doublons pour les "
+                    "compléter.")
+        return "Clic sur une ligne : filtrer l'écran sur ces photos."
+
+    def _card_bg(self, x, y, w, h) -> None:
+        bg = self._round_rect(x, y, x + w, y + h, px(10), fill=COLORS["card"], outline=COLORS["card_border"])
+        self.canvas.tag_lower(bg)
+
+    def _card(self, x, y, w, title, note, body, draw_bg: bool = True) -> int:
+        c, f = self.canvas, self.app.fonts
+        cp = self.cpad
+        yy = y + cp
+        c.create_text(x + cp, yy, text=title, anchor="nw", font=f["bold"], fill=COLORS["text"],
+                      width=w - 2 * cp)
+        yy += f["bold"].metrics("linespace") + px(4)
+        if note:
+            t = c.create_text(x + cp, yy, text=note, anchor="nw", font=f["small"], fill=COLORS["muted"],
+                              width=w - 2 * cp)
+            yy = c.bbox(t)[3] + px(4)
+        yy += px(8)
+        kind = body[0]
+        bx, bw = x + cp, w - 2 * cp
+        if kind == "hbar":
+            yy += self._hbars(bx, yy, bw, *body[1:])
+        elif kind == "vbar":
+            yy += self._vbars(bx, yy, bw, *body[1:])
+        elif kind == "heat":
+            yy += self._heat(bx, yy, bw, body[1])
+        elif kind == "matrix":
+            yy += self._matrix(bx, yy, bw, body[1])
+        elif kind == "health":
+            yy += self._health(bx, yy, bw, body[1])
+        h = yy - y + cp
+        if draw_bg:
+            self._card_bg(x, y, w, h)
+        return h
+
+    def _empty(self, x, y) -> int:
+        self.canvas.create_text(x, y, text="Aucune donnée disponible.", anchor="nw", font=self.app.fonts["small"],
+                                fill=COLORS["muted"])
+        return self.row_h
+
+    def _hbars(self, x, y, w, rows, color, unit="count", total=None) -> int:
+        """Barres horizontales : libellé (largeur fixe, tronqué) · barre · valeur alignée à droite."""
+        if not rows or not any(r["value"] for r in rows):
+            return self._empty(x, y)
+        c, fs = self.canvas, self.app.fonts["small"]
+        rh = self.row_h
+        texts = [r.get("text") or self._fmt(r["value"], unit) for r in rows]
+        vw = max(fs.measure(t) for t in texts) + px(10)
+        lw = min(max(fs.measure(r["label"]) for r in rows) + px(14), int(w * 0.42))
+        bx0, bx1 = x + lw, x + w - vw
+        vmax = max(r["value"] for r in rows) or 1
+        log = self.log_var.get()
+        th = max(px(6), int(rh * 0.5))
+        for i, (r, vt) in enumerate(zip(rows, texts)):
+            yy = y + i * rh
+            mid = yy + rh / 2
+            pct = self._pct(r["value"], total) if total else ""
+            tip = f"{r['label']}\n{vt}" + (f" · {pct}" if pct else "")
+            if r["flt"]:
+                tip += "\nClic : " + ("afficher ce fichier" if r["flt"][0][0] == "file" else "filtrer l'écran sur cette valeur")
+            tag = self._new_hit(r["flt"], tip)
+            n = tag[1:]
+            c.create_rectangle(x - px(6), yy, x + w + px(6), yy + rh, fill=COLORS["card"], outline="",
+                               tags=("hit", tag, "rowbg", f"bg{n}"))
+            c.create_text(x, mid, text=fit_text(fs, r["label"], lw - px(14)), anchor="w", font=fs,
+                          fill=COLORS["text"], tags=("hit", tag))
+            v = r["value"]
+            frac = (math.log1p(v) / math.log1p(vmax)) if log else v / vmax
+            bl = max(px(2), frac * (bx1 - bx0 - px(4))) if v else 0
+            if bl:
+                c.create_rectangle(bx0, mid - th / 2, bx0 + bl, mid + th / 2, fill=color, outline="",
+                                   tags=("hit", tag))
+            c.create_text(x + w, mid, text=vt, anchor="e", font=fs, fill=COLORS["muted"], tags=("hit", tag))
+        return len(rows) * rh
+
+    def _vbars(self, x, y, w, rows, color, unit, height, sub_color=None) -> int:
+        """Barres verticales sur toute la largeur ; libellés espacés pour ne jamais se chevaucher."""
+        if not rows or not any(r["value"] for r in rows):
+            return self._empty(x, y)
+        c, fs = self.canvas, self.app.fonts["small"]
+        n = len(rows)
+        slot = w / n
+        bw = max(px(3), slot * 0.7)
+        vmax = max(r["value"] for r in rows) or 1
+        texts = [self._fmt(r["value"], unit) for r in rows]
+        show_values = max(fs.measure(t) for t in texts) + px(6) <= slot
+        lab_w = max(fs.measure(r["label"]) for r in rows) + px(8)
+        step = max(1, math.ceil(lab_w / slot))
+        top = y + (self.ls + px(2) if show_values else 0)
+        base = top + height
+        total = sum(r["value"] for r in rows)
+        for i, (r, vt) in enumerate(zip(rows, texts)):
+            x0 = x + i * slot
+            bx = x0 + (slot - bw) / 2
+            v = r["value"]
+            bh = height * v / vmax
+            tip = f"{r['label']} : {vt}" + (f" ({self._pct(v, total)})" if unit == "count" else "")
+            if sub_color is not None and "sub" in r:
+                tip += f"\ndont géolocalisées : {format_count(r['sub'])} ({self._pct(r['sub'], v) or '0 %'})"
+            tip += "\nClic : filtrer l'écran sur cette valeur"
+            tag = self._new_hit(r["flt"], tip)
+            nn = tag[1:]
+            c.create_rectangle(x0, y, x0 + slot, base + self.ls + px(6), fill=COLORS["card"], outline="",
+                               tags=("hit", tag, "rowbg", f"bg{nn}"))
+            if v:
+                c.create_rectangle(bx, base - max(1, bh), bx + bw, base, fill=color, outline="", tags=("hit", tag))
+                if sub_color is not None and r.get("sub"):
+                    sh = height * r["sub"] / vmax
+                    c.create_rectangle(bx, base - max(1, sh), bx + bw, base, fill=sub_color, outline="",
+                                       tags=("hit", tag))
+                if show_values:
+                    c.create_text(x0 + slot / 2, base - bh - px(2), text=vt, anchor="s", font=fs,
+                                  fill=COLORS["muted"], tags=("hit", tag))
+            if i % step == 0:
+                c.create_text(x0 + slot / 2, base + px(4), text=r["label"], anchor="n", font=fs,
+                              fill=COLORS["muted"], tags=("hit", tag))
+        c.create_line(x, base, x + w, base, fill=COLORS["card_border"])
+        return base - y + self.ls + px(8)
+
+    def _heat(self, x, y, w, heat: dict) -> int:
+        c, fs = self.canvas, self.app.fonts["small"]
+        lw = max(fs.measure(d) for d in statlib.WEEKDAYS) + px(12)
+        cw = (w - lw) / 24
+        ch = self.row_h
+        vmax = max(heat.values(), default=0) or 1
+        for h in range(0, 24, 3 if cw * 3 >= fs.measure("21 h") + px(4) else 6):
+            c.create_text(x + lw + h * cw, y, text=f"{h} h", anchor="nw", font=fs, fill=COLORS["muted"])
+        y0 = y + self.ls + px(4)
+        lo, hi = COLORS["well"], COLORS["accent_fill"]
+        for d in range(7):
+            c.create_text(x, y0 + d * ch + ch / 2, text=statlib.WEEKDAYS[d], anchor="w", font=fs,
+                          fill=COLORS["text"])
+            for h in range(24):
+                v = heat.get((d, h), 0)
+                tip = (f"{statlib.WEEKDAYS_LONG[d]}, {h} h – {h + 1} h : {plural(v, 'photo')}"
+                       + ("\nClic : filtrer l'écran sur ce créneau" if v else ""))
+                tag = self._new_hit([("weekday", d), ("hour", h)] if v else [], tip)
+                fill = mix_color(lo, hi, (v / vmax) ** 0.5) if v else lo
+                c.create_rectangle(x + lw + h * cw + 1, y0 + d * ch + 1, x + lw + (h + 1) * cw - 1,
+                                   y0 + (d + 1) * ch - 1, fill=fill, outline="", tags=("hit", tag))
+        return y0 - y + 7 * ch
+
+    def _matrix(self, x, y, w, mx: dict) -> int:
+        c, fs = self.canvas, self.app.fonts["small"]
+        rows, cols, cells = mx["rows"], mx["cols"], mx["cells"]
+        lw = min(max(fs.measure(r) for r in rows) + px(14), int(w * 0.28))
+        cw = (w - lw) / len(cols)
+        hh = self.ls * 2 + px(6)
+        for j, lens in enumerate(cols):
+            c.create_text(x + lw + j * cw + cw / 2, y + hh, text=fit_text(fs, lens, 2 * (cw - px(10))), anchor="s",
+                          font=fs, fill=COLORS["muted"], width=cw - px(8), justify="center")
+        y0 = y + hh + px(6)
+        ch = self.row_h + px(4)
+        vmax = max((v for row in cells for v in row), default=0) or 1
+        lo, hi = COLORS["well"], COLORS["accent_fill"]
+        for i, cam in enumerate(rows):
+            c.create_text(x, y0 + i * ch + ch / 2, text=fit_text(fs, cam, lw - px(14)), anchor="w", font=fs,
+                          fill=COLORS["text"])
+            for j, lens in enumerate(cols):
+                v = cells[i][j]
+                tip = f"{cam}\n{lens}\n{plural(v, 'photo')}" + ("\nClic : filtrer l'écran sur ce couple" if v else "")
+                tag = self._new_hit([("camera", cam), ("lens", lens)] if v else [], tip)
+                t = (v / vmax) ** 0.5 if v else 0
+                c.create_rectangle(x + lw + j * cw + 2, y0 + i * ch + 2, x + lw + (j + 1) * cw - 2,
+                                   y0 + (i + 1) * ch - 2, fill=mix_color(lo, hi, t) if v else lo, outline="",
+                                   tags=("hit", tag))
+                if v:
+                    c.create_text(x + lw + j * cw + cw / 2, y0 + i * ch + ch / 2, text=format_count(v), font=fs,
+                                  fill=COLORS["on_accent"] if t > 0.55 else COLORS["text"], tags=("hit", tag))
+        return y0 - y + len(rows) * ch
+
+    def _health(self, x, y, w, s: dict) -> int:
+        fb = statlib.format_bytes
+        rows = [
+            {"label": "Doublons exacts (même contenu)", "value": s["dup_extra"],
+             "text": (f"{plural(s['dup_extra'], 'copie en trop', 'copies en trop')} · {fb(s['dup_bytes'])}"
+                      if s["dup_extra"] else "aucun trouvé"), "flt": [("dup", "oui")] if s["dup_extra"] else []},
+            {"label": "Rafales (≥ 3 vues à 2 s d'intervalle, même appareil)", "value": s["burst_photos"],
+             "text": f"{plural(s['bursts'], 'rafale')} · {plural(s['burst_photos'], 'photo')}" if s["bursts"] else "aucune",
+             "flt": [("burst", "oui")] if s["bursts"] else []},
+            {"label": "Paires RAW + JPEG (même dossier, même nom)", "value": s["raw_pairs"],
+             "text": (f"{plural(s['raw_pairs'], 'paire')} · RAW {fb(s['raw_pair_bytes'])}, JPEG {fb(s['jpg_pair_bytes'])}"
+                      if s["raw_pairs"] else "aucune"), "flt": [("rawpair", "oui")] if s["raw_pairs"] else []},
+            {"label": "Dates à vérifier (années isolées)", "value": s["suspect"],
+             "text": (f"{plural(s['suspect'], 'photo')} · {', '.join(map(str, s['suspect_years']))}"
+                      if s["suspect"] else "aucune"), "flt": [("suspect", "oui")] if s["suspect"] else []},
+            {"label": "Sans date exploitable", "value": s["no_date"], "text": plural(s["no_date"], "photo"),
+             "flt": [("year", None)] if s["no_date"] else []},
+            {"label": "Analysées sans EXIF", "value": s["without_exif"], "text": plural(s["without_exif"], "photo"),
+             "flt": [("exif", "sans EXIF")] if s["without_exif"] else []},
+        ]
+        return self._hbars(x, y, w, rows, COLORS["favorite"], "count", s["total"])
+
+    def _draw_filters(self, s: dict, x, y, w) -> int:
+        if not self.filters:
+            return y
+        c, f = self.canvas, self.app.fonts
+        fs = f["small"]
+        h = self.row_h + px(8)
+        c.create_text(x, y + h / 2, text="Filtré sur :", anchor="w", font=f["bold"], fill=COLORS["text"])
+        cx = x + f["bold"].measure("Filtré sur :") + px(12)
+        for k, _v, label in self.filters:
+            text = f"{label}   ✕"
+            tw = fs.measure(text) + px(24)
+            tag = self._new_hit([("action", lambda k=k: self._remove_filter(k))], "Clic : retirer ce filtre")
+            self._round_rect(cx, y, cx + tw, y + h, h / 2, fill=COLORS["accent_soft"], outline="",
+                             tags=("hit", tag))
+            c.create_text(cx + tw / 2, y + h / 2, text=text, font=fs, fill=COLORS["accent_soft_text"],
+                          tags=("hit", tag))
+            cx += tw + px(8)
+        for text, act, tip in ((f"Voir ces {plural(s['total'], 'photo')} dans la grille", self.show_in_grid,
+                                "Afficher les photos filtrées dans la fenêtre principale"),
+                               ("Tout effacer", lambda: self._remove_filter(None), "Retirer tous les filtres")):
+            tw = fs.measure(text) + px(24)
+            if cx + tw > x + w:
+                break
+            tag = self._new_hit([("action", act)], tip)
+            self._round_rect(cx, y, cx + tw, y + h, h / 2, fill=COLORS["accent_fill"] if "Voir" in text else
+                             COLORS["card"], outline=COLORS["card_border"], tags=("hit", tag))
+            c.create_text(cx + tw / 2, y + h / 2, text=text, font=fs, tags=("hit", tag),
+                          fill=COLORS["on_accent"] if "Voir" in text else COLORS["text"])
+            cx += tw + px(8)
+        return y + h + self.gap
+
+    def _draw_kpis(self, s: dict, x, y, w) -> int:
+        c, f = self.canvas, self.app.fonts
+        fb = statlib.format_bytes
+        an = s["analysed"]
+        tiles = [
+            ("Photos", format_count(s["photos"]), "hors vidéos", [("kind", "Photo")]),
+            ("Vidéos", format_count(s["videos"]), self._pct(s["videos"], s["total"]) + " du total" if s["total"] else "",
+             [("kind", "Vidéo")]),
+            ("Photos et vidéos", format_count(s["total"]),
+             f"{format_count(s['photos'])} photos + {format_count(s['videos'])} vidéos", []),
+            ("Fichiers RAW", format_count(s["raw"]), f"dont {plural(s['raw_pairs'], 'paire')} RAW + JPEG",
+             [("raw", True)]),
+            ("Taille totale", fb(s["size_total"]),
+             (f"{plural(s['size_unknown'], 'fichier')} sans taille connue" if s["size_unknown"]
+              else "taille connue pour tous les fichiers"), []),
+            ("Taille médiane", fb(s["size_median"]) if s["size_known"] else "—",
+             f"P90 {fb(s['size_p90'])} · moyenne {fb(s['size_avg'])}" if s["size_known"] else "", []),
+            ("Géolocalisées", f"{s['gps_pct']:.0f} %" if an else "—",
+             f"{format_count(s['gps'])} sur {format_count(an)} analysées" if an else "métadonnées non analysées",
+             [("gps", "géolocalisée")]),
+            ("Sans date exploitable", format_count(s["no_date"]), f"date absente ou hors 1900–{time.localtime().tm_year + 1}",
+             [("year", None)] if s["no_date"] else []),
+            ("Dates à vérifier", format_count(s["suspect"]),
+             ("années isolées : " + ", ".join(map(str, s["suspect_years"]))) if s["suspect_years"] else "aucune année isolée",
+             [("suspect", "oui")] if s["suspect"] else []),
+            ("Sans EXIF", format_count(s["without_exif"]) if an else "—", "parmi les photos analysées",
+             [("exif", "sans EXIF")] if s["without_exif"] else []),
+        ]
+        cols = max(2, min(5, int(w // px(250))))
+        gap = px(12)
+        tw = (w - (cols - 1) * gap) / cols
+        lh_s, lh_t = self.ls, f["title"].metrics("linespace")
+        th = px(12) + lh_s + px(2) + lh_t + px(2) + lh_s + px(12)
+        fs = f["small"]
+        for i, (label, value, sub, flt) in enumerate(tiles):
+            x0 = x + (i % cols) * (tw + gap)
+            y0 = y + (i // cols) * (th + gap)
+            tip = f"{label} : {value}" + (f"\n{sub}" if sub else "") + ("\nClic : filtrer l'écran" if flt else "")
+            tag = self._new_hit(flt, tip)
+            n = tag[1:]
+            self._round_rect(x0, y0, x0 + tw, y0 + th, px(10), fill=COLORS["card"], outline=COLORS["card_border"],
+                             tags=("hit", tag, "rowbg", f"bg{n}"))
+            c.create_text(x0 + px(14), y0 + px(12), text=fit_text(fs, label, tw - px(28)), anchor="nw", font=fs,
+                          fill=COLORS["muted"], tags=("hit", tag))
+            c.create_text(x0 + px(14), y0 + px(14) + lh_s, text=value, anchor="nw", font=f["title"],
+                          fill=COLORS["text"], tags=("hit", tag))
+            c.create_text(x0 + px(14), y0 + px(16) + lh_s + lh_t, text=fit_text(fs, sub, tw - px(28)), anchor="nw",
+                          font=fs, fill=COLORS["muted"], tags=("hit", tag))
+        rows = (len(tiles) + cols - 1) // cols
+        return y + rows * (th + gap) - gap + self.gap
+
+    def _draw_coverage(self, s: dict, x, y, w) -> int:
+        """Qualité de l'index : part des photos analysées, avec EXIF, GPS, objectif, dimensions, empreinte."""
+        c, f = self.canvas, self.app.fonts
+        fs = f["small"]
+        an = s["analysed"]
+        photos = max(1, s["photos"])
+        items = [("Métadonnées analysées", an, photos, "des photos (vidéos exclues)"),
+                 ("Avec EXIF", s["with_exif"], an, "des photos analysées"),
+                 ("Avec GPS", s["gps"], an, "des photos analysées"),
+                 ("Avec objectif connu", s["with_lens"], an, "des photos analysées"),
+                 ("Avec dimensions", s["with_dims"], an, "des photos analysées"),
+                 ("Avec empreinte (doublons)", s["hashed"], an, "des photos analysées")]
+        ex = s["extra"]
+        last = ex.get("last")
+        when = (time.strftime("Dernière analyse : %d/%m/%Y à %H:%M", time.localtime(last)) if last
+                else "Métadonnées jamais analysées")
+        pending = ex.get("pending", 0)
+        note = when + (f" · {plural(pending, 'photo')} à analyser (bouton « Analyser » en haut à droite)" if pending
+                       else " · index à jour")
+        y0 = y
+        cp = self.cpad
+        c.create_text(x + cp, y + cp, text="Qualité de l'index", anchor="nw", font=f["bold"], fill=COLORS["text"])
+        t = c.create_text(x + cp, y + cp + f["bold"].metrics("linespace") + px(4), text=note, anchor="nw", font=fs,
+                          fill=COLORS["missing"] if pending else COLORS["muted"], width=w - 2 * cp)
+        yy = c.bbox(t)[3] + px(12)
+        cols = 3 if w >= px(900) else 2
+        gap = px(24)
+        iw = (w - 2 * cp - (cols - 1) * gap) / cols
+        bar_h = max(px(6), self.ls // 2)
+        ih = self.ls + px(6) + bar_h + px(14)
+        for i, (label, v, tot, of) in enumerate(items):
+            ix = x + cp + (i % cols) * (iw + gap)
+            iy = yy + (i // cols) * ih
+            pct = (v / tot) if tot else 0
+            ptxt = self._pct(v, tot) if tot else "—"
+            c.create_text(ix, iy, text=fit_text(fs, label, iw - fs.measure("100 %") - px(10)), anchor="nw", font=fs,
+                          fill=COLORS["text"])
+            c.create_text(ix + iw, iy, text=ptxt, anchor="ne", font=f["small_bold"], fill=COLORS["text"])
+            by = iy + self.ls + px(6)
+            self._round_rect(ix, by, ix + iw, by + bar_h, bar_h / 2, fill=COLORS["well"], outline="")
+            if pct > 0:
+                self._round_rect(ix, by, ix + max(bar_h, iw * pct), by + bar_h, bar_h / 2,
+                                 fill=COLORS["success"] if pct >= 0.95 else COLORS["accent_fill"], outline="")
+        rows = (len(items) + cols - 1) // cols
+        h = yy - y + rows * ih + cp - px(10)
+        self._card_bg(x, y0, w, h)
+        return y + h + self.gap
 
 class DuplicatesWindow:
     """Résultats de la détection des doublons. Aucune suppression : copie possible des versions retenues."""
@@ -12364,8 +12962,9 @@ class MainWindow:
             return 0 if self.view.kind in ("empty", "timeline") else self.total
         return self.total_photos()
 
-    def build_records(self, photos: list) -> list[dict]:
-        """Enregistrements pour l'export et les statistiques (index + métadonnées + annotations)."""
+    def build_records(self, photos: list, for_stats: bool = False) -> list[dict]:
+        """Enregistrements pour l'export et les statistiques (index + métadonnées + annotations).
+        for_stats : ajoute l'empreinte SHA-256, le premier nom de lieu Apple et la position `_i`."""
         keys = [self.meta_key(p) for p in photos]
         metas = self.meta_records(keys)
         snap = self.annotation_source()
@@ -12375,11 +12974,15 @@ class MainWindow:
             for k in ks:
                 tag_of.setdefault(k, []).append(t)
         terms: dict[str, list] = {}
+        places: dict[str, str] = {}
         if self.mode == MODE_LIBRARY and os.path.isfile(self.meta_path()):
             try:
                 con = self.meta_index().connect()
                 for r in con.execute("SELECT key, value FROM apple_terms WHERE kind = 'keyword'"):
                     terms.setdefault(r[0], []).append(r[1])
+                if for_stats:
+                    for r in con.execute("SELECT key, value FROM apple_terms WHERE kind = 'place'"):
+                        places.setdefault(r[0], r[1])
                 con.close()
             except sqlite3.Error:
                 pass
@@ -12397,6 +13000,8 @@ class MainWindow:
                        favorite=ak in fav, tags=sorted(tag_of.get(ak, []), key=normalize_text),
                        note=snap.notes().get(ak, ""),
                        keywords=sorted(terms.get(mk, [])))
+            if for_stats:
+                rec.update(sha256=m.get("sha256"), place=places.get(mk), _i=len(out))
             out.append(rec)
         return out
 
@@ -12476,10 +13081,29 @@ class MainWindow:
         if self._stats_cache.get("key") == cache_key:
             done(self._stats_cache["value"], None)
             return
-        records = self.build_records(photos)
+        records = self.build_records(photos, for_stats=True)
+        keys = {self.meta_key(p) for p in photos if not p.is_video}
+        meta = self.meta_index() if os.path.isfile(self.meta_path()) else None
 
         def work():
-            return statlib.compute(records)
+            extra = {"pending": len(keys), "last": None}
+            if meta is not None:
+                con = meta.connect()
+                try:
+                    seen = set()
+                    last = None
+                    for k, upd in con.execute("SELECT key, updated FROM photo_meta"):
+                        if k in keys:
+                            seen.add(k)
+                            if upd and (last is None or upd > last):
+                                last = upd
+                    extra = {"pending": len(keys) - len(seen), "last": last}
+                finally:
+                    con.close()
+            info = statlib.prepare(records)
+            result = statlib.compute(records, extra, info["suspect_years"])
+            result.update(_records=records, _photos=photos, _suspect=info["suspect_years"])
+            return result
 
         def finished(result, error):
             if error is None:

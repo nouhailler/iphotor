@@ -75,7 +75,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | — | 23/12/2026 | `9f83c64` | échelle lue dans `Xft.dpi`, fenêtres ajustées à leur contenu |
 | 2.9.0 | 23/12/2026 | `e31e53e` | aller à une page, nuages de mots-clés et de commentaires (`iphotorlib/nuages.py`) ; release GitHub avec le `.deb` |
 | 2.9.1 | 23/12/2026 | `8faab81` | légendes des vignettes sur trois lignes mesurées sur le texte, bulle d'informations au survol ; release GitHub avec le `.deb` |
-| 2.9.2 | 23/12/2026 | voir `git log` | carte OpenStreetMap (zoom, vignettes, visionneuse), emplacement disque et albums dans la visionneuse, liste des bibliothèques en couleurs ; release GitHub avec le `.deb` |
+| 2.9.2 | 23/12/2026 | `cd74b2a` | carte OpenStreetMap (zoom, vignettes, visionneuse), emplacement disque et albums dans la visionneuse, liste des bibliothèques en couleurs ; release GitHub avec le `.deb` |
+| 2.10.0 | 23/12/2026 | voir `git log` | statistiques refaites (cartes, filtrage croisé, qualité de l'index, santé, export) ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -408,7 +409,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.9.2)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.10.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -626,6 +627,35 @@ ses détails et son emplacement sur le disque. Fait (écrit, compile, **pas enco
 Non traité : largeur des tuiles et taille des vignettes (200 px par défaut, réglable), icônes de la barre
 d'outils et des badges, et les autres dessins en pixels du canvas restent à l'échelle 1 (la hauteur des
 légendes et des pastilles suit le texte depuis le § 8.1 quinquies).
+
+### 8.1 septies Statistiques refaites (priorité 1, version 2.10.0)
+
+Retour de l'auteur (capture) : textes qui se chevauchent, graphiques par année et par mois serrés à
+gauche, JPG qui écrase les autres extensions, focales « dans le désordre » (en fait déjà croissantes :
+50–84 mm a juste plus de photos que 35–49 mm), compteurs ambigus, 1979 isolé sur l'axe. Liste
+d'améliorations demandées : filtrage croisé, qualité de l'index, export, santé (doublons, rafales,
+RAW + JPEG), technique (boîtier × objectif, ouvertures, vitesses, orientation, format, évolution dans
+le temps), temps et lieux (jour × heure, lieux, années blanches), stockage (volume par année et par
+appareil, distribution des tailles). Fait (écrit, compile, **pas encore essayé**) :
+- `iphotorlib/stats.py` réécrit : `facets(r)` (gardées dans `r["_f"]`), `prepare(records)` (marques
+  globales : `dup`, `burst`/`burst_id`, `rawpair`, `suspect`, calculées une fois sur toute la portée
+  pour rester justes quand l'écran est filtré), `compute(records, extra, suspect_years)`,
+  `matches(r, filtres)`, `snapshot` / `export_text` (md, csv, json). Graphiques = listes de
+  `{label, value, flt}` ; `flt` = facettes de la ligne. Années isolées : ≤ 0,1 % des photos (au moins
+  3) et à 5 ans ou plus de toute autre année. Rafale : même appareil et dimensions, ≥ 3 vues espacées
+  de ≤ 2 s (date EXIF sinon date de l'index). Paire RAW + JPEG : même chemin sans extension.
+- `build_records(photos, for_stats=True)` ajoute `sha256`, le premier lieu Apple (`kind = 'place'`)
+  et `_i` (position dans la liste de photos). `compute_stats` lit aussi `photo_meta(key, updated)`
+  pour la dernière analyse et le nombre de photos (hors vidéos) jamais analysées.
+- `StatsWindow` réécrite (canevas) : `_round_rect`, `fit_text`, `mix_color` ; cartes `_card` (titre,
+  note, corps `hbar` / `vbar` / `heat` / `matrix` / `health`), paires de même hauteur ; zones
+  cliquables `("hit", "hN")` (fond `bgN` surligné au survol), infobulle dessinée dans le canevas ;
+  filtres `(facette, valeur, libellé)`, une valeur par facette, recalcul en arrière-plan ; `show_in_grid`
+  via `show_ids` (positions dans `folder.photos` en mode dossier). `draw_bars` supprimé.
+- **Test à adapter** : `tests/test_lib.py::test_stats` lit les anciennes clés (`cameras`, `iso`,
+  `years` en couples) ; il échouera tant qu'il n'est pas réécrit sur `s["charts"]`.
+- À vérifier : lisibilité en HiDPI ; temps de calcul et de filtrage sur 84 000 photos ; thème
+  sombre (couleurs des cartes de chaleur) ; mode dossier ; export.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 
