@@ -79,7 +79,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.10.0 | 23/12/2026 | `5734b2a` | statistiques refaites (cartes, filtrage croisé, qualité de l'index, santé, export) ; release GitHub avec le `.deb` |
 | 2.11.0 | 23/12/2026 | `6bdf5e8` | photos proches sur la carte (rayon, écart de dates), retour à la carte depuis le titre « Lieu », vue sur la carte, période et couleurs par année ; release GitHub avec le `.deb` |
 | 2.12.0 | 23/12/2026 | `7ab1e9d` | noms de lieux GeoNames hors ligne (accordéon pays › région › ville), retour sur la carte après une photo ; release GitHub avec le `.deb` |
-| 2.13.0 | 23/12/2026 | voir `git log` | itinéraire sur la carte (une étape par jour), période au jour près, itinéraire de la vue affichée ; release GitHub avec le `.deb` |
+| 2.13.0 | 23/12/2026 | `ddb57a8` | itinéraire sur la carte (une étape par jour), période au jour près, itinéraire de la vue affichée ; release GitHub avec le `.deb` |
+| 2.14.0 | 23/12/2026 | voir `git log` | itinéraire par arrêts et selon le zoom, puces J1…Jn, lecture, survol croisé, groupes discrets et fusionnés, fond atténué ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -412,7 +413,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.13.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.14.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -725,6 +726,34 @@ en lignes ou pointillés entre les photos, pour un groupe de photos, une périod
 - `MainWindow.map_of_view(route=True)` + Outils › *Itinéraire de la vue affichée*.
 - À vérifier : lisibilité du tracé sur un voyage de plusieurs jours ; décalages horaires entre dates
   EXIF (heure locale de l'appareil) ; performances avec plusieurs milliers de points.
+
+### 8.1 undecies Itinéraire nettoyé, groupes, lecture (priorité 1, version 2.14.0)
+
+Retour de l'auteur sur la 2.13 (captures de Vieste) avec une liste détaillée : filtrer par jour,
+agréger en arrêts, chevrons espacés, segments hors cadre atténués, fond désaturé, groupes moins
+voyants et sans chevauchement, photo isolée distincte, survol croisé carte ↔ bandeau, lecture,
+légende J1…Jn cliquable, interrupteurs, distance plus claire, calculs hors du dessin, niveaux de
+détail selon le zoom. Fait (écrit, compile, **pas encore essayé**) :
+- `_build_route` : par jour, `raw` (chaque photo), `stops` (`_aggregate` 50 m / 30 min), `towns`
+  (1,5 km, vue < zoom 12), `km` entre arrêts, `ids` ; `_day_of` (id(point) → jour). Calculé une fois
+  par changement de sélection ou de filtre, jamais au dessin.
+- `_draw_route` : niveau `towns` / `stops` / `raw` selon le zoom et la case *Arrêts* ; segments dans le
+  cadre en polylignes (`_route_polyline` : trait blanc + tirets colorés + chevrons espacés), hors cadre
+  en tirets fins d'1 px ; points d'arrêt si les groupes sont masqués ; `_play_t` coupe le trajet.
+- `route_bar` (sous la barre des filtres, seulement avec l'itinéraire) : puces (`isolate_day`),
+  interrupteurs `lines_var`, `arrows_var`, `groups_var`, `stops_var`, bouton *Lecture*
+  (`toggle_play`, `_play_step` toutes les 700 ms, `_draw_play`).
+- `_draw_groups` : couleur ardoise `GROUP_FILL` / jour dominant / année, `_group_radius` borné,
+  fusion des cercles qui se chevauchent (3 passes), point plein pour une photo, anneau de sélection
+  seulement hors itinéraire.
+- Bandeau : `_strip_xs`, `_strip_keys`, `_strip_day_x` ; étiquettes de jour colorées et cliquables ;
+  `_strip_enter` (repère `hovermark` sur la carte), `_mark_strip_keys` (cadres `thumbmark`).
+- Fond : `ImageEnhance` (couleur 0,3, luminosité 1,06), réglage `map_tiles_muted`. Bulle : coin haut
+  opposé au groupe.
+- Non fait : agrégation dans SQLite (inutile : calcul en mémoire, une fois par sélection) ; vitesse
+  de lecture réglable.
+- À vérifier : lisibilité à Vieste au zoom 17 ; fluidité de la lecture ; coût de la fusion des
+  groupes sur 45 000 points en vue monde.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 

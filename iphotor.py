@@ -63,7 +63,7 @@ except ImportError:  # pragma: no cover - dépend de l'installation
     tk = None  # type: ignore
 
 try:
-    from PIL import Image, ImageDraw, ImageOps
+    from PIL import Image, ImageDraw, ImageEnhance, ImageOps
     Image.MAX_IMAGE_PIXELS = 400_000_000  # grands scans tolérés
 except ImportError:  # pragma: no cover
     Image = None  # type: ignore
@@ -149,7 +149,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.13.0"
+APP_VERSION = "2.14.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1238,6 +1238,7 @@ class Settings:
         self.map_radius_km: float = 1.0      # 2.11 : « photos proches » : rayon autour de la photo
         self.map_days: int = 7               # 2.11 : écart de dates (jours, 0 = toutes les années)
         self.map_year_colors: bool = False   # 2.11 : couleur des groupes selon l'année
+        self.map_tiles_muted: bool = True    # 2.14 : fond de carte désaturé (les tracés ressortent mieux)
         self.load()
 
     def load(self) -> None:
@@ -1277,6 +1278,7 @@ class Settings:
             self.map_radius_km = float(data.get("map_radius_km", 1.0) or 1.0)
             self.map_days = int(data.get("map_days", 7) or 0)
             self.map_year_colors = bool(data.get("map_year_colors", False))
+            self.map_tiles_muted = bool(data.get("map_tiles_muted", True))
             try:
                 self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
                 self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
@@ -1302,7 +1304,7 @@ class Settings:
                            "toolbar": self.toolbar, "home_startup": self.home_startup,
                            "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles,
                            "map_radius_km": self.map_radius_km, "map_days": self.map_days,
-                           "map_year_colors": self.map_year_colors},
+                           "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
@@ -7260,6 +7262,17 @@ class GeoWindow:
         self.highlight = None                  # photo revue dans la visionneuse : (point, photo)
         self.route: list = []                  # itinéraire : étapes (une par jour)
         self.route_note = ""
+        self.day_only: Optional[int] = None    # itinéraire : un jour isolé
+        self._day_of: dict = {}                # id(point) → indice du jour
+        self._play_job = None
+        self._play_t = None
+        self._play_cur = None
+        self._play_seq: list = []
+        self._play_k = 0
+        self._strip_xs: list = []
+        self._strip_keys: list = []
+        self._strip_day_x: dict = {}
+        self._strip_width = 1
         self._hl_img = None
         self._hl_feeder: Optional[ThumbFeeder] = None
         self.box = geo.bounds(points)
@@ -7317,12 +7330,16 @@ class GeoWindow:
         self.level_label = ttk.Label(head, text="Liste par", style="Muted.TLabel")
         self.level_label.pack(side="right", padx=(0, SPACE_S))
         self.level_box = box
+        self.muted_var = tk.BooleanVar(value=app.settings.map_tiles_muted)
+        ttk.Checkbutton(head, text="atténué", variable=self.muted_var,
+                        command=self._toggle_muted).pack(side="right", padx=(0, SPACE_L))
         ttk.Checkbutton(head, text="Fond de carte OpenStreetMap", variable=self.tiles_var,
-                        command=self._toggle_tiles).pack(side="right", padx=(0, SPACE_XL))
+                        command=self._toggle_tiles).pack(side="right", padx=(0, SPACE_S))
 
         # Filtres (2.11) : période, couleurs par année ; photos proches d'une photo ; photos d'une vue
         bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_S))
         bar.pack(fill="x")
+        self.filter_bar = bar
         ttk.Label(bar, text="Période : du", style="Panel.TLabel").pack(side="left")
         year_values = ["—"] + [str(y) for y in years]
         self.year_from = ttk.Combobox(bar, width=11, values=year_values)
@@ -7362,6 +7379,23 @@ class GeoWindow:
         ttk.Button(self.ctx, text="Toute la carte", command=self.clear_context).pack(side="left")
         self.count_label = ttk.Label(bar, text="", style="Muted.TLabel")
         self.count_label.pack(side="right")
+        # Itinéraire (2.14) : jours, interrupteurs, lecture — affichée seulement avec l'itinéraire
+        self.route_bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_S))
+        self.chips = tk.Frame(self.route_bar, bg=COLORS["panel"])
+        self.chips.pack(side="left")
+        self.play_btn = ttk.Button(self.route_bar, text="▶ Lecture", command=self.toggle_play)
+        self.play_btn.pack(side="right")
+        Tooltip(self.play_btn, "Rejouer le voyage photo par photo (le trajet avance, la carte suit)")
+        self.lines_var, self.arrows_var = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
+        self.groups_var, self.stops_var = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
+        for text, var, tip in (("Arrêts", self.stops_var, "Relier les arrêts (photos à moins de 50 m et 30 min) "
+                                                          "plutôt que chaque photo"),
+                               ("Groupes", self.groups_var, "Cercles des groupes de photos"),
+                               ("Flèches", self.arrows_var, "Chevrons du sens de parcours (zoom 12 et plus)"),
+                               ("Lignes", self.lines_var, "Trait de l'itinéraire")):
+            cb = ttk.Checkbutton(self.route_bar, text=text, variable=var, command=self.redraw)
+            cb.pack(side="right", padx=(0, SPACE_M))
+            Tooltip(cb, tip)
 
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
@@ -7417,8 +7451,11 @@ class GeoWindow:
         for seq, d in (("<Button-4>", -3), ("<Button-5>", 3)):
             self.strip.bind(seq, lambda e, d=d: self.strip.xview_scroll(d, "units"))
         self.strip.bind("<MouseWheel>", lambda e: self.strip.xview_scroll(-3 if e.delta > 0 else 3, "units"))
-        self.strip.tag_bind("thumb", "<Enter>", lambda e: self.strip.configure(cursor="hand2"))
-        self.strip.tag_bind("thumb", "<Leave>", lambda e: self.strip.configure(cursor=""))
+        self.strip.tag_bind("thumb", "<Enter>", self._strip_enter)
+        self.strip.tag_bind("thumb", "<Leave>", self._strip_leave)
+        self.strip.tag_bind("daylabel", "<Enter>", lambda e: self.strip.configure(cursor="hand2"))
+        self.strip.tag_bind("daylabel", "<Leave>", lambda e: self.strip.configure(cursor=""))
+        self.strip.tag_bind("daylabel", "<Button-1>", self._strip_day_click)
         self.strip.tag_bind("thumb", "<Button-1>", self._strip_click)
         self._strip_imgs: dict = {}
         self._strip_photos: list = []
@@ -7510,6 +7547,12 @@ class GeoWindow:
             self.win.after_cancel(self._redraw_job)
         self._redraw_job = self.win.after(40, self.redraw)
 
+    def _toggle_muted(self) -> None:
+        self.app.settings.map_tiles_muted = bool(self.muted_var.get())
+        self.app.settings.save()
+        self._tile_imgs.clear()
+        self.redraw()
+
     def _tile_image(self, z: int, x: int, y: int):
         key = (z, x, y)
         img = self._tile_imgs.get(key)
@@ -7523,6 +7566,8 @@ class GeoWindow:
                 pil = im.convert("RGB")
             if self.ts != tilelib.TILE_SIZE:
                 pil = pil.resize((self.ts, self.ts), Image.LANCZOS)
+            if self.muted_var.get():               # fond désaturé et éclairci : les tracés ressortent
+                pil = ImageEnhance.Brightness(ImageEnhance.Color(pil).enhance(0.3)).enhance(1.06)
             img = ImageTk.PhotoImage(pil, master=self.map)
         except Exception:
             return None
@@ -7561,6 +7606,7 @@ class GeoWindow:
         self._draw_route(w, h)
         self._draw_groups(w, h)
         self._draw_highlight(w, h)
+        self._draw_play()
         self._draw_legend(w, h)
         # attribution (obligatoire avec les tuiles OpenStreetMap)
         if self.tiles_var.get():
@@ -7593,46 +7639,93 @@ class GeoWindow:
             m.create_text(3, y - 2, text=f"{lat:g}°", anchor="sw", fill=COLORS["faint"], font=self.app.font_badge)
             lat += step
 
+    GROUP_FILL = "#4A5A8C"      # ardoise / indigo : lisible sur le fond sans écraser la carte
+    SINGLE_FILL = "#2C3A55"
+
+    def _group_radius(self, n: int) -> float:
+        if n == 1:
+            return px(5)
+        r = min(px(22), max(px(12), px(10) + 1.5 * n ** 0.5 * UI_SCALE))
+        return max(r, self.app.fonts["badge"].measure(format_count(n)) / 2 + px(5))
+
     def _draw_groups(self, w: int, h: int) -> None:
-        """Regroupe les photos visibles par cases de CELL points à l'écran, puis dessine un cercle par groupe."""
+        """Regroupe les photos visibles par cases à l'écran, fusionne les cercles qui se chevauchent, puis
+        dessine : un point pour une photo seule, un cercle numéroté pour un groupe."""
         m = self.map
+        self.groups = []
+        route_on = self.route_var.get() and bool(self.route)
+        if route_on and not self.groups_var.get():
+            return
+        allowed = self.route[self.day_only]["ids"] if route_on and self.day_only is not None else None
+        play_t = self._play_t
         cell = px(self.CELL)
         cells: dict = {}
         margin = cell
         for mx, my, p in self.visible:
+            if allowed is not None and id(p) not in allowed:
+                continue
+            if play_t is not None and (p.date is None or p.date > play_t):
+                continue
             sx, sy = self._screen(mx, my)
             if -margin <= sx <= w + margin and -margin <= sy <= h + margin:
                 g = cells.setdefault((int(sx // cell), int(sy // cell)), [0.0, 0.0, []])
                 g[0] += sx
                 g[1] += sy
                 g[2].append(p)
-        self.groups = []
-        font = self.app.font_small
-        for sx_sum, sy_sum, pts in sorted(cells.values(), key=lambda g: len(g[2])):
+        groups = [[sx / len(pts), sy / len(pts), pts] for sx, sy, pts in cells.values()]
+        groups.sort(key=lambda g: -len(g[2]))
+        for _pass in range(3):                     # fusion des cercles qui se chevauchent
+            kept: list = []
+            merged = False
+            for g in groups:
+                rg = self._group_radius(len(g[2]))
+                for k in kept:
+                    rk = self._group_radius(len(k[2]))
+                    if (k[0] - g[0]) ** 2 + (k[1] - g[1]) ** 2 < ((rk + rg) * 0.9) ** 2:
+                        n0, n1 = len(k[2]), len(g[2])
+                        k[0] = (k[0] * n0 + g[0] * n1) / (n0 + n1)
+                        k[1] = (k[1] * n0 + g[1] * n1) / (n0 + n1)
+                        k[2] = k[2] + g[2]
+                        merged = True
+                        break
+                else:
+                    kept.append(g)
+            groups = kept
+            if not merged:
+                break
+        fb = self.app.fonts["badge"]
+        for sx, sy, pts in sorted(groups, key=lambda g: len(g[2])):
             nb = len(pts)
-            sx, sy = sx_sum / nb, sy_sum / nb
-            r = px(7) if nb == 1 else px(11) + min(px(16), 2.2 * nb ** 0.5 * UI_SCALE)
-            label = format_count(nb) if nb > 1 else ""
-            if label:
-                r = max(r, font.measure(label) / 2 + px(5))
-            sel = id(pts[0]) in self._sel_ids
-            m.create_oval(sx - r - px(3), sy - r - px(3), sx + r + px(3), sy + r + px(3),
-                          fill=COLORS["accent_soft"], outline="", stipple="gray50")
-            if self.colors_var.get():
+            r = self._group_radius(nb)
+            sel = (not route_on and len(self.sel_points) < len(self.visible) and id(pts[0]) in self._sel_ids)
+            if route_on:
+                days = Counter(self._day_of.get(id(p)) for p in pts)
+                di = days.most_common(1)[0][0]
+                fill = self._route_color(di) if di is not None else self.GROUP_FILL
+            elif self.colors_var.get():
                 fill = self._year_color(pts)
-                outline, ow = ("#111111", max(3, px(3))) if sel else ("#FFFFFF", max(2, px(2)))
             else:
-                fill = COLORS["favorite"] if sel else COLORS["accent"]
-                outline, ow = "#FFFFFF", max(2, px(2))
-            m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline=outline, width=ow)
-            if label:
-                m.create_text(sx, sy, text=label, fill="#FFFFFF", font=self.app.font_bold)
-            self.groups.append((sx, sy, r, pts))
+                fill = self.GROUP_FILL if nb > 1 else self.SINGLE_FILL
+            if nb == 1:
+                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline="#FFFFFF", width=max(1, px(1.5)))
+            else:
+                if sel:
+                    m.create_oval(sx - r - px(4), sy - r - px(4), sx + r + px(4), sy + r + px(4), outline="#111111",
+                                  width=max(2, px(2)))
+                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline="#FFFFFF", width=max(1, px(1.5)))
+                m.create_text(sx, sy, text=format_count(nb), fill="#FFFFFF", font=fb)
+            self.groups.append((sx, sy, max(r, px(7)), pts))
 
-    # -- itinéraire (2.13) ------------------------------------------------------------------------------
+    # -- itinéraire (2.13, nettoyé en 2.14) -------------------------------------------------------------
     ROUTE_MAX = 30000
+    STOP_M = 50            # arrêt : photos à moins de 50 m l'une de l'autre…
+    STOP_GAP = 30 * 60     # … et à moins de 30 min d'écart
+    TOWN_KM = 1.5          # vue éloignée (zoom < 12) : arrêts fusionnés à l'échelle d'une ville
+    CHIPS_MAX = 20
 
     def _route_changed(self) -> None:
+        self._stop_play()
+        self.day_only = None
         if self.route_var.get() and not self.sel_points and 0 < len(self.visible) <= self.ROUTE_MAX:
             pts = [p for _x, _y, p in self.visible]       # bandeau rangé par jour pour toute la carte filtrée
             self.select_points(pts, self._group_name(pts))
@@ -7641,15 +7734,38 @@ class GeoWindow:
         else:
             self._build_route()
             self._fill_strip() if self.sel_points else None
+        self._update_route_bar()
         self.redraw()
+
+    @staticmethod
+    def _aggregate(items: list, max_km: float, max_gap: Optional[float]) -> list:
+        """Regroupe des éléments consécutifs proches (et rapprochés dans le temps) en arrêts."""
+        out = []
+        for it in items:
+            cur = out[-1] if out else None
+            if cur is not None and geo.distance_km(cur["lat"], cur["lon"], it["lat"], it["lon"]) <= max_km and \
+                    (max_gap is None or it["t0"] - cur["t1"] <= max_gap):
+                n0, n1 = cur["n"], it["n"]
+                for k in ("lat", "lon", "mx", "my"):
+                    cur[k] = (cur[k] * n0 + it[k] * n1) / (n0 + n1)
+                cur["n"] = n0 + n1
+                cur["t1"] = it["t1"]
+                cur["pts"] += it["pts"]
+            else:
+                out.append(dict(it, pts=list(it["pts"])))
+        return out
 
     def _build_route(self) -> None:
         """Photos datées de la sélection (sinon de la carte filtrée), dans l'ordre chronologique, une étape
-        par jour. La date est celle de la prise de vue (EXIF), à défaut celle de l'index."""
+        par jour ; chaque jour est réduit en arrêts (photos proches et rapprochées dans le temps), et en
+        arrêts « ville » pour la vue éloignée. Calculé une fois par changement de sélection ou de filtre."""
         self.route = []
         self.route_note = ""
+        self.day_only = None
+        self._day_of = {}
         if not self.route_var.get():
             self._update_route_label()
+            self._update_route_bar()
             return
         if self.sel_points:
             ids = self._sel_ids
@@ -7661,6 +7777,7 @@ class GeoWindow:
             self.route_note = (f"Itinéraire : trop de photos ({format_count(len(dated))}) — choisissez une période, "
                                "un lieu dans la liste ou un groupe sur la carte.")
             self._update_route_label()
+            self._update_route_bar()
             return
         dated.sort(key=lambda t: t[2].date)
         days: dict = {}
@@ -7668,10 +7785,23 @@ class GeoWindow:
             d = time.localtime(t[2].date)
             days.setdefault((d.tm_year, d.tm_mon, d.tm_mday), []).append(t)
         for n, (day, pts) in enumerate(sorted(days.items()), start=1):
-            km = sum(geo.distance_km(a[2].lat, a[2].lon, b[2].lat, b[2].lon) for a, b in zip(pts, pts[1:]))
-            self.route.append({"n": n, "day": day, "pts": pts, "km": km,
+            items = [{"lat": p.lat, "lon": p.lon, "mx": mx, "my": my, "n": 1, "t0": p.date, "t1": p.date,
+                      "pts": [p]} for mx, my, p in pts]
+            stops = self._aggregate(items, self.STOP_M / 1000.0, self.STOP_GAP)
+            towns = self._aggregate(stops, self.TOWN_KM, None)
+            km = sum(geo.distance_km(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(stops, stops[1:]))
+            for _x, _y, p in pts:
+                self._day_of[id(p)] = n - 1
+            self.route.append({"n": n, "day": day, "pts": pts, "raw": items, "stops": stops, "towns": towns,
+                               "km": km, "ids": {id(p) for _x, _y, p in pts},
                                "label": f"J{n} · {day[2]:02d}/{day[1]:02d}/{day[0]}"})
         self._update_route_label()
+        self._update_route_bar()
+
+    def _days_shown(self) -> list:
+        if self.day_only is not None and self.day_only < len(self.route):
+            return [self.day_only]
+        return list(range(len(self.route)))
 
     def _update_route_label(self) -> None:
         n = len(self.visible)
@@ -7680,74 +7810,171 @@ class GeoWindow:
             if self.route_note:
                 base = self.route_note
             elif self.route:
-                total = sum(d["km"] for d in self.route)
-                total += sum(geo.distance_km(a["pts"][-1][2].lat, a["pts"][-1][2].lon, b["pts"][0][2].lat,
-                                             b["pts"][0][2].lon) for a, b in zip(self.route, self.route[1:]))
-                first, last = self.route[0]["day"], self.route[-1]["day"]
-                km = f"{total:,.0f}".replace(",", "\u202f")
-                base = (f"Itinéraire : {plural(len(self.route), 'jour')}, ≈ {km} km à vol d'oiseau, "
+                shown = [self.route[i] for i in self._days_shown()]
+                km = sum(d["km"] for d in shown)
+                nb = sum(len(d["pts"]) for d in shown)
+                stops = sum(len(d["stops"]) for d in shown)
+                first, last = shown[0]["day"], shown[-1]["day"]
+                when = (f"le {first[2]:02d}/{first[1]:02d}/{first[0]}" if first == last else
                         f"du {first[2]:02d}/{first[1]:02d}/{first[0]} au {last[2]:02d}/{last[1]:02d}/{last[0]}")
+                what = shown[0]["label"].split(" · ")[0] if len(shown) == 1 else plural(len(shown), "jour")
+                where = " dans la sélection" if self.sel_points else ""
+                base = (f"Itinéraire{where} : {what}, {plural(nb, 'photo')}, {plural(stops, 'arrêt')}, "
+                        f"≈ {km:.1f} km entre arrêts à vol d'oiseau, {when}").replace(".", ",")
             else:
                 base = "Itinéraire : aucune photo datée dans la sélection."
         self.count_label.config(text=base)
 
     def _route_color(self, i: int) -> str:
         n = len(self.route)
-        return self._palette(i / max(1, n - 1)) if n > 1 else COLORS["favorite"]
+        return self._palette(i / max(1, n - 1)) if n > 1 else COLORS["accent_fill"]
+
+    # puces J1…Jn, interrupteurs, lecture
+    def _update_route_bar(self) -> None:
+        bar = self.route_bar
+        for wdg in self.chips.winfo_children():
+            wdg.destroy()
+        if not self.route_var.get() or not self.route:
+            bar.pack_forget()
+            return
+        bar.pack(fill="x", after=self.filter_bar)
+        fs = self.app.fonts["small"]
+
+        def chip(text, bg, fg, idx):
+            sel = (self.day_only == idx)
+            lab = tk.Label(self.chips, text=text, bg=bg, fg=fg, font=self.app.fonts["small_bold"] if sel else fs,
+                           padx=px(8), pady=px(2), cursor="hand2", relief="solid" if sel else "flat",
+                           bd=max(1, px(2)) if sel else 0)
+            lab.pack(side="left", padx=(0, px(4)))
+            lab.bind("<Button-1>", lambda e, i=idx: self.isolate_day(i))
+            Tooltip(lab, "Tous les jours" if idx is None else
+                    f"{self.route[idx]['label']} : {plural(len(self.route[idx]['pts']), 'photo')} — clic : ce jour seul")
+        chip("Tous", COLORS["card"], COLORS["text"], None)
+        if len(self.route) <= self.CHIPS_MAX:
+            for i, d in enumerate(self.route):
+                chip(f"J{d['n']} {d['day'][2]:02d}/{d['day'][1]:02d} · {len(d['pts'])}", self._route_color(i), "#FFFFFF", i)
+        else:
+            box = ttk.Combobox(self.chips, state="readonly", width=24,
+                               values=[f"{d['label']} ({len(d['pts'])})" for d in self.route])
+            if self.day_only is not None:
+                box.current(self.day_only)
+            box.pack(side="left")
+            box.bind("<<ComboboxSelected>>", lambda e: (box.selection_clear(), self.isolate_day(box.current())))
+
+    def isolate_day(self, i: Optional[int]) -> None:
+        """Un jour seul (trajet, groupes, bandeau), ou tous les jours si i vaut None."""
+        self._stop_play()
+        self.day_only = i if i is not None and 0 <= i < len(self.route) else None
+        self._update_route_bar()
+        self._update_route_label()
+        if self._ready:
+            pts = ([p for _x, _y, p in self.route[self.day_only]["pts"]] if self.day_only is not None
+                   else [p for d in self.route for _x, _y, p in d["pts"]])
+            if pts:
+                self._fit(pts)
+        self._scroll_strip_to_day(self.day_only)
+        self.redraw()
+
+    def _scroll_strip_to_day(self, i: Optional[int]) -> None:
+        if i is None or not getattr(self, "_strip_day_x", None):
+            return
+        x = self._strip_day_x.get(self.route[i]["day"])
+        total = max(1, self._strip_width)
+        if x is not None:
+            self.strip.xview_moveto(max(0.0, (x - px(8)) / total))
 
     def _draw_route(self, w: int, h: int) -> None:
-        if not self.route_var.get() or not self.route:
+        if not self.route_var.get() or not self.route or not self.lines_var.get():
             return
         m = self.map
         lw = max(3, px(3))
-        step = px(4)
+        z = self.z
+        level = "towns" if z < 12 else ("stops" if self.stops_var.get() else "raw")
+        arrows = self.arrows_var.get() and z >= 12
+        arrow_every = px(160) if z >= 15 else px(240)
+        margin = px(24)
+        play_t = self._play_t
+
+        def inside(x, y):
+            return -margin <= x <= w + margin and -margin <= y <= h + margin
         prev_end = None
-        arrow_every = px(140)
         markers = []
-        for i, d in enumerate(self.route):
+        for i in self._days_shown():
+            d = self.route[i]
             color = self._route_color(i)
             coords = []
-            last = None
-            for mx, my, _p in d["pts"]:
-                sx, sy = self._screen(mx, my)
-                if last is None or abs(sx - last[0]) + abs(sy - last[1]) >= step:
+            for st in d[level]:
+                if play_t is not None and st["t0"] > play_t:
+                    break
+                sx, sy = self._screen(st["mx"], st["my"])
+                if not coords or abs(sx - coords[-1][0]) + abs(sy - coords[-1][1]) >= px(3):
                     coords.append((sx, sy))
-                    last = (sx, sy)
-            if prev_end is not None and coords:         # passage d'un jour au suivant : pointillés fins
-                m.create_line(prev_end[0], prev_end[1], coords[0][0], coords[0][1], fill="#555555",
+            if not coords:
+                continue
+            if prev_end is not None and self.day_only is None and inside(*prev_end) and inside(*coords[0]):
+                m.create_line(prev_end[0], prev_end[1], coords[0][0], coords[0][1], fill="#666666",
                               width=max(1, px(1)), dash=(2, 6), tags=("route",))
-            if len(coords) >= 2:
-                flat = [v for c in coords for v in c]
-                m.create_line(*flat, fill="#FFFFFF", width=lw + max(2, px(2)), capstyle="round", joinstyle="round",
-                              tags=("route",))
-                m.create_line(*flat, fill=color, width=lw, dash=(10, 6), capstyle="round", joinstyle="round",
-                              tags=("route",))
-                run = 0.0
-                for (x0, y0), (x1, y1) in zip(coords, coords[1:]):     # flèches de sens
-                    seg = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
-                    run += seg
-                    if run >= arrow_every and seg >= px(14):
-                        run = 0.0
-                        mx_, my_ = (x0 + x1) / 2, (y0 + y1) / 2
-                        ux, uy = (x1 - x0) / seg, (y1 - y0) / seg
-                        m.create_line(mx_ - ux * px(6), my_ - uy * px(6), mx_ + ux * px(6), my_ + uy * px(6),
-                                      fill=color, width=lw, arrow="last",
-                                      arrowshape=(px(11), px(13), px(5)), tags=("route",))
-            if coords:
-                prev_end = coords[-1]
-                markers.append((coords[0], i, d))
-        r = px(11)
+            # segments dans le cadre : trait plein ; segments qui sortent du cadre : pointillés très fins
+            run: list = []
+            for a, b in zip(coords, coords[1:]):
+                if inside(*a) and inside(*b):
+                    if not run:
+                        run = [a]
+                    run.append(b)
+                    continue
+                if len(run) >= 2:
+                    self._route_polyline(run, color, lw, arrows, arrow_every)
+                run = []
+                m.create_line(a[0], a[1], b[0], b[1], fill=color, width=1, dash=(2, 5), tags=("route",))
+            if len(run) >= 2:
+                self._route_polyline(run, color, lw, arrows, arrow_every)
+            if not self.groups_var.get():                 # sans groupes : un point par arrêt
+                r = px(4)
+                for (sx, sy) in coords:
+                    if inside(sx, sy):
+                        m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=color, outline="#FFFFFF", width=1,
+                                      tags=("route",))
+            prev_end = coords[-1]
+            markers.append((coords[0], i, d))
+        r = px(10)
         fb = self.app.fonts["badge"]
         for (sx, sy), i, d in markers:
-            if -r <= sx <= w + r and -r <= sy <= h + r:
+            if inside(sx, sy):
                 tag = f"day{i}"
                 m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=self._route_color(i), outline="#FFFFFF",
                               width=max(2, px(2)), tags=("route", "daymark", tag))
                 m.create_text(sx, sy, text=str(d["n"]), fill="#FFFFFF", font=fb, tags=("route", "daymark", tag))
-        if prev_end is not None:                       # arrivée
+        if prev_end is not None and inside(*prev_end) and play_t is None:          # arrivée
             sx, sy = prev_end
-            m.create_rectangle(sx - px(6), sy - px(6), sx + px(6), sy + px(6), fill="#111111", outline="#FFFFFF",
-                               width=max(2, px(2)), tags=("route",))
+            m.create_rectangle(sx - px(5), sy - px(5), sx + px(5), sy + px(5), fill="#222222", outline="#FFFFFF",
+                               width=max(1, px(1)), tags=("route",))
+
+    def _route_polyline(self, coords: list, color: str, lw: int, arrows: bool, every: float) -> None:
+        m = self.map
+        flat = [v for c in coords for v in c]
+        m.create_line(*flat, fill="#FFFFFF", width=lw + max(2, px(2)), capstyle="round", joinstyle="round",
+                      tags=("route",))
+        m.create_line(*flat, fill=color, width=lw, dash=(10, 6), capstyle="round", joinstyle="round", tags=("route",))
+        if not arrows:
+            return
+        run = every / 2
+        a = px(6)
+        for (x0, y0), (x1, y1) in zip(coords, coords[1:]):
+            seg = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+            if seg < 1:
+                continue
+            ux, uy = (x1 - x0) / seg, (y1 - y0) / seg
+            pos = every - run
+            while pos <= seg:                       # chevrons espacés régulièrement le long du trajet
+                cx, cy = x0 + ux * pos, y0 + uy * pos
+                m.create_line(cx - ux * a - uy * a, cy - uy * a + ux * a, cx, cy, cx - ux * a + uy * a,
+                              cy - uy * a - ux * a, fill="#FFFFFF", width=lw + 2, capstyle="round",
+                              joinstyle="round", tags=("route",))
+                m.create_line(cx - ux * a - uy * a, cy - uy * a + ux * a, cx, cy, cx - ux * a + uy * a,
+                              cy - uy * a - ux * a, fill=color, width=max(2, lw - 1), capstyle="round",
+                              joinstyle="round", tags=("route",))
+                pos += every
+            run = (run + seg) % every
 
     def _day_at_current(self) -> Optional[int]:
         for t in self.map.gettags("current"):
@@ -7756,12 +7983,113 @@ class GeoWindow:
         return None
 
     def _open_day(self, i: int) -> None:
-        d = self.route[i]
-        pts = [p for _x, _y, p in d["pts"]]
-        where = self._group_name(pts)
-        # le jour devient la sélection, l'itinéraire complet reste affiché
-        self.open_group(pts, f"{d['label']} — {where} ({d['km']:.0f} km)".replace(".", ","), zoom_in=False,
-                        keep_route=True)
+        self.isolate_day(None if self.day_only == i else i)
+
+    # lecture du voyage, photo par photo
+    PLAY_MS = 700
+
+    def toggle_play(self) -> None:
+        if self._play_job is not None:
+            self._stop_play()
+            return
+        seq = [st for i in self._days_shown() for st in self.route[i]["raw"]] if self.route else []
+        if not seq:
+            return
+        self._play_seq = seq
+        self._play_k = 0
+        self.play_btn.config(text="⏸ Pause")
+        self._play_step()
+
+    def _stop_play(self) -> None:
+        if getattr(self, "_play_job", None) is not None:
+            self.win.after_cancel(self._play_job)
+        self._play_job = None
+        self._play_t = None
+        self._play_cur = None
+        if hasattr(self, "play_btn"):
+            self.play_btn.config(text="▶ Lecture")
+
+    def _play_step(self) -> None:
+        self._play_job = None
+        if not self.win.winfo_exists() or self._play_k >= len(self._play_seq):
+            self._stop_play()
+            self.redraw()
+            return
+        st = self._play_seq[self._play_k]
+        p = st["pts"][0]
+        self._play_t = st["t1"]
+        self._play_cur = p
+        sx, sy = self._screen(st["mx"], st["my"])
+        w, h = self.map.winfo_width(), self.map.winfo_height()
+        if not (px(40) <= sx <= w - px(40) and px(40) <= sy <= h - px(40)):     # suivre le trajet
+            self.cx += sx - w / 2
+            self.cy += sy - h / 2
+        when = time.strftime("%d/%m/%Y %H:%M", time.localtime(p.date))
+        place = self._place_text(self._names.get(id(p))) if self._names else ""
+        self.coord.config(text=f"▶ {when} — {p.label or ''} {('— ' + place) if place else ''}".strip())
+        self._mark_strip_key(p.key)
+        self.redraw()
+        self._play_k += 1
+        self._play_job = self.win.after(self.PLAY_MS, self._play_step)
+
+    def _draw_play(self) -> None:
+        p = self._play_cur
+        if p is None:
+            return
+        mx, my = [v / tilelib.TILE_SIZE for v in tilelib.to_world(p.lat, p.lon, 0)]
+        sx, sy = self._screen(mx, my)
+        for r, wdt in ((px(16), max(2, px(2))), (px(9), max(3, px(3)))):
+            self.map.create_oval(sx - r, sy - r, sx + r, sy + r, outline="#111111", width=wdt, tags=("play",))
+
+    # survol croisé carte ↔ bandeau
+    def _strip_enter(self, _e=None) -> None:
+        self.strip.configure(cursor="hand2")
+        k = self._strip_k()
+        if k is None or k >= len(self._strip_photos):
+            return
+        p = self._by_key.get(self._strip_keys[k]) if k < len(self._strip_keys) else None
+        self.map.delete("hovermark")
+        if p is None:
+            return
+        mx, my = [v / tilelib.TILE_SIZE for v in tilelib.to_world(p.lat, p.lon, 0)]
+        sx, sy = self._screen(mx, my)
+        for r, col, wdt in ((px(15), "#FFFFFF", max(4, px(4))), (px(15), COLORS["favorite"], max(2, px(2)))):
+            self.map.create_oval(sx - r, sy - r, sx + r, sy + r, outline=col, width=wdt, tags=("hovermark",))
+        self.map.create_oval(sx - px(4), sy - px(4), sx + px(4), sy + px(4), fill=COLORS["favorite"], outline="",
+                             tags=("hovermark",))
+
+    def _strip_leave(self, _e=None) -> None:
+        self.strip.configure(cursor="")
+        self.map.delete("hovermark")
+
+    def _strip_k(self) -> Optional[int]:
+        for t in self.strip.gettags("current"):
+            if t.startswith("s") and t[1:].isdigit():
+                return int(t[1:])
+        return None
+
+    def _mark_strip_keys(self, keys: set, scroll: bool = True) -> None:
+        """Encadre dans le bandeau les vignettes des photos survolées sur la carte."""
+        c = self.strip
+        c.delete("thumbmark")
+        if not keys or not getattr(self, "_strip_xs", None):
+            return
+        size = self.strip_px
+        first = None
+        for k, key in enumerate(self._strip_keys):
+            if key in keys:
+                x = self._strip_xs[k]
+                c.create_rectangle(x - px(3), px(3), x + size + px(3), px(9) + size, outline=COLORS["favorite"],
+                                   width=max(3, px(3)), tags=("thumbmark",))
+                first = x if first is None else first
+        if scroll and first is not None:
+            x0, x1 = c.xview()
+            total = max(1, self._strip_width)
+            if not (x0 * total <= first <= x1 * total - size):
+                c.xview_moveto(max(0.0, (first - px(40)) / total))
+
+    def _mark_strip_key(self, key: str) -> None:
+        self._mark_strip_keys({key})
 
     # -- noms de lieux (GeoNames, hors ligne) ------------------------------------------------------
     def load_places(self) -> None:
@@ -8134,6 +8462,8 @@ class GeoWindow:
         if g is self._hover_group:
             return
         self._hover_group = g
+        if self._play_job is None:
+            self._mark_strip_keys({p.key for p in g[3]} if g else set())
         if self._hover_job is not None:
             self.win.after_cancel(self._hover_job)
             self._hover_job = None
@@ -8298,13 +8628,14 @@ class GeoWindow:
         pop._imgs = imgs
         pop.update_idletasks()
         w, h = pop.winfo_reqwidth(), pop.winfo_reqheight()
-        rx = self.map.winfo_rootx() + int(sx + r) + px(6)
-        ry = self.map.winfo_rooty() + int(sy - h / 2)
-        sw, sh = pop.winfo_screenwidth(), pop.winfo_screenheight()
-        if rx + w > sw:
-            rx = self.map.winfo_rootx() + int(sx - r) - px(6) - w
-        ry = max(0, min(ry, sh - h))
-        pop.geometry(f"+{max(0, rx)}+{ry}")
+        # dans le coin haut de la carte opposé au groupe : elle ne cache pas les groupes voisins
+        mw = self.map.winfo_width()
+        if sx > mw / 2:
+            rx = self.map.winfo_rootx() + px(10)
+        else:
+            rx = self.map.winfo_rootx() + mw - w - px(10)
+        ry = self.map.winfo_rooty() + px(10)
+        pop.geometry(f"+{max(0, rx)}+{max(0, ry)}")
         self._pop = pop
         self._pop_feeder = ThumbFeeder(self.app, c, photos, size, put)
 
@@ -8362,6 +8693,8 @@ class GeoWindow:
         fb = self.app.fonts["bold"]
         by_day = self.route_var.get() and bool(self.route)
         day_no = {d["day"]: d["n"] for d in self.route} if by_day else {}
+        day_idx = {d["day"]: i for i, d in enumerate(self.route)} if by_day else {}
+        self._strip_day_x = {}
         for ph in photos:
             if by_day:
                 dt = timer_interval_to_datetime(ph.date) if ph.date is not None else None
@@ -8376,15 +8709,22 @@ class GeoWindow:
                 else:
                     label = str(yr) if yr is not None else "sans date"
                 lw = max(fb.measure(t) for t in label.split("\n")) + px(16)
-                c.create_rectangle(x, px(6), x + lw, px(6) + size, fill=COLORS["accent_soft"], outline="")
-                c.create_text(x + lw / 2, px(6) + size / 2, text=label, font=fb, fill=COLORS["accent_soft_text"],
-                              justify="center")
+                tags = ("daylabel", f"dl{day_idx[key]}") if by_day and key in day_idx else ()
+                if by_day and key in day_idx:
+                    self._strip_day_x[key] = x
+                    bg, fg = self._route_color(day_idx[key]), "#FFFFFF"
+                else:
+                    bg, fg = COLORS["accent_soft"], COLORS["accent_soft_text"]
+                c.create_rectangle(x, px(6), x + lw, px(6) + size, fill=bg, outline="", tags=tags)
+                c.create_text(x + lw / 2, px(6) + size / 2, text=label, font=fb, fill=fg, justify="center", tags=tags)
                 x += lw + gap
                 last = yr
             xs.append(x)
             x += size + gap
         c.configure(scrollregion=(0, 0, max(1, x), size + px(12)))
         c.xview_moveto(0)
+        self._strip_xs, self._strip_width = xs, max(1, x)
+        self._strip_keys = [self.app.meta_key(ph) for ph in photos]
         for k, x in enumerate(xs):
             c.create_rectangle(x, px(6), x + size, px(6) + size, fill=COLORS["well"], outline="", tags=("thumb", f"s{k}"))
 
@@ -8398,6 +8738,13 @@ class GeoWindow:
             self._strip_imgs[k] = tki
             c.create_image(x + size // 2, y + size // 2, image=tki, tags=("thumb", f"s{k}"))
         self._strip_feeder = ThumbFeeder(self.app, c, photos, size, put)
+
+    def _strip_day_click(self, _e=None) -> None:
+        for t in self.strip.gettags("current"):
+            if t.startswith("dl") and t[2:].isdigit():
+                i = int(t[2:])
+                self.isolate_day(None if self.day_only == i else i)
+                return
 
     def _strip_click(self, _e=None) -> None:
         for t in self.strip.gettags("current"):
@@ -8633,6 +8980,7 @@ class GeoWindow:
             messagebox.showerror("Carte", f"Impossible d'ouvrir le navigateur :\n{exc}", parent=self.win)
 
     def close(self) -> None:
+        self._stop_play()
         self._hide_pop()
         if self._hl_feeder is not None:
             self._hl_feeder.cancel()

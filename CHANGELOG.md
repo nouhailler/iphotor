@@ -4,6 +4,46 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.14.0] — 2026-12-23
+
+Retour sur la 2.13 : l'itinéraire dans une ville faisait un « plat de spaghettis ».
+
+### Modifié
+- **Itinéraire nettoyé** :
+  - le trajet relie des **arrêts** (photos à moins de 50 m et 30 min l'une de l'autre) au lieu de
+    chaque photo ; case *Arrêts* pour revenir au tracé brut ;
+  - **détail selon le zoom** : en dessous du zoom 12, arrêts fusionnés à l'échelle d'une ville
+    (1,5 km) et pas de flèches ; flèches plus espacées entre 12 et 14 ;
+  - **chevrons** espacés régulièrement (tous les 160 à 240 px) au lieu de flèches sur les segments ;
+  - segments qui sortent du cadre en **pointillés très fins** ; liaisons entre jours seulement dans le
+    cadre et quand tous les jours sont affichés ;
+  - résumé : jours, photos, arrêts, distance **entre arrêts**, « dans la sélection » si la carte est
+    limitée à un lieu.
+- **Groupes plus discrets** : ardoise / indigo (ou couleur du jour avec l'itinéraire), rayon borné
+  (12 à 22 points), liseré blanc fin, nombre en petits caractères ; plus de grands cercles rouges (la
+  sélection est un simple anneau) ; **fusion des cercles qui se chevauchent** ; une photo seule est un
+  petit point plein, sans chiffre.
+- **Fond de carte atténué** (case *atténué*, activée par défaut) : tuiles désaturées et éclaircies.
+- La **bulle de vignettes** s'ouvre dans le coin haut de la carte opposé au groupe, sans cacher les
+  groupes voisins.
+
+### Ajouté
+- **Puces J1…Jn** sous les filtres (couleur du jour, date, nombre de photos) : un clic isole ce jour
+  (trajet, groupes, résumé ; la carte se cadre dessus), *Tous* les rétablit ; au-delà de 20 jours, une
+  liste déroulante. Les étiquettes J1, J2… du bandeau et les repères de la carte font de même.
+- Interrupteurs **Lignes**, **Flèches**, **Groupes**, **Arrêts**.
+- **Lecture** du voyage : le trajet avance photo par photo (0,7 s), la carte suit, la photo en cours
+  est entourée et encadrée dans le bandeau, sa date et son lieu s'affichent en bas.
+- **Survol croisé** : survoler une vignette du bandeau montre sa position sur la carte ; survoler un
+  groupe encadre ses vignettes dans le bandeau (et y fait défiler).
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- Vitesse de lecture fixe (0,7 s par photo).
+- L'itinéraire relie les photos à vol d'oiseau : ce n'est pas une trace GPS réelle.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.13.0] — 2026-12-23
 
 ### Ajouté
