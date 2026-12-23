@@ -149,7 +149,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.14.0"
+APP_VERSION = "2.15.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1230,7 +1230,7 @@ class Settings:
         self.copy_max_side: int = 0
         self.library_sort: str = ""
         self.thumb_size: int = THUMB_SIZE
-        self.continuous: bool = False
+        self.continuous: bool = True         # 2.15 : défilement continu par défaut
         self.toolbar: bool = True
         self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
         self.offline_thumbs: bool = True     # 2.7 : préparer toutes les vignettes (consultation hors ligne)
@@ -1270,7 +1270,7 @@ class Settings:
             self.copy_pattern = _as_str(data.get("copy_pattern"))
             self.copy_convert = bool(data.get("copy_convert", False))
             self.library_sort = _as_str(data.get("library_sort"))
-            self.continuous = bool(data.get("continuous", False))
+            self.continuous = bool(data.get("continuous", True)) if "continuous_215" in data else True
             self.toolbar = bool(data.get("toolbar", True))
             self.home_startup = bool(data.get("home_startup", False))
             self.offline_thumbs = bool(data.get("offline_thumbs", True))
@@ -1300,7 +1300,7 @@ class Settings:
                            "slideshow_info": self.slideshow_info, "slideshow_order": self.slideshow_order,
                            "copy_pattern": self.copy_pattern, "copy_convert": self.copy_convert,
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
-                           "thumb_size": self.thumb_size, "continuous": self.continuous,
+                           "thumb_size": self.thumb_size, "continuous": self.continuous, "continuous_215": True,
                            "toolbar": self.toolbar, "home_startup": self.home_startup,
                            "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles,
                            "map_radius_km": self.map_radius_km, "map_days": self.map_days,
@@ -4016,10 +4016,16 @@ class PhotoViewer:
         self.canvas.bind("<Configure>", self._on_resize)
         self.win.bind("<Configure>", self._on_win_resize, add="+")
 
+        self._full = False          # plein écran (F11, ou aperçu ouvert par Espace)
+        self.quick = False          # aperçu ouvert par Espace : Espace le referme
+        self.rot = 0                # rotation d'affichage (quarts de tour), le fichier n'est pas modifié
         for key in ("<Left>", "<Prior>", "<BackSpace>"):
             self.win.bind(key, lambda e: self.prev())
-        for key in ("<Right>", "<Next>", "<space>"):
+        for key in ("<Right>", "<Next>"):
             self.win.bind(key, lambda e: self.next())
+        self.win.bind("<space>", lambda e: self.close() if self.quick else self.next())
+        self.win.bind("<F11>", lambda e: self.set_fullscreen(not self._full))
+        self.win.bind("<KeyPress-r>", lambda e: self.rotate())
         self.win.bind("<Escape>", lambda e: self.close())
         self.win.bind("<Home>", lambda e: self.show_index(0))
         self.win.bind("<End>", lambda e: self.show_index(len(self.ids) - 1))
@@ -4136,7 +4142,38 @@ class PhotoViewer:
         if self.index < len(self.ids) - 1:
             self.show_index(self.index + 1)
 
+    def set_fullscreen(self, on: bool) -> None:
+        self._full = bool(on)
+        try:
+            self.win.attributes("-fullscreen", self._full)
+        except tk.TclError:
+            self._full = False
+
+    @staticmethod
+    def _rot_op():
+        return getattr(Image, "Transpose", Image).ROTATE_270      # quart de tour horaire
+
+    def rotate(self) -> None:
+        """Tourne l'affichage d'un quart de tour (R) ; le fichier n'est jamais modifié."""
+        if self.pil is None:
+            return
+        self.rot = (self.rot + 1) % 4
+        self.pil = self.pil.transpose(self._rot_op())
+        if self.full_size:
+            self.full_size = (self.full_size[1], self.full_size[0])
+        self.zoom, self.center = 0.0, (0.5, 0.5)
+        self._render()
+        self.app._set_status("Rotation de l'affichage seulement (R) : le fichier n'est pas modifié.")
+
+    def _apply_rot(self, img):
+        for _k in range(self.rot):
+            img = img.transpose(self._rot_op())
+        return img
+
     def close(self) -> None:
+        if self._full:
+            self.set_fullscreen(False)
+        self.quick = False
         self.pil = None
         self.tkimg = None
         self.canvas.delete("all")
@@ -4242,6 +4279,7 @@ class PhotoViewer:
         p = self.photo
         self.pil = None
         self.tkimg = None
+        self.rot = 0
         self.zoom, self.center, self.full_size, self._hires_for = 0.0, (0.5, 0.5), None, None
         self.request_no += 1
         if p is None:
@@ -4328,7 +4366,7 @@ class PhotoViewer:
                     continue
                 if no == "hires":
                     if img is not None and self.pil is not None:
-                        self.pil = img
+                        self.pil = self._apply_rot(img)
                         self._render()
                     continue
                 if dims:
@@ -7382,6 +7420,7 @@ class GeoWindow:
         # Itinéraire (2.14) : jours, interrupteurs, lecture — affichée seulement avec l'itinéraire
         self.route_bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_S))
         self.chips = tk.Frame(self.route_bar, bg=COLORS["panel"])
+        self.chips._panel = True
         self.chips.pack(side="left")
         self.play_btn = ttk.Button(self.route_bar, text="▶ Lecture", command=self.toggle_play)
         self.play_btn.pack(side="right")
@@ -9698,6 +9737,10 @@ class MainWindow:
         self.page_photos: list[Photo] = []
         self.generation = 0
         self.tile_images: dict[int, object] = {}
+        self._hot: dict = {}                   # zones cliquables des vignettes (case, favori, carte)
+        self._cap_hide: frozenset = frozenset()  # lignes de légende identiques partout (masquées)
+        self._gps_cache = None                 # (base, mtime, clés géolocalisées)
+        self._pos_job = None
         self.view_ids: Optional[list[int]] = None
         self.hover_index: Optional[int] = None
         self._layout_job = None
@@ -9790,13 +9833,49 @@ class MainWindow:
             pass
 
     # -- taille des vignettes -----------------------------------------------------------
-    def _caption_height(self) -> int:
+    def _caption_height(self, hide: frozenset = frozenset()) -> int:
         """Hauteur de la légende sous la vignette (2.9.1) : titre, date, fichier, d'après la taille réelle
-        du texte (le bureau peut l'agrandir) ; 56 pixels tant que les polices ne sont pas créées."""
+        du texte (le bureau peut l'agrandir) ; 56 pixels tant que les polices ne sont pas créées. Les lignes
+        identiques sur toute la vue (2.15) ne sont pas répétées : la carte est plus basse."""
         if not hasattr(self, "font_small"):
             return 56
-        return (px(8) + self.font.metrics("linespace") + 2 * self.font_small.metrics("linespace") + px(2)
-                + px(12))
+        h = px(8) + px(2) + px(12) + self.font_small.metrics("linespace")
+        if "label" not in hide:
+            h += self.font.metrics("linespace")
+        if "date" not in hide:
+            h += self.font_small.metrics("linespace")
+        return h
+
+    def _caption_mode(self) -> frozenset:
+        """Lignes de légende identiques sur toutes les vignettes chargées (titre, jour)."""
+        photos = [p for p in self.page_photos if p is not None]
+        if self.view.kind == "timeline" or len(photos) < 6:
+            return frozenset()
+        hide = set()
+        first = photos[0]
+        if first.label and all(p.label == first.label for p in photos):
+            hide.add("label")
+        d0 = format_date(first.date, with_time=False) if first.date is not None else None
+        if d0 and all(p.date is not None and format_date(p.date, with_time=False) == d0 for p in photos):
+            hide.add("date")
+        return frozenset(hide)
+
+    def _update_common_label(self) -> None:
+        parts = []
+        if self.page_photos and self.view.kind != "timeline":
+            p = next((ph for ph in self.page_photos if ph is not None), None)
+            if p is not None:
+                if "label" in self._cap_hide:
+                    parts.append(f"« {p.label} »")
+                if "date" in self._cap_hide:
+                    parts.append(format_date(p.date, with_time=False))
+        if parts:
+            self.common_label.config(text="Toutes les photos : " + " · ".join(parts)
+                                     + " (non répété sous les vignettes)")
+            if not self.common_label.winfo_ismapped():
+                self.common_label.pack(anchor="w", pady=(2, 0))
+        else:
+            self.common_label.pack_forget()
 
     def set_thumb_size(self, size: int, reload: bool = True) -> None:
         size = max(100, min(400, int(size)))
@@ -9879,6 +9958,13 @@ class MainWindow:
             img.alpha_composite(draw_icon("check", 14, "#FFFFFF"), (6, 6))
             return img
         return self._custom("badge:check", build)
+
+    def badge_uncheck(self):
+        """Case ronde vide (survol) : cliquer sélectionne la photo."""
+        def build():
+            return rounded_image(26, 26, 13, "#10141B", "#FFFFFF", 2, fill_alpha=80, shadow=("#000000", 50, 1.5),
+                                 inset=2)
+        return self._custom("badge:uncheck", build)
 
     def play_overlay(self):
         """Grand bouton « lire » posé sur l'aperçu d'une vidéo dans la visionneuse (2.8)."""
@@ -9976,7 +10062,9 @@ class MainWindow:
             elif isinstance(w, tk.Toplevel):
                 w.configure(bg=COLORS["panel"])
             elif isinstance(w, tk.Frame):
-                w.configure(bg=COLORS["separator"])
+                w.configure(bg=COLORS["panel"] if getattr(w, "_panel", False) else COLORS["separator"])
+            elif isinstance(w, tk.Label) and getattr(w, "_panel", False):
+                w.configure(bg=COLORS["panel"])
         except tk.TclError:
             pass
 
@@ -10107,6 +10195,7 @@ class MainWindow:
             root.bind(seq, lambda e, a=action: self._grid_shortcut(a))
         root.bind_all("<Control-f>", lambda e: self.search_entry.focus_set())
         root.bind_all("<Control-F>", lambda e: self.open_advanced_search())
+        root.bind("<space>", self._quick_look)
         root.bind("<Control-a>", lambda e: self.select_page())
         root.bind("<Escape>", self.clear_selection)
         root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -10142,14 +10231,13 @@ class MainWindow:
             b._labels = (label, short)
             self.mode_buttons[mode] = b
 
-        self.btn_open_lib = ttk.Button(top_left, text="Ouvrir une bibliothèque…", image=ic.get("album", 16),
-                                       compound="left", style="Ghost.TButton", command=self.open_library_dialog)
-        self.btn_open_lib.pack(side="left", padx=(SPACE_M, 0))
-        Tooltip(self.btn_open_lib, "Ouvrir une bibliothèque iPhoto ou Photos (Ctrl+O)")
-        self.btn_open_dir = ttk.Button(top_left, text="Ouvrir un dossier…", image=ic.get("folder_open", 16),
-                                       compound="left", style="Ghost.TButton", command=self.open_folder_dialog)
-        self.btn_open_dir.pack(side="left", padx=(2, 0))
-        Tooltip(self.btn_open_dir, "Explorer les images d'un dossier (Ctrl+Maj+O)")
+        # 2.15 : un seul bouton « Ouvrir ▾ » (bibliothèque, dossier, bibliothèques récentes)
+        self.btn_open = ttk.Button(top_left, text="Ouvrir ▾", image=ic.get("folder_open", 16),
+                                   compound="left", style="Ghost.TButton")
+        self.btn_open.configure(command=lambda: self._post_open_menu(self.btn_open))
+        self.btn_open.pack(side="left", padx=(SPACE_M, 0))
+        Tooltip(self.btn_open, "Ouvrir une bibliothèque iPhoto ou Photos (Ctrl+O) ou un dossier d'images "
+                "(Ctrl+Maj+O)")
 
         self.btn_theme = ttk.Button(top, image=ic.get("sun" if self.settings.theme == "dark" else "moon", 18),
                                     style="Icon.TButton", command=self.toggle_theme)
@@ -10200,9 +10288,12 @@ class MainWindow:
         ttk.Separator(root, orient="horizontal").pack(side="bottom", fill="x")
         self.status_var = tk.StringVar(value="")
         ro = ttk.Label(status_bar, text="Lecture seule", image=ic.get("lock", 12, "muted"), compound="left",
-                       style="StatusIcon.TLabel", padding=(SPACE_S, 4))
+                       style="StatusIcon.TLabel", padding=(SPACE_S, 4), cursor="hand2")
         ro.pack(side="right")
-        Tooltip(ro, "Les bibliothèques et les dossiers consultés ne sont jamais modifiés.")
+        ro.bind("<Button-1>", lambda e: self.explain_read_only())
+        self.ro_label = ro
+        self.ro_tip = Tooltip(ro, "Les bibliothèques et les dossiers consultés ne sont jamais modifiés — "
+                              "cliquez pour le détail.")
         self._thumb_job = None
         self.thumb_label = ttk.Label(status_bar, text=f"{self.thumb} px", style="Status.TLabel", width=6)
         self.thumb_label.pack(side="right", padx=(0, SPACE_M))
@@ -10226,6 +10317,33 @@ class MainWindow:
         left_pane = ttk.Frame(body, style="Panel.TFrame")
         sep = tk.Frame(left_pane, width=1, bg=COLORS["separator"])
         sep.pack(side="right", fill="y")
+        # 2.15 : fichiers introuvables en bas du panneau, avec leur nombre et les actions rapides
+        self.missing_bar = ttk.Frame(left_pane, style="Panel.TFrame", padding=(SPACE_L, SPACE_S, SPACE_S, SPACE_S))
+        mb_top = ttk.Frame(self.missing_bar, style="Panel.TFrame")
+        mb_top.pack(fill="x")
+        self.missing_icon = ttk.Label(mb_top, image=ic.get("warning", 16, "missing"), style="Panel.TLabel")
+        self.missing_icon.pack(side="left")
+        self.missing_text = tk.Label(mb_top, text="", bg=COLORS["panel"], fg=COLORS["missing"],
+                                     font=self.fonts["bold"], cursor="hand2", anchor="w")
+        self.missing_text._panel = True
+        self.missing_text.pack(side="left", padx=(SPACE_XS, 0), fill="x", expand=True)
+        self.missing_text.bind("<Button-1>", lambda e: self.show_missing_files())
+        self.missing_badge = tk.Label(mb_top, text="", bg=COLORS["missing"], fg="#FFFFFF", font=self.fonts["badge"],
+                                      padx=px(7), pady=0)
+        self.missing_badge.pack(side="right")
+        mb_act = ttk.Frame(self.missing_bar, style="Panel.TFrame")
+        mb_act.pack(fill="x", pady=(SPACE_XS, 0))
+        self.missing_btns = []
+        for text, cmd, tip in (("Afficher", lambda: self.show_missing_files(), "Afficher ces photos dans la grille"),
+                               ("Retrouver…", lambda: self.relocate_missing(),
+                                "Chercher les fichiers par nom dans un autre dossier ou disque (lecture seule)"),
+                               ("⋯", lambda: self._missing_menu(), "Revérifier, copier la liste…")):
+            b = ttk.Button(mb_act, text=text, style="Ghost.TButton", command=cmd)
+            b.pack(side="left", padx=(0, 2))
+            Tooltip(b, tip)
+            self.missing_btns.append(b)
+        self.missing_sep = tk.Frame(left_pane, height=1, bg=COLORS["separator"])
+        self._missing_check = None          # vérification en arrière-plan : (racine, thread, résultat)
         self.sidebar_caption = ttk.Label(left_pane, text="PHOTOTHÈQUE", style="Section.TLabel",
                                          padding=(SPACE_L, SPACE_M, SPACE_L, SPACE_XS))
         self.sidebar_caption.pack(side="top", fill="x")
@@ -10337,6 +10455,7 @@ class MainWindow:
         self.title_label.bind("<Button-1>", self._on_title_click)       # 2.11 : « Lieu : … » → carte
         self.subtitle_label = ttk.Label(left, text="", style="Subheading.TLabel")
         self.subtitle_label.pack(anchor="w", pady=(2, 0))
+        self.common_label = ttk.Label(left, text="", style="Subheading.TLabel")      # 2.15 : légende commune
 
         # Barre d'actions contextuelle (sélection multiple)
         self.selbar = ttk.Frame(content, style="Header.TFrame", padding=(SPACE_XL, 0, SPACE_L, SPACE_S))
@@ -10447,16 +10566,13 @@ class MainWindow:
                  "Recherche multicritère : dates, appareil, tags, notes, lieux… (Ctrl+Maj+F)"),
                 ("timeline", "Chronologie", "event", lambda: self._select_tree_entry("timeline"),
                  "Parcourir les photos par année, mois et jour"),
-                ("map", "Carte", "pin", self.open_map, "Carte des photos géolocalisées (fond OpenStreetMap)"),
+                ("map", "Carte", "pin", self.open_map, "Carte des photos géolocalisées (fond OpenStreetMap). "
+                 "Astuce : touche M sur une vignette ou dans la visionneuse → ses photos proches sur la carte"),
                 ("stats", "Statistiques|Stats", "chart", self.open_stats, "Répartitions par date, appareil, format…"),
             ]),
             ("Analyser", [
-                ("dups", "Doublons", "duplicate", self.find_duplicates,
-                 "Rechercher les doublons et photos proches (rien n'est supprimé)"),
-                ("compare", "Comparer", "compare", self.compare_selection,
-                 "Comparer les deux photos sélectionnées côte à côte"),
-                ("meta", "Analyser", "scan", self.analyze_metadata,
-                 "Lire les métadonnées EXIF et GPS des fichiers (index local)"),
+                ("audit", "Audit ▾|Audit", "scan", lambda: self._post_audit_menu(self.toolbar_buttons["audit"]),
+                 "Doublons, comparaison, analyse des métadonnées, fichiers introuvables"),
             ]),
             ("Partager", [
                 ("slideshow", "Diaporama", "play", self.start_slideshow,
@@ -10514,6 +10630,62 @@ class MainWindow:
             self.toolbar.pack_forget()
             self.toolbar_sep.pack_forget()
 
+    def _popup_under(self, menu: tk.Menu, widget) -> None:
+        try:
+            menu.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height())
+        finally:
+            menu.grab_release()
+
+    def _post_open_menu(self, widget) -> None:
+        m = tk.Menu(widget, tearoff=False)
+        m.add_command(label="  Une bibliothèque iPhoto ou Photos…", accelerator="Ctrl+O",
+                      command=self.open_library_dialog, image=self.icons.get("album", 16), compound="left")
+        m.add_command(label="  Un dossier d'images…", accelerator="Ctrl+Maj+O", command=self.open_folder_dialog,
+                      image=self.icons.get("folder_open", 16), compound="left")
+        recent = [r for r in (self.settings.recent or []) if r]
+        if recent:
+            m.add_separator()
+            m.add_command(label="Bibliothèques récentes", state="disabled")
+            for path in recent[:8]:
+                label = os.path.basename(path) or path
+                mark = "✓ " if path == self.library.root and self.mode == MODE_LIBRARY else "   "
+                m.add_command(label=f"{mark}{label}   —   {os.path.dirname(path)}",
+                              command=lambda pth=path: self.switch_library(pth))
+        self._popup_under(m, widget)
+
+    def _post_audit_menu(self, widget) -> None:
+        coll = self.mode == MODE_COLLECTIONS
+        m = tk.Menu(widget, tearoff=False)
+        m.add_command(label="  Doublons et photos proches…", command=self.find_duplicates,
+                      image=self.icons.get("duplicate", 16), compound="left")
+        m.add_command(label="  Comparer les deux photos sélectionnées", command=self.compare_selection,
+                      image=self.icons.get("compare", 16), compound="left",
+                      state="normal" if len(self.selection) == 2 else "disabled")
+        m.add_command(label="  Analyser les métadonnées (EXIF, GPS)", command=self.analyze_metadata,
+                      image=self.icons.get("scan", 16), compound="left", state="disabled" if coll else "normal")
+        m.add_separator()
+        lib = self.mode == MODE_LIBRARY
+        m.add_command(label="  Fichiers introuvables", command=self.show_missing_files,
+                      image=self.icons.get("warning", 16, "missing"), compound="left",
+                      state="normal" if lib else "disabled")
+        m.add_command(label="  Retrouver les fichiers introuvables…", command=self.relocate_missing,
+                      image=self.icons.get("search", 16), compound="left", state="normal" if lib else "disabled")
+        self._popup_under(m, widget)
+
+    def _update_basket_count(self) -> None:
+        """Nombre de photos du panier sur le bouton de la barre d'outils (sans créer le panier)."""
+        b = getattr(self, "toolbar_buttons", {}).get("basket")
+        if b is None:
+            return
+        try:
+            bk = next((a for a in self.collections.albums("basket")), None)
+            n = bk.count if bk is not None else 0
+        except (sqlite3.Error, AttributeError):
+            n = 0
+        b._labels = (f"Panier · {format_count(n)}", f"Panier {format_count(n)}") if n else ("Panier", "Panier")
+        lvl = getattr(self, "_toolbar_level", 0)
+        b.configure(text=b._labels[0] if lvl == 0 else b._labels[1])
+
     def toolbar_basket(self) -> None:
         if self.selection:
             self.add_to_basket()
@@ -10531,10 +10703,12 @@ class MainWindow:
         if not hasattr(self, "toolbar_buttons"):
             return
         lib = self.mode == MODE_LIBRARY
-        state = {"apple": lib, "timeline": self.mode != MODE_COLLECTIONS,
-                 "meta": self.mode != MODE_COLLECTIONS, "map": self.mode != MODE_COLLECTIONS}
+        state = {"apple": lib, "timeline": self.mode != MODE_COLLECTIONS, "map": self.mode != MODE_COLLECTIONS}
         for key, b in self.toolbar_buttons.items():
             b.state(["!disabled"] if state.get(key, True) else ["disabled"])
+        self._update_basket_count()
+        self._update_ro_label()
+        self._update_missing_bar()
 
     def _layout_toolbar(self, width: int) -> None:
         """Choisit la forme la plus riche qui tient dans la largeur : icône + libellé, icône + libellé court,
@@ -10575,9 +10749,7 @@ class MainWindow:
         for b in self.mode_buttons.values():
             b.configure(text=b._labels[0] if level == 0 else b._labels[1])
         self.btn_home.configure(compound="left" if level < 2 else "image")
-        for b in (self.btn_open_lib, self.btn_open_dir):
-            b.configure(compound="left" if level == 0 else "image",
-                        style="Ghost.TButton" if level == 0 else "Icon.TButton")
+        self.btn_open.configure(text="Ouvrir ▾" if level < 2 else "▾", compound="left")
         self.brand_label.pack_forget() if level == 2 else self.brand_label.pack(side="left", padx=(SPACE_S, 0))
         self.search_entry.configure(width={0: 28, 1: 22, 2: 10}[level]
                                     + (6 if self.mode == MODE_FOLDER else 0))
@@ -10725,6 +10897,9 @@ class MainWindow:
         self._disk_ok = None
         self._adv_views = {}
         self._missing_count = self._missing_ids = None
+        if self._missing_check is not None:
+            self._missing_check[2]["stop"] = True
+        self._missing_check = None
         self._rebuild_recent_menu()
         self._update_title()
         self.search_var.set("")
@@ -11669,6 +11844,7 @@ class MainWindow:
     def _on_grid_scroll(self, first: str, last: str) -> None:
         self._grid_sb.set(first, last)
         self._hide_tile_tip()
+        self._show_scroll_pos(float(first), float(last))
         if not self._continuous() or not self.page_photos:
             return
         if float(last) > 0.85 and len(self.page_photos) < self.total and not self._more_job:
@@ -11676,6 +11852,38 @@ class MainWindow:
         if self._visible_job:
             self.root.after_cancel(self._visible_job)
         self._visible_job = self.root.after(80, self._request_visible)
+
+    def _show_scroll_pos(self, first: float, last: float) -> None:
+        """Pastille près de la barre de défilement : mois et année de la première photo visible, rang."""
+        if (not self._continuous() or not self.page_photos or self.view.kind == "timeline"
+                or (first <= 0.0 and last >= 1.0)):
+            return
+        pill = getattr(self, "scroll_pill", None)
+        if pill is None:
+            pill = self.scroll_pill = tk.Label(self.grid_frame, bg="#10141B", fg="#FFFFFF", font=self.fonts["small_bold"],
+                                               padx=px(10), pady=px(3))
+        cols = self._columns()
+        i = min(len(self.page_photos) - 1, max(0, int(self.canvas.canvasy(0) // max(1, self.tile_h)) * cols))
+        p = self.page_photos[i]
+        when = ""
+        if p is not None and p.date is not None:
+            dt = timer_interval_to_datetime(p.date)
+            if dt is not None:
+                when = f"{tl.MONTHS_FR[dt.month - 1].capitalize()} {dt.year}   ·   "
+        pill.config(text=f"{when}{format_count(i + 1)} / {format_count(self.total)}")
+        h = max(1, self.grid_frame.winfo_height())
+        y = int(h * (first + last) / 2)
+        pill.place(relx=1.0, x=-px(26), y=max(px(14), min(h - px(14), y)), anchor="e")
+        pill.lift()
+        if self._pos_job is not None:
+            self.root.after_cancel(self._pos_job)
+        self._pos_job = self.root.after(1200, self._hide_scroll_pos)
+
+    def _hide_scroll_pos(self) -> None:
+        self._pos_job = None
+        pill = getattr(self, "scroll_pill", None)
+        if pill is not None:
+            pill.place_forget()
 
     def _load_more(self) -> None:
         self._more_job = None
@@ -11687,8 +11895,13 @@ class MainWindow:
         except sqlite3.Error:
             return
         self.page_photos.extend(more)
-        for i in range(start, len(self.page_photos)):
-            self._draw_tile(i, self.page_photos[i])
+        if self._caption_mode() != self._cap_hide:          # la légende commune ne l'est plus : tout redessiner
+            y = self.canvas.yview()[0]
+            self._layout()
+            self.canvas.yview_moveto(y)
+        else:
+            for i in range(start, len(self.page_photos)):
+                self._draw_tile(i, self.page_photos[i])
         rows = (len(self.page_photos) + self._columns() - 1) // self._columns()
         self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), rows * self.tile_h + 16))
         self._update_nav()
@@ -11751,6 +11964,9 @@ class MainWindow:
         self.tile_images.clear()    # libère les images de la page précédente
         self.page_photos = []
         self.hover_index = None
+        self._hot = {}
+        if hasattr(self, "common_label"):
+            self.common_label.pack_forget()
         self._requested = set()
 
     def load_page(self, message: str = "") -> None:
@@ -11816,6 +12032,10 @@ class MainWindow:
         """Dessine (ou redessine) toutes les vignettes de la page."""
         self._layout_job = None
         self.canvas.delete("all")
+        self._hot = {}
+        self._cap_hide = self._caption_mode()
+        self.tile_h = self.thumb + 12 + self._caption_height(self._cap_hide)
+        self._update_common_label()
         if not self.page_photos:
             return
         for i, p in enumerate(self.page_photos):
@@ -11869,14 +12089,18 @@ class MainWindow:
                 c.create_text(cx, cy + 20, text=label, fill=COLORS["muted"], font=self.font_small,
                               justify="center", tags=(tag,))
         bx0, by0, bx1, by1 = img_box
-        # Badges sur la photo : vidéo (haut gauche), note (haut droite), favori (bas droite)
+        # Pastilles (2.15) : case de sélection (haut gauche, au survol ou en sélection), note (haut droite),
+        # format VIDÉO / RAW / RAW+JPG et position GPS (bas gauche), favori (bas droite, cliquable au survol)
+        hot = []
+        hover = (i == self.hover_index)
         ph = max(20, self.font_badge.metrics("linespace") + 4)        # hauteur des pastilles (2.9.1)
-        if p.is_video:
-            w = self.font_badge.measure("VIDÉO") + 30
-            c.create_image(bx0 + 6, by0 + 6, image=self.pill_image(w, ph), anchor="nw", tags=(tag,))
-            c.create_image(bx0 + 15, by0 + 6 + ph // 2, image=self.icons.get("play", 10, "white"), tags=(tag,))
-            c.create_text(bx0 + 24, by0 + 6 + ph // 2, text="VIDÉO", fill="#FFFFFF", font=self.font_badge, anchor="w",
-                          tags=(tag,))
+        selected = bool(self.selection) and self.is_selected(p)
+        if selected:
+            c.create_image(bx0 + 4, by0 + 4, image=self.badge_check(), anchor="nw", tags=(tag,))
+        elif hover or self.selection:
+            c.create_image(bx0 + 4, by0 + 4, image=self.badge_uncheck(), anchor="nw", tags=(tag,))
+        if selected or hover or self.selection:
+            hot.append((bx0, by0, bx0 + 34, by0 + 34, "check"))
         if p.rating:
             stars = "★" * min(p.rating, 5)
             w = self.font_small.measure(stars) + 14
@@ -11884,36 +12108,107 @@ class MainWindow:
             c.create_image(bx1 - 6, by0 + 6, image=self.pill_image(w, sh), anchor="ne", tags=(tag,))
             c.create_text(bx1 - 6 - w // 2, by0 + 6 + sh // 2, text=stars, fill=COLORS["star"], font=self.font_small,
                           tags=(tag,))
-        if self.selection and self.is_selected(p):
-            c.create_image(bx0 + 4, by1 - 4, image=self.badge_check(), anchor="sw", tags=(tag,))
-        if self.is_favorite(p):
-            c.create_image(bx1 - 4, by1 - 4, image=self.badge_image("heart_fill", "favorite"), anchor="se",
-                           tags=(tag,))
+        lx = bx0 + 6
+        ly = by1 - 6 - ph
+        fmt = "VIDÉO" if p.is_video else self._format_badge(p)
+        if fmt:
+            icon_w = 18 if p.is_video else 0
+            w = self.font_badge.measure(fmt) + 16 + icon_w
+            c.create_image(lx, ly, image=self.pill_image(w, ph), anchor="nw", tags=(tag,))
+            if p.is_video:
+                c.create_image(lx + 11, ly + ph // 2, image=self.icons.get("play", 10, "white"), tags=(tag,))
+            c.create_text(lx + 8 + icon_w, ly + ph // 2, text=fmt, fill="#FFFFFF", font=self.font_badge, anchor="w",
+                          tags=(tag,))
+            lx += w + 4
+        has_gps = self._has_gps(p)
+        if hover or has_gps:
+            label = "M" if hover else ""
+            w = ph + (self.font_badge.measure(label) + 6 if label else 0)
+            col = COLORS["accent_fill"] if hover else "#10141B"
+            c.create_image(lx, ly, image=self.pill_image(w, ph, col, 210 if hover else 170), anchor="nw", tags=(tag,))
+            c.create_image(lx + ph // 2, ly + ph // 2, image=self.icons.get("pin", 11, "white"), tags=(tag,))
+            if label:
+                c.create_text(lx + ph - 2, ly + ph // 2, text=label, fill="#FFFFFF", font=self.font_badge, anchor="w",
+                              tags=(tag,))
+            if hover:
+                hot.append((lx - 2, ly - 2, lx + w + 2, ly + ph + 2, "map"))
+        fav = self.is_favorite(p)
+        if fav or hover:
+            c.create_image(bx1 - 4, by1 - 4, image=self.badge_image("heart_fill" if fav else "heart",
+                                                                    "favorite" if fav else "muted"),
+                           anchor="se", tags=(tag,))
+            if hover:
+                hot.append((bx1 - 32, by1 - 32, bx1, by1, "fav"))
+        self._hot[i] = hot
         if isinstance(state, dict) and state.get("exists") is False:
             text = "Fichier introuvable"
             w = self.font_badge.measure(text) + 34
             mh = max(22, ph + 2)
-            c.create_image(cx, wy + self.thumb - 6, image=self.pill_image(w, mh, COLORS["missing"], 235),
-                           anchor="s", tags=(tag,))
-            c.create_image(cx - w // 2 + 14, wy + self.thumb - 6 - mh // 2, image=self.icons.get("warning", 12, "white"),
-                           tags=(tag,))
-            c.create_text(cx - w // 2 + 24, wy + self.thumb - 6 - mh // 2, text=text, fill="#FFFFFF",
-                          font=self.font_badge, anchor="w", tags=(tag,))
-        # Légende
-        # Légende sur trois lignes (2.9.1) : titre, date, nom du fichier ; hauteurs mesurées sur le texte
+            my = wy + self.thumb // 2 + mh // 2
+            c.create_image(cx, my, image=self.pill_image(w, mh, COLORS["missing"], 235), anchor="s", tags=(tag,))
+            c.create_image(cx - w // 2 + 14, my - mh // 2, image=self.icons.get("warning", 12, "white"), tags=(tag,))
+            c.create_text(cx - w // 2 + 24, my - mh // 2, text=text, fill="#FFFFFF", font=self.font_badge, anchor="w",
+                          tags=(tag,))
+        # Légende (2.9.1, allégée en 2.15) : titre, date, fichier ; les lignes communes à toute la vue sont omises
         text_w = self.tile_w - 28
         ty = wy + self.thumb + px(8)
-        l1, l2 = self.font.metrics("linespace"), self.font_small.metrics("linespace")
-        c.create_text(x + 14, ty, text=self._truncate(p.label, self.font, text_w), anchor="nw",
-                      fill=COLORS["text"], font=self.font, tags=(tag,))
-        date = format_date(p.date, with_time=False) if p.date is not None else ""
+        hide = self._cap_hide
         third = p.filename if (p.filename and p.label != p.filename) else ""
         if p.source == "folder" and p.size:
             third = (third + "  ·  " if third else "") + format_size(p.size)
-        for k, line in enumerate((date, third)):
+        if "label" not in hide:
+            c.create_text(x + 14, ty, text=self._truncate(p.label, self.font, text_w), anchor="nw",
+                          fill=COLORS["text"], font=self.font, tags=(tag,))
+            ty += self.font.metrics("linespace") + px(2)
+        lines = []
+        if "date" not in hide:
+            lines.append(format_date(p.date, with_time=False) if p.date is not None else "")
+        lines.append(third)
+        l2 = self.font_small.metrics("linespace")
+        for k, line in enumerate(lines):
             if line:
-                c.create_text(x + 14, ty + l1 + px(2) + k * l2, text=self._truncate(line, self.font_small, text_w),
+                c.create_text(x + 14, ty + k * l2, text=self._truncate(line, self.font_small, text_w),
                               anchor="nw", fill=COLORS["muted"], font=self.font_small, tags=(tag,))
+
+    def _format_badge(self, p: Photo) -> str:
+        """« RAW », « RAW+JPG » (original RAW et version JPEG dans la bibliothèque), ou rien."""
+        img, orig = file_ext(p.image_path), file_ext(p.original_path)
+        if orig in RAW_EXTS and img and img not in RAW_EXTS:
+            return "RAW+JPG" if img in (".jpg", ".jpeg") else f"RAW+{img[1:].upper()}"
+        if img in RAW_EXTS or orig in RAW_EXTS:
+            return "RAW"
+        return ""
+
+    def _gps_keys(self) -> set:
+        """Clés des photos géolocalisées (index des métadonnées, et base Photos) ; relu si l'index change."""
+        if self.mode == MODE_COLLECTIONS or self.photos is None:
+            return set()
+        path = self.meta_path()
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            mtime = None
+        cache = self._gps_cache
+        if cache is not None and cache[0] == path and cache[1] == mtime:
+            return cache[2]
+        keys: set = set()
+        if mtime is not None:
+            try:
+                con = self.meta_index().connect()
+                keys = {r[0] for r in con.execute("SELECT key FROM photo_meta WHERE gps_lat IS NOT NULL")}
+                con.close()
+            except sqlite3.Error:
+                keys = set()
+        if self.mode == MODE_LIBRARY:
+            keys |= {k for k, *_rest in self.library_gps()}
+        self._gps_cache = (path, mtime, keys)
+        return keys
+
+    def _has_gps(self, p: Photo) -> bool:
+        try:
+            return self.meta_key(p) in self._gps_keys()
+        except (sqlite3.Error, OSError, AttributeError):
+            return False
 
     def _redraw_tile(self, i: int) -> None:
         if 0 <= i < len(self.page_photos):
@@ -12008,6 +12303,10 @@ class MainWindow:
         state = self.tile_images.get(i)
         if isinstance(state, dict) and state.get("exists") is False:
             lines.append(("⚠ Fichier introuvable sur le disque", "base", "missing"))
+        fmt = self._format_badge(p)
+        if fmt:
+            lines.append((f"Format : {fmt}", "small", "muted"))
+        lines.append(("M : sur la carte  ·  Espace : aperçu  ·  F : favori  ·  clic droit : plus", "small", "accent"))
         return lines
 
     def _show_tile_tip(self, i: int) -> None:
@@ -12044,10 +12343,16 @@ class MainWindow:
         self._hide_tile_tip()
         old = self.hover_index
         self.hover_index = i
-        if old is not None:
-            self.canvas.itemconfigure(f"bg{old}", image=self.card_image(self._tile_look(old)))
+        if self.view.kind != "timeline":
+            for k in (old, i):
+                if k is not None:
+                    self._redraw_tile(k)
+        else:
+            if old is not None:
+                self.canvas.itemconfigure(f"bg{old}", image=self.card_image(self._tile_look(old)))
+            if i is not None:
+                self.canvas.itemconfigure(f"bg{i}", image=self.card_image(self._tile_look(i)))
         if i is not None:
-            self.canvas.itemconfigure(f"bg{i}", image=self.card_image(self._tile_look(i)))
             if self.view.kind == "timeline":
                 per = self.periods[i] if i < len(self.periods) else None
                 if per is not None:
@@ -12068,6 +12373,7 @@ class MainWindow:
                 if isinstance(state, dict) and state.get("status") == "error":
                     parts.append("⚠ image illisible")
                 parts += self._annotation_parts(p)
+                parts.append(self.HOVER_KEYS)
                 self.status_var.set("   ·   ".join(parts))
                 self.canvas.configure(cursor="hand2")
                 return
@@ -12082,8 +12388,11 @@ class MainWindow:
             if isinstance(state, dict) and state.get("exists") is False:
                 parts.append("⚠ fichier introuvable")
             parts += self._annotation_parts(p)
+            parts.append(self.HOVER_KEYS)
             self.status_var.set("   ·   ".join(parts))
         self.canvas.configure(cursor="hand2" if i is not None else "")
+
+    HOVER_KEYS = "M : photos proches sur la carte   ·   Espace : aperçu plein écran   ·   F : favori"
 
     def _tile_look(self, i: int) -> str:
         if self.current_index == self.page_no * PAGE_SIZE + i:
@@ -12119,6 +12428,18 @@ class MainWindow:
             if i < len(self.periods):
                 self.open_period(self.periods[i])
             return
+        cx, cy = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+        for x0, y0, x1, y1, action in self._hot.get(i, ()):
+            if x0 <= cx <= x1 and y0 <= cy <= y1:
+                p = self.page_photos[i]
+                if action == "check":
+                    self.toggle_select(i)
+                elif action == "fav":
+                    self.toggle_favorite(p)
+                    self._redraw_tile(i)
+                elif action == "map":
+                    self.map_around(p)
+                return
         if event.state & 0x0004:          # Ctrl+clic : (dé)sélectionner
             self.toggle_select(i)
             return
@@ -12405,6 +12726,7 @@ class MainWindow:
         if self.mode == MODE_LIBRARY:
             if t.exists("missing"):
                 t.delete("missing")
+            self.root.after_idle(self._update_missing_bar)
             t.insert("", "end", iid="missing", text=" Fichiers introuvables",
                      values=(format_count(self._missing_count) if self._missing_count is not None else "",),
                      tags=("section",), image=self.icons.get("warning", 16, "missing"))
@@ -12780,6 +13102,21 @@ class MainWindow:
             return self.page_photos[self.hover_index]
         return None
 
+    def _quick_look(self, _event=None):
+        """Espace : la photo survolée en plein écran ; Espace ou Échap referme l'aperçu."""
+        if self._focus_in_entry() or self.view.kind == "timeline":
+            return None
+        i = self.hover_index
+        if i is None or i >= len(self.page_photos) or self.page_photos[i] is None:
+            self._set_status("Placez le pointeur sur une vignette, puis Espace pour l'afficher en plein écran.")
+            return "break"
+        self.open_viewer(self.page_no * PAGE_SIZE + i)
+        if self.viewer is not None and self.viewer.win.winfo_exists():
+            self.viewer.quick = True
+            self.viewer.set_fullscreen(True)
+            self.viewer.win.focus_force()
+        return "break"
+
     def _grid_shortcut(self, action: str) -> None:
         """Raccourcis de la fenêtre principale : ils portent sur la vignette survolée."""
         if self._focus_in_entry():
@@ -13097,6 +13434,7 @@ class MainWindow:
             return
         self._set_status(f"{plural(n, 'photo ajoutée', 'photos ajoutées')} au panier d'export "
                          f"({plural(total, 'photo')} au total) — Collections › Panier pour tout copier.")
+        self._update_basket_count()
         if self.mode == MODE_COLLECTIONS:
             self._populate_ctree()
 
@@ -13472,10 +13810,241 @@ class MainWindow:
             self._missing_ids, self._missing_count = ids, len(ids)
             if self.tree.exists("missing"):
                 self.tree.set("missing", "n", format_count(len(ids)))
+            self._update_missing_bar()
             self._show_missing()
 
         TaskDialog(self, self.root, "Fichiers introuvables", "Vérification de la présence des fichiers (lecture seule)",
                    work, done, icon="warning")
+
+    # bandeau du panneau latéral (2.15)
+    def _update_missing_bar(self) -> None:
+        bar = getattr(self, "missing_bar", None)
+        if bar is None:
+            return
+        lib_mode = self.mode == MODE_LIBRARY and not self.home_visible and self.photos is not None
+        n = self._missing_count
+        if not lib_mode or n == 0:
+            bar.pack_forget()
+            self.missing_sep.pack_forget()
+            return
+        self.missing_badge.configure(bg=COLORS["missing"])
+        if n is None:
+            self._start_missing_check()
+            self.missing_text.config(text="Vérification des fichiers…", fg=COLORS["muted"])
+            self.missing_badge.pack_forget()
+            for b in self.missing_btns[:2]:
+                b.state(["disabled"])
+        else:
+            self.missing_text.config(text="Fichiers introuvables", fg=COLORS["missing"])
+            self.missing_badge.config(text=format_count(n))
+            self.missing_badge.pack(side="right")
+            for b in self.missing_btns[:2]:
+                b.state(["!disabled"])
+        if not bar.winfo_ismapped():
+            bar.pack(side="bottom", fill="x")
+            self.missing_sep.pack(side="bottom", fill="x")
+
+    def _start_missing_check(self) -> None:
+        """Compte les fichiers introuvables en arrière-plan (stat seulement), une fois par bibliothèque."""
+        root = self.library.root
+        if self._missing_check is not None and self._missing_check[0] == root:
+            return
+        if not self.library.is_available():
+            return
+        index_path, lib = self.cache.index_path, self.library
+        result: dict = {}
+
+        def work():
+            try:
+                con = sqlite3.connect(osutil.sqlite_uri(index_path), uri=True)
+                con.row_factory = sqlite3.Row
+                try:
+                    out = []
+                    for r in mdlib.iter_rows(con, f"SELECT {PhotoManager.COLUMNS} FROM photos p ORDER BY p.id"):
+                        if result.get("stop"):
+                            return
+                        ph = PhotoManager._photo(r)
+                        if not lib.original_exists(ph) and not lib.find_display_file(ph, for_thumbnail=False)[0]:
+                            out.append(ph.id)
+                    result["ids"] = out
+                finally:
+                    con.close()
+            except (sqlite3.Error, OSError) as exc:
+                result["error"] = exc
+
+        th = threading.Thread(target=work, daemon=True, name="iphotor-introuvables")
+        self._missing_check = (root, th, result)
+        th.start()
+        self.root.after(500, self._poll_missing_check)
+
+    def _poll_missing_check(self) -> None:
+        chk = self._missing_check
+        if chk is None:
+            return
+        root, th, result = chk
+        if th.is_alive():
+            self.root.after(500, self._poll_missing_check)
+            return
+        if root != self.library.root or "ids" not in result:
+            return
+        if self._missing_ids is None:
+            self._missing_ids, self._missing_count = result["ids"], len(result["ids"])
+            if self.tree.exists("missing"):
+                self.tree.set("missing", "n", format_count(self._missing_count))
+        self._update_missing_bar()
+
+    def _missing_menu(self) -> None:
+        m = tk.Menu(self.root, tearoff=False)
+        m.add_command(label="  Revérifier la présence des fichiers", command=lambda: self.show_missing_files(True))
+        m.add_command(label="  Copier la liste des fichiers introuvables", command=self._copy_missing_list,
+                      state="normal" if self._missing_ids else "disabled")
+        m.add_separator()
+        m.add_command(label="  Pourquoi iphotor ne les supprime pas…", command=self.explain_read_only)
+        self._popup_under(m, self.missing_btns[2])
+
+    def relocate_missing(self) -> None:
+        """Cherche les fichiers introuvables, par nom (et taille si connue), dans un dossier choisi ; les
+        fichiers retrouvés sont rassemblés dans un album virtuel (références). Rien n'est modifié."""
+        if self.mode != MODE_LIBRARY or self.photos is None:
+            return
+        if self._missing_ids is None:
+            self.show_missing_files(True)
+            return
+        if not self._missing_ids:
+            messagebox.showinfo("Retrouver", "Tous les fichiers de la bibliothèque sont présents.", parent=self.root)
+            return
+        folder = filedialog.askdirectory(parent=self.root, mustexist=True,
+                                         title=f"Dossier ou disque où chercher les {len(self._missing_ids)} "
+                                               "fichier(s) introuvable(s)")
+        if not folder:
+            return
+        wanted = []
+        for pid in self._missing_ids:
+            ph = self.photos.get(pid)
+            if ph is None:
+                continue
+            names = {os.path.basename(x).lower() for x in (ph.filename, ph.original_path, ph.image_path) if x}
+            wanted.append((ph, names))
+
+        def work(task):
+            task.text = "Inventaire du dossier (lecture seule)…"
+            by_name: dict = {}
+            for dirpath, dirnames, files in os.walk(folder):
+                if task.cancel.is_set():
+                    return None
+                dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+                for f in files:
+                    by_name.setdefault(f.lower(), []).append(os.path.join(dirpath, f))
+                task.done += 1
+                if task.done % 50 == 0:
+                    task.text = f"{format_count(len(by_name))} fichiers inventoriés…"
+            found = []
+            for ph, names in wanted:
+                hits = [h for n in names for h in by_name.get(n, [])]
+                if not hits:
+                    continue
+                if ph.size:
+                    same = [h for h in hits if os.path.getsize(h) == ph.size]
+                    hits = same or hits
+                found.append((ph, hits[0]))
+            return found
+
+        def done(found, error):
+            if error is not None:
+                messagebox.showerror("Retrouver", str(error), parent=self.root)
+                return
+            if found is None:
+                self._set_status("Recherche annulée.")
+                return
+            if not found:
+                messagebox.showinfo("Retrouver", f"Aucun des {len(wanted)} fichiers introuvables n'a été trouvé "
+                                    f"dans\n{folder}", parent=self.root)
+                return
+            name = f"Retrouvés — {os.path.basename(self.library.root)} — {time.strftime('%d/%m/%Y %H:%M')}"
+            try:
+                aid = self.collections.create(name)
+                refs = []
+                for ph, path in found:
+                    try:
+                        size = os.path.getsize(path)
+                    except OSError:
+                        size = 0
+                    refs.append({"scope": FILES_SCOPE, "key": path_key(path), "path": path,
+                                 "filename": os.path.basename(path), "size": size, "date": ph.date})
+                self.collections.add(aid, refs)
+            except (sqlite3.Error, OSError) as exc:
+                messagebox.showerror("Retrouver", str(exc), parent=self.root)
+                return
+            left = len(wanted) - len(found)
+            if messagebox.askyesno("Retrouver",
+                                   f"{plural(len(found), 'fichier retrouvé', 'fichiers retrouvés')} sur "
+                                   f"{len(wanted)}" + (f" ({left} toujours introuvable(s))" if left else "") +
+                                   f".\n\nIls sont rassemblés dans l'album virtuel « {name} » (Collections) : "
+                                   "de simples références, la bibliothèque n'est pas modifiée.\n\n"
+                                   "Ouvrir cet album maintenant ?", parent=self.root):
+                self.mode_var.set(MODE_COLLECTIONS)
+                self.set_mode(MODE_COLLECTIONS)
+                self._populate_ctree()
+                self.open_valbum(aid)
+            elif self.mode == MODE_COLLECTIONS:
+                self._populate_ctree()
+
+        TaskDialog(self, self.root, "Retrouver", "Recherche des fichiers introuvables par nom (lecture seule)",
+                   work, done, icon="search")
+
+    # lecture seule : pourquoi (2.15)
+    def _ro_reason(self) -> tuple[str, str]:
+        """(mot court, explication) pour la source affichée."""
+        if self.mode == MODE_FOLDER:
+            root = self.folder.root
+        elif self.mode == MODE_LIBRARY:
+            root = self.library.root
+        else:
+            root = ""
+        if not root or not os.path.exists(root):
+            return "par conception", ""
+        try:
+            if os.statvfs(root).f_flag & getattr(os, "ST_RDONLY", 1):
+                return "disque verrouillé", "le disque qui la contient est monté en lecture seule"
+        except (OSError, AttributeError):
+            pass
+        if not os.access(root, os.W_OK):
+            return "sans droit d'écriture", "votre compte n'a pas le droit d'y écrire"
+        return "par conception", "le disque est accessible en écriture, mais iphotor n'y écrit jamais"
+
+    def _update_ro_label(self) -> None:
+        lab = getattr(self, "ro_label", None)
+        if lab is None:
+            return
+        short, _long = self._ro_reason()
+        lab.configure(text=f"Lecture seule · {short}")
+
+    def explain_read_only(self) -> None:
+        short, why = self._ro_reason()
+        if self.mode == MODE_FOLDER:
+            what, root = "Dossier affiché", self.folder.root
+        elif self.mode == MODE_LIBRARY:
+            what, root = "Bibliothèque affichée", self.library.root
+        else:
+            what, root = "Collections", ""
+        rows = [("#", "Pourquoi"),
+                ("Principe", "iphotor est un explorateur : il ne modifie, ne déplace et ne supprime jamais vos "
+                             "photos ni vos bibliothèques. C'est voulu, pour qu'aucune fausse manœuvre ne puisse "
+                             "abîmer une photothèque ou une sauvegarde."),
+                ("#", "Source actuelle")]
+        if root:
+            rows += [(what, safe_text(root)), ("État", why or short)]
+        rows += [("#", "Ce qu'iphotor écrit (ses propres fichiers seulement)"),
+                 ("Index et miniatures", CACHE_DIR),
+                 ("Favoris, tags, notes", ANNOTATIONS_PATH),
+                 ("Réglages", CONFIG_PATH),
+                 ("Copies et exports", "uniquement dans le dossier de destination que vous choisissez"),
+                 ("#", "Interrupteur"),
+                 ("Mode écriture", "aucun : iphotor n'a pas de mode écriture. Pour corriger une bibliothèque "
+                                   "(supprimer, déplacer, renommer), utilisez iPhoto ou Photos ; iphotor peut vous "
+                                   "aider à préparer la liste (fichiers introuvables, doublons, panier).")]
+        InfoDialog(self, self.root, "Lecture seule", f"Lecture seule · {short}",
+                   "Ce qu'iphotor modifie, et ce qu'il ne modifie jamais.", rows, icon="lock")
 
     def _copy_missing_list(self) -> None:
         lines = []
@@ -13875,6 +14444,7 @@ class MainWindow:
 
     # -- collections (albums virtuels) --------------------------------------------------------
     def _populate_ctree(self) -> None:
+        self.root.after_idle(self._update_basket_count)
         t = self.ctree
         sel = t.selection()
         t.delete(*t.get_children())
@@ -15017,10 +15587,13 @@ class MainWindow:
             "Sur la vignette survolée (ou dans la visionneuse) :\n"
             "  Ctrl+C : copier l'image dans le presse-papiers\n  Ctrl+Maj+C : copier le chemin du fichier\n"
             "  Ctrl+S : copier vers un dossier\n  F : ajouter aux favoris / retirer\n  T : tags\n"
-            "  I : informations EXIF\n  Clic droit : menu de la photo\n\n"
+            "  I : informations EXIF\n  N : note\n  B : panier d'export\n"
+            "  M : photos proches sur la carte\n  Espace : aperçu plein écran (Espace ou Échap pour revenir)\n"
+            "  Clic droit : menu de la photo\n\n"
             "Visionneuse :\n"
             "  ← / → (ou Espace) : photo précédente / suivante\n  Début / Fin : première / dernière photo\n"
-            "  Échap : fermer",
+            "  R : tourner l'affichage d'un quart de tour (le fichier n'est pas modifié)\n"
+            "  F11 : plein écran\n  M : photos proches sur la carte\n  Échap : fermer",
             parent=self.root)
 
     def show_about(self) -> None:

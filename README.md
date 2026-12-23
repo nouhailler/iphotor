@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.14.0" src="https://img.shields.io/badge/version-2.14.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.15.0" src="https://img.shields.io/badge/version-2.15.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -37,7 +37,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.14.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.15.0**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -74,6 +74,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   chaque fenêtre s'ajuste à son contenu.
 - 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes, sans
   chevauchement ; une bulle au survol donne toutes les informations de la photo.
+- 🗂 **Écran principal allégé** (2.15.0) : menus *Ouvrir ▾* et *Audit ▾*, défilement continu,
+  pastilles RAW / GPS, commandes au survol (📍 M, favori, sélection), Espace en plein écran,
+  fichiers introuvables comptés et retrouvables, lecture seule expliquée.
 - 🧹 **Itinéraire nettoyé** (2.14.0) : tracé par arrêts, détail selon le zoom, puces J1…Jn, lecture
   du voyage, survol croisé carte ↔ vignettes, groupes plus discrets, fond atténué.
 - 🧭 **Itinéraire sur la carte** (2.13.0) : photos reliées dans l'ordre de prise de vue, une couleur
@@ -92,7 +95,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
 
 > [!WARNING]
-> La 2.14.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> La 2.15.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
 > couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.8 — plein écran, écrans HiDPI, vidéos
@@ -229,10 +232,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.14.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.15.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.14.0_all.deb
+sudo apt install ./iphotor_2.15.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -268,7 +271,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.14.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.15.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -368,16 +371,36 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   | 📁 *Dossiers* | les dossiers du disque où se trouvent les originaux | sous-dossiers ; un clic affiche les photos du dossier et de tous ses sous-dossiers ; une suite de dossiers uniques (`2017 › 07 › 14`) s'ouvre d'un seul clic |
   | ⚠ *Fichiers introuvables* | vérifie la présence de chaque fichier | — |
 
-- **Grille** : 100 vignettes par page maximum, boutons *Précédent / Suivant* (ou touches
-  Page préc. / Page suiv.). Un clic sur le numéro de page, ou Ctrl+G, permet d'aller
-  directement à une page ; Ctrl+Début et Ctrl+Fin vont à la première et à la dernière.
-  Sous chaque vignette : titre, date et nom du fichier, sur trois lignes. Au survol, une bulle
-  donne toutes les informations (date et heure, événement, note, tags, commentaire). Un bandeau rouge « Fichier introuvable » signale une photo absente
-  du disque ; un badge orange signale une vidéo.
+  En bas du panneau, un bandeau rouge donne le **nombre de fichiers introuvables** (vérifié en
+  arrière-plan à l'ouverture de la bibliothèque) avec *Afficher*, *Retrouver…* (recherche par nom
+  dans un autre dossier ou disque ; les fichiers retrouvés sont rassemblés dans un album virtuel,
+  la bibliothèque n'est pas modifiée) et *⋯* (revérifier, copier la liste).
+
+- **Grille** : défilement continu par défaut (2.15) ; en défilant, une pastille près de la
+  barre indique le mois, l'année et le rang de la première photo visible. La pagination par 100
+  reste disponible (*Affichage › Défilement continu* décoché) : boutons *Précédent / Suivant*,
+  Page préc. / Page suiv., Ctrl+G pour aller à une page, Ctrl+Début et Ctrl+Fin.
+  Sous chaque vignette : titre, date et nom du fichier ; une ligne identique pour toutes les
+  photos de la vue (même légende, même jour) n'est pas répétée mais indiquée une fois sous le
+  titre. Sur la photo : **VIDÉO**, **RAW** ou **RAW+JPG**, une épingle si elle est géolocalisée,
+  la note et le favori. **Au survol** : une case pour la sélectionner, un cœur pour le favori et
+  une pastille **📍 M** qui ouvre ses photos proches sur la carte ; la barre d'état rappelle les
+  touches (**M** carte, **Espace** aperçu plein écran, **F** favori). Une bulle donne toutes les
+  informations (date et heure, événement, note, tags, commentaire). Un bandeau rouge « Fichier
+  introuvable » signale une photo absente du disque.
+- **En-tête allégé** (2.15) : *Ouvrir ▾* regroupe bibliothèque, dossier et bibliothèques
+  récentes ; *Audit ▾* regroupe doublons, comparaison, analyse des métadonnées et fichiers
+  introuvables ; le bouton *Panier* affiche le nombre de photos du panier.
+- **Lecture seule** : la barre d'état dit pourquoi (*par conception*, *disque verrouillé* ou
+  *sans droit d'écriture*) ; un clic détaille ce qu'iphotor écrit (ses propres fichiers) et ce
+  qu'il ne modifie jamais. Il n'y a pas de mode écriture.
 - **Visionneuse** (clic sur une vignette) : photo ajustée à la fenêtre sans déformation,
   légende, commentaire, date, note, nom de fichier et événement. Une mention indique l'origine
   de l'image (version retouchée, rendu du RAW, aperçu intégré, miniature). Navigation ← / →,
   Début / Fin, Échap pour fermer. Elle parcourt toute la vue courante, pas seulement la page.
+  **R** tourne l'affichage d'un quart de tour (le fichier n'est pas modifié), **F11** passe en
+  plein écran ; ouverte par **Espace** depuis la grille, elle s'affiche en plein écran et Espace
+  la referme.
   **Vidéo** : un clic sur ▶ au centre de l'aperçu, ou la touche Entrée, la lit avec VLC s'il est
   installé, sinon avec le lecteur vidéo par défaut du système.
   **Photo introuvable** (disque débranché, fichier déplacé) : la vignette conservée par iphotor
@@ -698,7 +721,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.14.0 | ✅ publié dans la [release v2.14.0](../../releases) |
+| 🐧 Paquet Debian 2.15.0 | ✅ publié dans la [release v2.15.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -710,6 +733,7 @@ python3 video/capture/capturer.py
 | 🏘 Noms de lieux (pays › région › ville), retour après une photo | ⚠ publié en 2.12.0 pour essai, **pas encore essayé** |
 | 🧭 Itinéraire sur la carte, période au jour près | ⚠ publié en 2.13.0 pour essai, **pas encore essayé** |
 | 🧹 Itinéraire nettoyé, lecture, survol croisé | ⚠ publié en 2.14.0 pour essai, **pas encore essayé** |
+| 🗂 Écran principal allégé, pastilles, raccourcis | ⚠ publié en 2.15.0 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |

@@ -4,6 +4,48 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.15.0] — 2026-12-23
+
+Retour sur l'écran principal (capture de la recherche « Cáceres ») : en-tête chargé, pagination,
+légendes répétées, raccourcis peu visibles, touche M à faire connaître.
+
+### Modifié
+- **En-tête allégé** : *Ouvrir ▾* remplace *Ouvrir une bibliothèque…* et *Ouvrir un dossier…*
+  (avec les bibliothèques récentes) ; *Audit ▾* remplace *Doublons*, *Comparer* et *Analyser*
+  (plus *Fichiers introuvables* et *Retrouver…*).
+- **Défilement continu par défaut** (une seule fois : le réglage reste modifiable dans
+  *Affichage*) ; pastille de position (mois, année, rang) pendant le défilement ; vignettes
+  préchargées autour de la zone visible.
+- **Légendes allégées** : une légende ou une date identique pour toute la vue n'est plus répétée
+  sous chaque vignette, mais indiquée une fois sous le titre (« Toutes les photos : … ») ; les
+  cartes sont plus basses d'autant.
+- Pastilles déplacées : format et GPS en bas à gauche, sélection en haut à gauche ; le bandeau
+  « Fichier introuvable » passe au milieu de la vignette.
+
+### Ajouté
+- Pastilles **RAW** et **RAW+JPG** (original RAW avec version JPEG) ; **épingle** pour une photo
+  géolocalisée (index des métadonnées ou base Photos).
+- **Au survol** d'une vignette : case de sélection, cœur favori cliquable, pastille **📍 M**
+  (photos proches sur la carte) ; la barre d'état et la bulle rappellent M, Espace et F.
+- **Espace** : la photo survolée en plein écran (Espace ou Échap pour revenir). Visionneuse :
+  **R** tourne l'affichage d'un quart de tour (fichier non modifié), **F11** plein écran.
+- **Compteur du panier** sur le bouton *Panier* de la barre d'outils.
+- **Fichiers introuvables** en bas du panneau : nombre (vérifié en arrière-plan à l'ouverture),
+  *Afficher*, *Retrouver…* (recherche par nom, et par taille si elle est connue, dans un dossier ou
+  un disque choisi ; résultat dans un album virtuel « Retrouvés — … »), *⋯* (revérifier, copier la
+  liste).
+- **Lecture seule expliquée** : raison dans la barre d'état (par conception, disque verrouillé,
+  sans droit d'écriture), détail au clic ; pas d'interrupteur, faute de mode écriture.
+- Aide *Raccourcis clavier* complétée (N, B, M, Espace, R, F11).
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- Pas de rotation dans la grille (R seulement dans la visionneuse) ; pas de pastille RAW+JPG en
+  mode dossier.
+- Pas d'action « Nettoyer » : iphotor ne modifie jamais une bibliothèque.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.14.0] — 2026-12-23
 
 Retour sur la 2.13 : l'itinéraire dans une ville faisait un « plat de spaghettis ».

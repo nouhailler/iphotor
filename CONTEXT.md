@@ -80,7 +80,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.11.0 | 23/12/2026 | `6bdf5e8` | photos proches sur la carte (rayon, écart de dates), retour à la carte depuis le titre « Lieu », vue sur la carte, période et couleurs par année ; release GitHub avec le `.deb` |
 | 2.12.0 | 23/12/2026 | `7ab1e9d` | noms de lieux GeoNames hors ligne (accordéon pays › région › ville), retour sur la carte après une photo ; release GitHub avec le `.deb` |
 | 2.13.0 | 23/12/2026 | `ddb57a8` | itinéraire sur la carte (une étape par jour), période au jour près, itinéraire de la vue affichée ; release GitHub avec le `.deb` |
-| 2.14.0 | 23/12/2026 | voir `git log` | itinéraire par arrêts et selon le zoom, puces J1…Jn, lecture, survol croisé, groupes discrets et fusionnés, fond atténué ; release GitHub avec le `.deb` |
+| 2.14.0 | 23/12/2026 | `7dd7ed9` | itinéraire par arrêts et selon le zoom, puces J1…Jn, lecture, survol croisé, groupes discrets et fusionnés, fond atténué ; release GitHub avec le `.deb` |
+| 2.15.0 | 23/12/2026 | voir `git log` | menus Ouvrir et Audit, défilement continu par défaut, légendes non répétées, pastilles RAW / GPS, commandes au survol, Espace, R, compteur du panier, fichiers introuvables comptés et retrouvables, lecture seule expliquée ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -413,7 +414,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.14.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.15.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -754,6 +755,36 @@ détail selon le zoom. Fait (écrit, compile, **pas encore essayé**) :
   de lecture réglable.
 - À vérifier : lisibilité à Vieste au zoom 17 ; fluidité de la lecture ; coût de la fusion des
   groupes sur 45 000 points en vue monde.
+
+### 8.1 duodecies Écran principal allégé, badges, raccourcis (priorité 1, version 2.15.0)
+
+Retour de l'auteur sur la 2.14 (capture de la grille « Cáceres ») : décongestionner l'en-tête,
+fichiers introuvables avec nombre et actions, défilement fluide, badges RAW / GPS / favori,
+légendes non répétées, cases au survol, raccourcis (Espace, F, R), compteur du panier, raison de la
+lecture seule, rendre la touche M visible. Fait (écrit, compile, **pas encore essayé**) :
+- En-tête : `btn_open` + `_post_open_menu` (bibliothèque, dossier, récentes) ; barre d'outils :
+  clé `audit` + `_post_audit_menu` (doublons, comparer, analyser, introuvables, retrouver) ;
+  `_update_basket_count` (sans créer le panier), appelé par `_update_toolbar`, `add_to_basket`,
+  `_populate_ctree`.
+- Panneau : `missing_bar` (bas du panneau), `_update_missing_bar`, `_start_missing_check` (thread,
+  une fois par bibliothèque, arrêt si on change de bibliothèque), `_poll_missing_check`,
+  `_missing_menu`, `relocate_missing` (os.walk du dossier choisi, nom puis taille, album virtuel de
+  références `FILES_SCOPE`).
+- Lecture seule : `_ro_reason` (statvfs ST_RDONLY, os.access W_OK), `_update_ro_label`,
+  `explain_read_only` (InfoDialog). Pas de « Nettoyer » : iphotor ne peut pas retirer une photo
+  d'une bibliothèque ; la liste se copie pour le faire dans iPhoto / Photos.
+- Grille : `Settings.continuous` vrai par défaut (clé `continuous_215` pour ne basculer qu'une
+  fois) ; `_show_scroll_pos` (pastille `scroll_pill`) ; `_caption_mode` / `_cap_hide` /
+  `_caption_height(hide)` / `common_label` ; `_draw_tile` refait : `_format_badge`, `_gps_keys`
+  (clés géolocalisées, relues si `metadata.sqlite3` change), `badge_uncheck`, zones cliquables
+  `_hot` traitées dans `_on_canvas_click` ; `_set_hover` redessine les deux vignettes ;
+  `HOVER_KEYS` dans la barre d'état.
+- Clavier : `_quick_look` (Espace) ; visionneuse `set_fullscreen`, `quick`, `rotate` (R, affichage
+  seulement, réappliquée à l'image haute définition), F11 ; `_apply_tk_colors` recolore les
+  widgets Tk marqués `_panel`.
+- Non fait : rotation dans la grille ; RAW+JPG en mode dossier (paires de fichiers voisins).
+- À vérifier : fluidité du survol (redessin de deux vignettes) ; durée de la vérification des
+  introuvables sur un disque lent ; Espace quand le focus est dans une liste déroulante.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 
