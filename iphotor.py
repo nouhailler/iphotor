@@ -146,7 +146,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.10.0"
+APP_VERSION = "2.11.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1232,6 +1232,9 @@ class Settings:
         self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
         self.offline_thumbs: bool = True     # 2.7 : préparer toutes les vignettes (consultation hors ligne)
         self.map_tiles: bool = True          # 2.9.3 : fond de carte OpenStreetMap (tuiles mises en cache)
+        self.map_radius_km: float = 1.0      # 2.11 : « photos proches » : rayon autour de la photo
+        self.map_days: int = 7               # 2.11 : écart de dates (jours, 0 = toutes les années)
+        self.map_year_colors: bool = False   # 2.11 : couleur des groupes selon l'année
         self.load()
 
     def load(self) -> None:
@@ -1268,6 +1271,9 @@ class Settings:
             self.home_startup = bool(data.get("home_startup", False))
             self.offline_thumbs = bool(data.get("offline_thumbs", True))
             self.map_tiles = bool(data.get("map_tiles", True))
+            self.map_radius_km = float(data.get("map_radius_km", 1.0) or 1.0)
+            self.map_days = int(data.get("map_days", 7) or 0)
+            self.map_year_colors = bool(data.get("map_year_colors", False))
             try:
                 self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
                 self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
@@ -1291,7 +1297,9 @@ class Settings:
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
                            "thumb_size": self.thumb_size, "continuous": self.continuous,
                            "toolbar": self.toolbar, "home_startup": self.home_startup,
-                           "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles},
+                           "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles,
+                           "map_radius_km": self.map_radius_km, "map_days": self.map_days,
+                           "map_year_colors": self.map_year_colors},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
@@ -3907,6 +3915,7 @@ class PhotoViewer:
         ("tags", "Tags", "tag", "Tags de la photo (T)"),
         ("note", "Note", "file", "Note personnelle (N)"),
         ("exif", "Infos", "info", "Informations EXIF (I)"),
+        ("map", "Carte", "pin", "Photos proches sur la carte (M)"),
         ("copy", "Copier", "copy", "Copier l'image dans le presse-papiers (Ctrl+C)"),
         ("path", "Chemin", "file", "Copier le chemin du fichier (Ctrl+Maj+C)"),
         ("to", "Copier vers…", "folder_arrow", "Copier vers un dossier (Ctrl+S)"),
@@ -4010,7 +4019,7 @@ class PhotoViewer:
         self.win.bind("<End>", lambda e: self.show_index(len(self.ids) - 1))
         for seq, action in (("<Control-c>", "copy"), ("<Control-C>", "path"), ("<Control-s>", "to"),
                             ("<KeyPress-f>", "fav"), ("<KeyPress-t>", "tags"), ("<KeyPress-i>", "exif"),
-                            ("<KeyPress-n>", "note")):
+                            ("<KeyPress-n>", "note"), ("<KeyPress-m>", "map")):
             self.win.bind(seq, lambda e, a=action: self._act(a))
         self.canvas.bind("<Button-3>", self._on_menu)
         for seq, f in (("<Button-4>", 1.25), ("<Button-5>", 0.8)):
@@ -4060,7 +4069,7 @@ class PhotoViewer:
         {"copy": lambda: app.copy_image(p, self.win), "path": lambda: app.copy_path(p),
          "to": lambda: app.copy_photo_to(p, self.win), "fav": lambda: app.toggle_favorite(p, self.win),
          "tags": lambda: app.edit_tags(p, self.win), "exif": lambda: app.show_exif(p, self.win),
-         "note": lambda: app.edit_note(p, self.win)}[action]()
+         "note": lambda: app.edit_note(p, self.win), "map": lambda: app.map_around(p, self.win)}[action]()
 
     def _on_menu(self, event) -> None:
         if self.photo is not None:
@@ -4808,6 +4817,7 @@ class ExifDialog:
 
     def __init__(self, app: "MainWindow", parent, photo: Photo, path: str, data: dict):
         self.app = app
+        self.photo = photo
         self.data = data
         self.path = path
         self.win = tk.Toplevel(parent)
@@ -4835,8 +4845,10 @@ class ExifDialog:
         ttk.Button(btns, text="Copier le texte", image=app.icons.get("copy", 16), compound="left",
                    command=self.copy_text).pack(side="right", padx=(0, SPACE_S))
         if data.get("gps"):
-            ttk.Button(btns, text="Voir sur une carte", image=app.icons.get("external", 16), compound="left",
-                       command=self.open_map).pack(side="left")
+            ttk.Button(btns, text="Photos proches sur la carte", image=app.icons.get("pin", 16), compound="left",
+                       command=lambda: app.map_around(photo, self.win)).pack(side="left")
+            ttk.Button(btns, text="OpenStreetMap…", image=app.icons.get("external", 16), compound="left",
+                       command=self.open_map).pack(side="left", padx=(SPACE_S, 0))
 
         frame = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_L, 0, SPACE_L, SPACE_S))
         frame.pack(side="top", fill="both", expand=True)
@@ -4881,6 +4893,9 @@ class ExifDialog:
         self.app._set_status("Informations copiées dans le presse-papiers (texte).")
 
     def open_map(self) -> None:
+        if not messagebox.askyesno("Ouvrir OpenStreetMap", "Le navigateur va ouvrir openstreetmap.org à cette "
+                                   "position : les coordonnées seront envoyées à ce site. Continuer ?", parent=self.win):
+            return
         lat, lon = self.data["gps"]
         url = f"https://www.openstreetmap.org/?mlat={lat:.6f}&mlon={lon:.6f}#map=15/{lat:.6f}/{lon:.6f}"
         try:
@@ -7208,10 +7223,29 @@ class GeoWindow:
     CELL = 60                 # taille (points) d'une case de regroupement à l'écran
     STRIP_MAX = 300
     POP_MAX = 300
+    RADII = [(0.1, "100 m"), (0.25, "250 m"), (0.5, "500 m"), (1.0, "1 km"), (2.0, "2 km"), (5.0, "5 km"),
+             (10.0, "10 km"), (25.0, "25 km"), (50.0, "50 km")]
+    DAYS = [(1, "± 1 jour"), (3, "± 3 jours"), (7, "± 7 jours"), (15, "± 15 jours"), (31, "± 1 mois"),
+            (92, "± 3 mois"), (366, "± 1 an"), (0, "toutes les années")]
+    YEAR_STOPS = ("#3B4CC0", "#2A9D8F", "#E9C46A", "#E76F51", "#9D0208")
 
-    def __init__(self, app: "MainWindow", points: list, missing: int, from_library: int = 0):
+    def __init__(self, app: "MainWindow", points: list, missing: int, from_library: int = 0,
+                 focus: Optional[dict] = None, restrict: Optional[tuple] = None):
         self.app = app
         self.points = points
+        self.focus: Optional[dict] = None      # « photos proches » : {key, lat, lon, ts, name}
+        self.restrict = restrict               # (libellé, clés) : seulement les photos d'une vue
+        self._pending_focus = focus
+        self._years: dict = {}
+        for p in points:
+            if p.date is not None:
+                try:
+                    self._years[id(p)] = time.localtime(p.date).tm_year
+                except (OverflowError, OSError, ValueError):
+                    pass
+        years = sorted(set(self._years.values()))
+        self.year_min, self.year_max = (years[0], years[-1]) if years else (None, None)
+        self.visible: list = []
         self.box = geo.bounds(points)
         self.clusters: list = []           # liste de gauche (regroupement fixe)
         self.selected: Optional[int] = None
@@ -7267,6 +7301,42 @@ class GeoWindow:
         ttk.Label(head, text="Liste par", style="Muted.TLabel").pack(side="right", padx=(0, SPACE_S))
         ttk.Checkbutton(head, text="Fond de carte OpenStreetMap", variable=self.tiles_var,
                         command=self._toggle_tiles).pack(side="right", padx=(0, SPACE_XL))
+
+        # Filtres (2.11) : période, couleurs par année ; photos proches d'une photo ; photos d'une vue
+        bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_S))
+        bar.pack(fill="x")
+        ttk.Label(bar, text="Période : de", style="Panel.TLabel").pack(side="left")
+        year_values = ["—"] + [str(y) for y in years]
+        self.year_from = ttk.Combobox(bar, state="readonly", width=6, values=year_values)
+        self.year_to = ttk.Combobox(bar, state="readonly", width=6, values=year_values)
+        self.year_from.set("—")
+        self.year_to.set("—")
+        self.year_from.pack(side="left", padx=(SPACE_S, SPACE_S))
+        ttk.Label(bar, text="à", style="Panel.TLabel").pack(side="left")
+        self.year_to.pack(side="left", padx=(SPACE_S, SPACE_L))
+        for b in (self.year_from, self.year_to):
+            b.bind("<<ComboboxSelected>>", lambda e, b=b: (b.selection_clear(), self._apply_filters()))
+        self.colors_var = tk.BooleanVar(value=app.settings.map_year_colors)
+        ttk.Checkbutton(bar, text="Couleurs selon l'année", variable=self.colors_var,
+                        command=self._toggle_colors).pack(side="left", padx=(0, SPACE_L))
+        self.ctx = ttk.Frame(bar, style="Panel.TFrame")
+        self.ctx_label = ttk.Label(self.ctx, text="", style="Panel.TLabel", image=app.icons.get("pin", 16, "favorite"),
+                                   compound="left")
+        self.ctx_label.pack(side="left", padx=(0, SPACE_S))
+        self.focus_box = ttk.Frame(self.ctx, style="Panel.TFrame")
+        ttk.Label(self.focus_box, text="rayon", style="Muted.TLabel").pack(side="left")
+        self.radius_box = ttk.Combobox(self.focus_box, state="readonly", width=7, values=[l for _v, l in self.RADII])
+        self.radius_box.set(min(self.RADII, key=lambda t: abs(t[0] - app.settings.map_radius_km))[1])
+        self.radius_box.pack(side="left", padx=(SPACE_S, SPACE_M))
+        ttk.Label(self.focus_box, text="dates", style="Muted.TLabel").pack(side="left")
+        self.days_box = ttk.Combobox(self.focus_box, state="readonly", width=16, values=[l for _v, l in self.DAYS])
+        self.days_box.set(dict(self.DAYS).get(app.settings.map_days, "± 7 jours"))
+        self.days_box.pack(side="left", padx=(SPACE_S, SPACE_M))
+        for b in (self.radius_box, self.days_box):
+            b.bind("<<ComboboxSelected>>", lambda e, b=b: (b.selection_clear(), self._focus_changed()))
+        ttk.Button(self.ctx, text="Toute la carte", command=self.clear_context).pack(side="left")
+        self.count_label = ttk.Label(bar, text="", style="Muted.TLabel")
+        self.count_label.pack(side="right")
 
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
@@ -7337,7 +7407,7 @@ class GeoWindow:
         self.win.bind("<Escape>", lambda e: self.close())
         self._ready = False
         self._update_sub()
-        self.rebuild()
+        self._apply_filters(refit=False)
         self.win.after(100, self._poll_tiles)
 
     # -- projection --------------------------------------------------------------------------
@@ -7372,7 +7442,7 @@ class GeoWindow:
         self._center_on((lat0 + lat1) / 2, (lon0 + lon1) / 2, min(z, 17))
 
     def fit_all(self) -> None:
-        self._fit(self.points)
+        self._fit([p for _x, _y, p in self.visible] or self.points)
         self.redraw()
 
     def zoom_at(self, d: int, x: Optional[float] = None, y: Optional[float] = None) -> None:
@@ -7395,7 +7465,11 @@ class GeoWindow:
     def _schedule_redraw(self, first: bool = False) -> None:
         if first and self.map.winfo_width() > 50:
             self._ready = True
-            self._fit(self.points)
+            if self._pending_focus is not None:
+                f, self._pending_focus = self._pending_focus, None
+                self.set_focus(f)
+                return
+            self._fit([p for _x, _y, p in self.visible] or self.points)
         if self._redraw_job is not None:
             self.win.after_cancel(self._redraw_job)
         self._redraw_job = self.win.after(40, self.redraw)
@@ -7447,7 +7521,9 @@ class GeoWindow:
                         self.store.request(z, tx % n, ty)
         else:
             self._draw_graticule(w, h)
+        self._draw_focus()
         self._draw_groups(w, h)
+        self._draw_legend(w, h)
         # attribution (obligatoire avec les tuiles OpenStreetMap)
         if self.tiles_var.get():
             text = tilelib.ATTRIBUTION
@@ -7485,7 +7561,7 @@ class GeoWindow:
         cell = px(self.CELL)
         cells: dict = {}
         margin = cell
-        for mx, my, p in self._merc:
+        for mx, my, p in self.visible:
             sx, sy = self._screen(mx, my)
             if -margin <= sx <= w + margin and -margin <= sy <= h + margin:
                 g = cells.setdefault((int(sx // cell), int(sy // cell)), [0.0, 0.0, []])
@@ -7504,11 +7580,180 @@ class GeoWindow:
             sel = id(pts[0]) in self._sel_ids
             m.create_oval(sx - r - px(3), sy - r - px(3), sx + r + px(3), sy + r + px(3),
                           fill=COLORS["accent_soft"], outline="", stipple="gray50")
-            m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=COLORS["favorite"] if sel else COLORS["accent"],
-                          outline="#FFFFFF", width=max(2, px(2)))
+            if self.colors_var.get():
+                fill = self._year_color(pts)
+                outline, ow = ("#111111", max(3, px(3))) if sel else ("#FFFFFF", max(2, px(2)))
+            else:
+                fill = COLORS["favorite"] if sel else COLORS["accent"]
+                outline, ow = "#FFFFFF", max(2, px(2))
+            m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline=outline, width=ow)
             if label:
                 m.create_text(sx, sy, text=label, fill="#FFFFFF", font=self.app.font_bold)
             self.groups.append((sx, sy, r, pts))
+
+    # -- années : filtre de période, couleurs ----------------------------------------------------
+    def _year_of(self, p) -> Optional[int]:
+        return self._years.get(id(p))
+
+    def _palette(self, t: float) -> str:
+        stops = self.YEAR_STOPS
+        t = max(0.0, min(1.0, t)) * (len(stops) - 1)
+        i = min(int(t), len(stops) - 2)
+        return mix_color(stops[i], stops[i + 1], t - i)
+
+    def _year_color(self, pts: list) -> str:
+        ys = sorted(y for y in (self._year_of(p) for p in pts) if y is not None)
+        if not ys or self.year_min is None:
+            return COLORS["muted"]
+        y = ys[len(ys) // 2]
+        span = max(1, self.year_max - self.year_min)
+        return self._palette((y - self.year_min) / span)
+
+    def _draw_legend(self, w: int, h: int) -> None:
+        if not self.colors_var.get() or self.year_min is None:
+            return
+        m, fs = self.map, self.app.font_small
+        n, sw, sh = 24, px(9), px(12)
+        x0, y0 = px(12), h - px(12) - sh - fs.metrics("linespace") - px(16)
+        tw = n * sw + px(24)
+        m.create_rectangle(x0, y0, x0 + tw, h - px(10), fill="#FFFFFF", outline="#BBBBBB")
+        for i in range(n):
+            m.create_rectangle(x0 + px(12) + i * sw, y0 + px(8), x0 + px(12) + (i + 1) * sw, y0 + px(8) + sh,
+                               fill=self._palette(i / (n - 1)), outline="")
+        ly = y0 + px(12) + sh
+        m.create_text(x0 + px(12), ly, text=str(self.year_min), anchor="nw", font=fs, fill="#333333")
+        m.create_text(x0 + tw - px(12), ly, text=str(self.year_max), anchor="ne", font=fs, fill="#333333")
+
+    def _toggle_colors(self) -> None:
+        self.app.settings.map_year_colors = bool(self.colors_var.get())
+        self.app.settings.save()
+        self.redraw()
+
+    def _period(self) -> tuple:
+        a, b = self.year_from.get(), self.year_to.get()
+        y0 = int(a) if a.isdigit() else None
+        y1 = int(b) if b.isdigit() else None
+        if y0 and y1 and y0 > y1:
+            y0, y1 = y1, y0
+        return y0, y1
+
+    # -- filtres : période, photos proches, photos d'une vue --------------------------------------
+    def _radius(self) -> float:
+        return dict((l, v) for v, l in self.RADII).get(self.radius_box.get(), 1.0)
+
+    def _days(self) -> int:
+        return dict((l, v) for v, l in self.DAYS).get(self.days_box.get(), 7)
+
+    def _apply_filters(self, refit: bool = True) -> None:
+        y0, y1 = self._period()
+        f = self.focus
+        keys = self.restrict[1] if self.restrict else None
+        if f:
+            radius, days = self._radius(), self._days()
+            dlat = radius / 110.0 + 1e-6
+            dlon = dlat / max(0.05, math.cos(math.radians(f["lat"])))
+        out = []
+        for mx, my, p in self._merc:
+            if keys is not None and p.key not in keys:
+                continue
+            if y0 or y1:
+                yr = self._year_of(p)
+                if yr is None or (y0 and yr < y0) or (y1 and yr > y1):
+                    continue
+            if f:
+                if abs(p.lat - f["lat"]) > dlat or abs(p.lon - f["lon"]) > dlon:
+                    continue
+                if geo.distance_km(f["lat"], f["lon"], p.lat, p.lon) > radius:
+                    continue
+                if days and f.get("ts") is not None and (p.date is None or abs(p.date - f["ts"]) > days * 86400):
+                    continue
+            out.append((mx, my, p))
+        self.visible = out
+        n = len(out)
+        self.count_label.config(text=f"{plural(n, 'photo')} sur la carte" if n != len(self.points)
+                                else f"{plural(n, 'photo')}")
+        self.rebuild()
+        self._update_context()
+        if not self._ready:
+            return
+        if f:
+            self._fit_focus()
+            self.select_points([p for _x, _y, p in out], self._focus_title())
+        elif refit and (self.restrict or y0 or y1):
+            self._fit([p for _x, _y, p in out] or self.points)
+        self.redraw()
+
+    def _focus_title(self) -> str:
+        f = self.focus
+        days = self._days()
+        when = "toutes les années" if not days or f.get("ts") is None else \
+            f"{self.days_box.get()} autour du {time.strftime('%d/%m/%Y', time.localtime(f['ts']))}"
+        return f"À moins de {self.radius_box.get()} de {f['name']} ({when})"
+
+    def _update_context(self) -> None:
+        if self.focus:
+            self.ctx_label.config(text=f"Autour de {self.focus['name']} :")
+            self.focus_box.pack(side="left", after=self.ctx_label)
+            self.ctx.pack(side="left", padx=(SPACE_L, 0))
+        elif self.restrict:
+            self.ctx_label.config(text=f"{self.restrict[0]} — {plural(len(self.visible), 'photo géolocalisée', 'photos géolocalisées')}")
+            self.focus_box.pack_forget()
+            self.ctx.pack(side="left", padx=(SPACE_L, 0))
+        else:
+            self.ctx.pack_forget()
+
+    def set_focus(self, focus: dict) -> None:
+        """Photos proches d'une photo : rayon et écart de dates réglables dans la barre des filtres."""
+        self.restrict = None
+        self.focus = focus
+        if not self._ready:
+            self._pending_focus, self.focus = focus, None
+            return
+        self._apply_filters()
+
+    def set_restrict(self, label: str, keys: set) -> None:
+        self.focus = None
+        self.restrict = (label, set(keys))
+        self._apply_filters()
+
+    def _focus_changed(self) -> None:
+        self.app.settings.map_radius_km = self._radius()
+        self.app.settings.map_days = self._days()
+        self.app.settings.save()
+        self._apply_filters()
+
+    def clear_context(self) -> None:
+        self.focus = None
+        self.restrict = None
+        self._apply_filters()
+
+    def _fit_focus(self) -> None:
+        f = self.focus
+        r = self._radius()
+        dlat = r / 111.0
+        dlon = dlat / max(0.05, math.cos(math.radians(f["lat"])))
+        w, h = max(200, self.map.winfo_width()), max(200, self.map.winfo_height())
+        z = tilelib.fit_zoom(f["lat"] - dlat, f["lat"] + dlat, f["lon"] - dlon, f["lon"] + dlon,
+                             int(w / self.k), int(h / self.k))
+        self.store.forget_pending()
+        self._center_on(f["lat"], f["lon"], min(z, 18))
+
+    def _draw_focus(self) -> None:
+        f = self.focus
+        if not f:
+            return
+        m = self.map
+        mx, my = [v / tilelib.TILE_SIZE for v in tilelib.to_world(f["lat"], f["lon"], 0)]
+        sx, sy = self._screen(mx, my)
+        # mètres par pixel à cette latitude et à ce zoom (tuiles agrandies d'un facteur k)
+        mpp = math.cos(math.radians(f["lat"])) * 2 * math.pi * 6378137 / (self.ts * 2 ** self.z)
+        rr = self._radius() * 1000 / max(mpp, 1e-9)
+        m.create_oval(sx - rr, sy - rr, sx + rr, sy + rr, outline=COLORS["favorite"], width=max(2, px(2)),
+                      dash=(6, 4), fill=COLORS["favorite"], stipple="gray12")
+        s = px(9)
+        m.create_polygon(sx, sy - s, sx + s * 0.3, sy - s * 0.3, sx + s, sy, sx + s * 0.3, sy + s * 0.3, sx, sy + s,
+                         sx - s * 0.3, sy + s * 0.3, sx - s, sy, sx - s * 0.3, sy - s * 0.3,
+                         fill=COLORS["favorite"], outline="#FFFFFF", width=max(1, px(1)))
 
     def _group_at(self, x: float, y: float):
         best = None
@@ -7599,12 +7844,29 @@ class GeoWindow:
 
     # -- bulle de vignettes (survol) -----------------------------------------------------------
     def _photos_for(self, pts: list, limit: int) -> list:
+        """Photos des points, dans l'ordre chronologique (les `limit` premières)."""
         app = self.app
+        pts = sorted(pts, key=lambda p: p.date if p.date is not None else float("inf"))
         if app.mode == MODE_LIBRARY:
             ids = [p.photo_id for p in pts if p.photo_id is not None][:limit]
-            return app._photos_of_view(View("ids", ids=tuple(ids))) if ids else []
-        keys = {p.key for p in pts}
-        return [ph for ph in app.photos.photos if path_key(ph.image_path) in keys][:limit]
+            photos = app._photos_of_view(View("ids", ids=tuple(ids))) if ids else []
+        else:
+            keys = {p.key for p in pts}
+            photos = [ph for ph in app.folder.photos if path_key(ph.image_path) in keys]
+        photos.sort(key=lambda ph: ph.date if ph.date is not None else float("inf"))
+        return photos[:limit]
+
+    @staticmethod
+    def _photo_year(ph) -> Optional[int]:
+        d = timer_interval_to_datetime(ph.date) if ph.date is not None else None
+        return d.year if d is not None else None
+
+    def _date_range(self, photos: list) -> str:
+        ds = [ph.date for ph in photos if ph.date is not None]
+        if not ds:
+            return ""
+        a, b = format_date(min(ds), with_time=False), format_date(max(ds), with_time=False)
+        return a if a == b else f"{a} – {b}"
 
     def _group_name(self, pts: list) -> str:
         places: dict = {}
@@ -7666,6 +7928,10 @@ class GeoWindow:
         more = f" — {len(photos)} premières" if len(photos) < len(pts) else ""
         tk.Label(frame, text=f"{self._group_name(pts)} · {plural(len(pts), 'photo')}{more}", font=self.app.font_small,
                  fg=COLORS["text"], bg=COLORS["panel"], anchor="w").pack(fill="x")
+        rng = self._date_range(photos)
+        if rng:
+            tk.Label(frame, text=rng, font=self.app.font_small, fg=COLORS["muted"], bg=COLORS["panel"],
+                     anchor="w").pack(fill="x")
         tk.Label(frame, text="Clic : la photo en grand", font=self.app.font_small, fg=COLORS["muted"],
                  bg=COLORS["panel"], anchor="w").pack(fill="x")
         row = tk.Frame(frame, bg=COLORS["panel"])
@@ -7756,17 +8022,32 @@ class GeoWindow:
         self._strip_photos = photos
         n = len(self.sel_points)
         more = f" (les {len(photos)} premières)" if len(photos) < n else ""
-        self.strip_title.config(text=f"{self.sel_name} — {plural(n, 'photo')}{more}. Clic sur une vignette : la photo "
-                                     "en grand, avec ses détails et son emplacement sur le disque.")
+        rng = self._date_range(photos)
+        self.strip_title.config(text=f"{self.sel_name} — {plural(n, 'photo')}{more}" + (f", {rng}" if rng else "")
+                                + ". Clic sur une vignette : la photo en grand, avec ses détails et son emplacement "
+                                  "sur le disque.")
         size, gap = self.strip_px, px(8)
-        c.configure(scrollregion=(0, 0, max(1, len(photos) * (size + gap) + gap), size + px(12)))
+        # vignettes dans l'ordre chronologique, une étiquette à chaque nouvelle année
+        xs, x, last = [], gap, None
+        fb = self.app.fonts["bold"]
+        for ph in photos:
+            yr = self._photo_year(ph)
+            if yr != last:
+                label = str(yr) if yr is not None else "sans date"
+                lw = fb.measure(label) + px(16)
+                c.create_rectangle(x, px(6), x + lw, px(6) + size, fill=COLORS["accent_soft"], outline="")
+                c.create_text(x + lw / 2, px(6) + size / 2, text=label, font=fb, fill=COLORS["accent_soft_text"])
+                x += lw + gap
+                last = yr
+            xs.append(x)
+            x += size + gap
+        c.configure(scrollregion=(0, 0, max(1, x), size + px(12)))
         c.xview_moveto(0)
-        for k in range(len(photos)):
-            x = gap + k * (size + gap)
+        for k, x in enumerate(xs):
             c.create_rectangle(x, px(6), x + size, px(6) + size, fill=COLORS["well"], outline="", tags=("thumb", f"s{k}"))
 
         def put(k, img):
-            x, y = gap + k * (size + gap), px(6)
+            x, y = xs[k], px(6)
             if img is None:
                 c.create_image(x + size // 2, y + size // 2, image=self.app.icons.get("image_off", 24, "faint"),
                                tags=("thumb", f"s{k}"))
@@ -7789,7 +8070,7 @@ class GeoWindow:
         if self.app.mode == MODE_LIBRARY:
             ids = [ph.id for ph in photos]
         else:
-            pos = {id(ph): i for i, ph in enumerate(self.app.photos.photos)}
+            pos = {id(ph): i for i, ph in enumerate(self.app.folder.photos)}
             ids = [pos[id(ph)] for ph in photos if id(ph) in pos]
         if self.viewer is None or not self.viewer.win.winfo_exists():
             self.viewer = PhotoViewer(self.app)
@@ -7798,7 +8079,7 @@ class GeoWindow:
 
     # -- liste de gauche -----------------------------------------------------------------------
     def rebuild(self) -> None:
-        self.clusters = geo.clusters(self.points, self.level.get())
+        self.clusters = geo.clusters([p for _x, _y, p in self.visible], self.level.get())
         self.tree.delete(*self.tree.get_children())
         for i, c in enumerate(self.clusters):
             self.tree.insert("", "end", iid=f"c{i}", text=" " + c.name, values=(format_count(len(c.points)),),
@@ -7828,7 +8109,10 @@ class GeoWindow:
     def show_grid(self) -> None:
         pts = self._current_points()
         if pts:
-            self.app.show_keys_in_grid({p.key for p in pts}, f"Lieu : {self.sel_name}")
+            title = f"Lieu : {self.sel_name}"
+            self.app._place_view = {"title": title, "keys": {p.key for p in pts}, "focus": self.focus,
+                                    "radius": self.radius_box.get(), "days": self.days_box.get()}
+            self.app.show_keys_in_grid({p.key for p in pts}, title)
 
     def copy_coords(self) -> None:
         pts = self._current_points()
@@ -7857,6 +8141,8 @@ class GeoWindow:
 
     def close(self) -> None:
         self._hide_pop()
+        if getattr(self.app, "_map_win", None) is self:
+            self.app._map_win = None
         for f in (self._strip_feeder,):
             if f is not None:
                 f.cancel()
@@ -8940,6 +9226,7 @@ class MainWindow:
         m_tools = tk.Menu(menubar, tearoff=False)
         m_tools.add_command(label="Recherche avancée…", command=self.open_advanced_search, accelerator="Ctrl+Maj+F")
         m_tools.add_command(label="Carte des photos géolocalisées", command=self.open_map)
+        m_tools.add_command(label="Vue affichée sur la carte", command=self.map_of_view)
         m_tools.add_command(label="Statistiques", command=self.open_stats)
         m_tools.add_command(label="Nuages de mots-clés et de commentaires…", command=self.open_clouds,
                             accelerator="Ctrl+K")
@@ -8972,7 +9259,7 @@ class MainWindow:
         # Raccourcis portant sur la vignette survolée (fenêtre principale uniquement)
         for seq, action in (("<Control-c>", "copy"), ("<Control-C>", "path"), ("<Control-s>", "to"),
                             ("<KeyPress-f>", "fav"), ("<KeyPress-t>", "tags"), ("<KeyPress-i>", "exif"),
-                            ("<KeyPress-n>", "note"), ("<KeyPress-b>", "basket")):
+                            ("<KeyPress-n>", "note"), ("<KeyPress-b>", "basket"), ("<KeyPress-m>", "map")):
             root.bind(seq, lambda e, a=action: self._grid_shortcut(a))
         root.bind_all("<Control-f>", lambda e: self.search_entry.focus_set())
         root.bind_all("<Control-F>", lambda e: self.open_advanced_search())
@@ -9203,6 +9490,7 @@ class MainWindow:
         self.header_left = left
         self.title_label = ttk.Label(left, text="iphotor", style="Heading.TLabel")
         self.title_label.pack(anchor="w")
+        self.title_label.bind("<Button-1>", self._on_title_click)       # 2.11 : « Lieu : … » → carte
         self.subtitle_label = ttk.Label(left, text="", style="Subheading.TLabel")
         self.subtitle_label.pack(anchor="w", pady=(2, 0))
 
@@ -9315,7 +9603,7 @@ class MainWindow:
                  "Recherche multicritère : dates, appareil, tags, notes, lieux… (Ctrl+Maj+F)"),
                 ("timeline", "Chronologie", "event", lambda: self._select_tree_entry("timeline"),
                  "Parcourir les photos par année, mois et jour"),
-                ("map", "Carte", "pin", self.open_map, "Carte locale des photos géolocalisées (hors ligne)"),
+                ("map", "Carte", "pin", self.open_map, "Carte des photos géolocalisées (fond OpenStreetMap)"),
                 ("stats", "Statistiques|Stats", "chart", self.open_stats, "Répartitions par date, appareil, format…"),
             ]),
             ("Analyser", [
@@ -10480,6 +10768,9 @@ class MainWindow:
             self.total = 0
             message = f"Erreur de lecture de l'index : {exc}"
         self.title_label.config(text=view.title or "iphotor")
+        pv = getattr(self, "_place_view", None)
+        on_map = bool(pv and view.title == pv["title"])
+        self.title_label.configure(cursor="hand2" if on_map else "")
         sub = plural(self.total, "photo") if view.kind != "empty" else ""
         if view.kind == "folder":
             sub = self._folder_subtitle()
@@ -10506,6 +10797,8 @@ class MainWindow:
                     sub += f"   ·   {path}"
                 if a.kind == KIND_EVENT and a.date is not None:
                     sub += f"   ·   {format_date(a.date, with_time=False)}"
+        if on_map:
+            sub += "   ·   cliquez sur le titre pour revenir à la carte"
         self.subtitle_label.config(text=sub)
         self.load_page(message=message)
         if hasattr(self, "btn_back"):
@@ -11591,6 +11884,8 @@ class MainWindow:
         m.add_separator()
         m.add_command(label="  Informations EXIF…", command=lambda: self.show_exif(p, parent), accelerator="I",
                       image=ic.get("info", 16), compound="left")
+        m.add_command(label="  Photos proches sur la carte", command=lambda: self.map_around(p, parent),
+                      accelerator="M", image=ic.get("pin", 16), compound="left")
         if parent is self.root:
             m.add_separator()
             selected = self.is_selected(p)
@@ -11651,7 +11946,8 @@ class MainWindow:
             return
         {"copy": self.copy_image, "path": lambda ph: self.copy_path(ph), "to": self.copy_photo_to,
          "fav": self.toggle_favorite, "tags": self.edit_tags, "exif": self.show_exif,
-         "note": self.edit_note, "basket": lambda ph: self.add_to_basket([ph])}[action](p)
+         "note": self.edit_note, "basket": lambda ph: self.add_to_basket([ph]),
+         "map": self.map_around}[action](p)
 
     def _on_tree_menu(self, event, tree) -> None:
         iid = tree.identify_row(event.y)
@@ -13432,10 +13728,12 @@ class MainWindow:
             items.append((p.label, path, self.meta_key(p)))
         CompareWindow(self, items)
 
-    def open_map(self) -> None:
+    def map_points(self) -> Optional[tuple]:
+        """(points, photos pas encore analysées, points venant de la base Photos) ; None si rien à montrer.
+        Date d'un point : date de prise de vue EXIF, sinon date de l'index."""
         if self.photos is None or self.mode == MODE_COLLECTIONS:
             messagebox.showinfo("Carte", "Ouvrez une bibliothèque ou un dossier.", parent=self.root)
-            return
+            return None
         total, analysed, _ex = self.metadata_coverage()
         lib_gps = self.library_gps() if self.mode == MODE_LIBRARY else []
         if analysed == 0 and not lib_gps:
@@ -13443,30 +13741,111 @@ class MainWindow:
                                    "encore été faite pour cette source.\n\nLancer l'analyse maintenant ?",
                                    parent=self.root):
                 self.analyze_metadata(done=self.open_map)
-            return
-        points = []
+            return None
         try:
             con = self.meta_index().connect()
             places = {}
             for r in con.execute("SELECT key, value FROM apple_terms WHERE kind = 'place'"):
                 places.setdefault(r[0], r[1])
-            rows = con.execute("SELECT key, photo_id, gps_lat, gps_lon, path FROM photo_meta "
+            rows = con.execute("SELECT key, photo_id, gps_lat, gps_lon, path, taken FROM photo_meta "
                                "WHERE gps_lat IS NOT NULL").fetchall()
             con.close()
         except sqlite3.Error as exc:
             messagebox.showerror("Carte", str(exc), parent=self.root)
-            return
-        allowed = None if self.mode == MODE_LIBRARY else {path_key(p.image_path) for p in self.folder.photos}
+            return None
+        dates: dict = {}
+        if self.mode == MODE_LIBRARY:
+            try:
+                for pid, guid, d in self.con.execute("SELECT id, guid, date FROM photos WHERE date IS NOT NULL"):
+                    dates[guid or f"id:{pid}"] = storage.apple_to_unix(d)
+            except (sqlite3.Error, AttributeError):
+                pass
+            allowed = None
+        else:
+            allowed = set()
+            for ph in self.folder.photos:
+                k = path_key(ph.image_path)
+                allowed.add(k)
+                if ph.date is not None:
+                    dates[k] = storage.apple_to_unix(ph.date)
+        points = []
         for r in rows:
             if allowed is not None and r[0] not in allowed:
                 continue
-            points.append(geo.Point(r[0], r[1], r[2], r[3], os.path.basename(r[4] or ""), places.get(r[0], "")))
+            points.append(geo.Point(r[0], r[1], r[2], r[3], os.path.basename(r[4] or ""), places.get(r[0], ""),
+                                    r[5] or dates.get(r[0])))
         # Coordonnées de la base Photos : complètent l'EXIF (originaux restés dans iCloud, EXIF sans GPS…)
         have = {p.key for p in points}
-        extra = [geo.Point(k, pid, lat, lon, name, places.get(k, ""))
+        extra = [geo.Point(k, pid, lat, lon, name, places.get(k, ""), dates.get(k))
                  for k, pid, lat, lon, name in lib_gps if k not in have]
-        points += extra
-        GeoWindow(self, points, total - analysed, from_library=len(extra))
+        return points + extra, total - analysed, len(extra)
+
+    def open_map(self, focus: Optional[dict] = None, restrict: Optional[tuple] = None) -> None:
+        """Carte (une seule fenêtre). focus : photos proches d'une photo ; restrict : (libellé, clés)."""
+        win = getattr(self, "_map_win", None)
+        if win is not None and win.win.winfo_exists():
+            win.win.deiconify()
+            win.win.lift()
+            if focus is not None:
+                win.set_focus(focus)
+            elif restrict is not None:
+                win.set_restrict(*restrict)
+            return
+        data = self.map_points()
+        if data is None:
+            return
+        points, missing, from_library = data
+        self._map_win = GeoWindow(self, points, missing, from_library=from_library, focus=focus, restrict=restrict)
+
+    def map_around(self, p: Photo, parent=None) -> None:
+        """Carte : photos prises à moins de N km de cette photo (et à quelques jours d'elle, réglable)."""
+        parent = parent or self.root
+        key = self.meta_key(p)
+        name = p.filename or p.label
+        ts = storage.apple_to_unix(p.date) if p.date is not None else None
+        rec = self.meta_records([key]).get(key) if key else None
+        if rec and rec.get("taken"):
+            ts = rec["taken"]
+        gps = (rec["gps_lat"], rec["gps_lon"]) if rec and rec.get("gps_lat") is not None else None
+        if gps is None and self.mode == MODE_LIBRARY and p.source != "folder":
+            gps = self.photo_library_gps(p.id)
+
+        def go(lat_lon):
+            if not lat_lon:
+                messagebox.showinfo("Photos proches", f"{name} n'a pas de coordonnées GPS : impossible de la placer "
+                                    "sur la carte.", parent=parent)
+                return
+            self.open_map(focus={"key": key, "lat": float(lat_lon[0]), "lon": float(lat_lon[1]), "ts": ts,
+                                 "name": name})
+        if gps is not None:
+            go(gps)
+            return
+        path = self.source_file(p, original=True)           # pas encore analysée : lecture de l'EXIF du fichier
+        if not path:
+            go(None)
+            return
+        self._set_status(f"Lecture des coordonnées de {safe_text(os.path.basename(path))}…")
+
+        def done(data, error):
+            self._set_status("")
+            go((data or {}).get("gps") if error is None else None)
+        self._run_background(lambda: read_exif(path), done)
+
+    def map_of_view(self) -> None:
+        """Carte des seules photos de la vue affichée (album, événement, résultat…)."""
+        photos = self.scope_photos("view")
+        if not photos:
+            messagebox.showinfo("Carte", "Aucune photo dans la vue affichée.", parent=self.root)
+            return
+        self.open_map(restrict=(f"Vue « {self.view.title or 'affichée'} »", {self.meta_key(p) for p in photos}))
+
+    def _on_title_click(self, _e=None) -> None:
+        pv = getattr(self, "_place_view", None)
+        if pv and self.title_label.cget("text") == pv["title"]:
+            if pv.get("focus"):
+                self.open_map(focus=pv["focus"])
+            else:
+                self.open_map(restrict=(pv["title"], pv["keys"]))
 
     def photo_library_gps(self, photo_id: int) -> Optional[tuple]:
         try:

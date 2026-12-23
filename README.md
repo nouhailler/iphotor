@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.10.0" src="https://img.shields.io/badge/version-2.10.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.11.0" src="https://img.shields.io/badge/version-2.11.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -37,7 +37,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.10.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.11.0**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -74,6 +74,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   chaque fenêtre s'ajuste à son contenu.
 - 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes, sans
   chevauchement ; une bulle au survol donne toutes les informations de la photo.
+- 📍 **Photos proches sur la carte** (2.11.0) : touche M sur une photo → photos à moins de 1 km et
+  à ± 7 jours (réglables, ou toutes les années pour voir un lieu évoluer) ; retour à la carte par le
+  titre « Lieu : … » ; filtre de période et couleurs selon l'année.
 - 📊 **Statistiques refaites** (2.10.0) : tableau de bord lisible en cartes, filtrage croisé au clic,
   qualité de l'index, santé de la photothèque (doublons, rafales, RAW + JPEG), export de l'instantané.
 - 🗺 **Carte refaite** (2.9.2) : fond OpenStreetMap (désactivable), zoom et déplacement, vignettes au
@@ -81,7 +84,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
 
 > [!WARNING]
-> La 2.10.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> La 2.11.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
 > couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.8 — plein écran, écrans HiDPI, vidéos
@@ -157,7 +160,11 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
   échelle logarithmique ; export d'un instantané en Markdown, CSV ou JSON ;
 - carte des photos géolocalisées sur fond OpenStreetMap (zoom à la molette, déplacement
   à la souris, groupes recalculés selon le zoom, vignettes au survol et sous la carte, photo en grand
-  avec son emplacement sur le disque ; consultable disque débranché), diaporama, export CSV / JSON ;
+  avec son emplacement sur le disque ; consultable disque débranché) ; **photos proches** d'une photo
+  (touche M, menu de la photo, visionneuse, fenêtre *Informations*) dans un rayon et un écart de dates
+  réglables, ou à la même place toutes années confondues pour voir le paysage évoluer ; filtre de
+  période, couleurs selon l'année, vignettes rangées par année ; vue affichée sur la carte ; retour à
+  la carte en cliquant le titre « Lieu : … » de la grille ; diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
 </details>
@@ -206,10 +213,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.10.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.11.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.10.0_all.deb
+sudo apt install ./iphotor_2.11.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -245,7 +252,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.10.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.11.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -675,7 +682,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.10.0 | ✅ publié dans la [release v2.10.0](../../releases) |
+| 🐧 Paquet Debian 2.11.0 | ✅ publié dans la [release v2.11.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -683,6 +690,7 @@ python3 video/capture/capturer.py
 | 🏷 Légendes des vignettes, bulle de survol | ⚠ publié en 2.9.1 pour essai, **pas encore essayé** |
 | 🗺 Carte OpenStreetMap, liste des bibliothèques | ⚠ publié en 2.9.2 pour essai, **pas encore essayé** |
 | 📊 Statistiques refaites, filtrage croisé, export | ⚠ publié en 2.10.0 pour essai, **pas encore essayé** |
+| 📍 Photos proches, retour à la carte, période | ⚠ publié en 2.11.0 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |

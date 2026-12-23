@@ -76,7 +76,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.9.0 | 23/12/2026 | `e31e53e` | aller à une page, nuages de mots-clés et de commentaires (`iphotorlib/nuages.py`) ; release GitHub avec le `.deb` |
 | 2.9.1 | 23/12/2026 | `8faab81` | légendes des vignettes sur trois lignes mesurées sur le texte, bulle d'informations au survol ; release GitHub avec le `.deb` |
 | 2.9.2 | 23/12/2026 | `cd74b2a` | carte OpenStreetMap (zoom, vignettes, visionneuse), emplacement disque et albums dans la visionneuse, liste des bibliothèques en couleurs ; release GitHub avec le `.deb` |
-| 2.10.0 | 23/12/2026 | voir `git log` | statistiques refaites (cartes, filtrage croisé, qualité de l'index, santé, export) ; release GitHub avec le `.deb` |
+| 2.10.0 | 23/12/2026 | `5734b2a` | statistiques refaites (cartes, filtrage croisé, qualité de l'index, santé, export) ; release GitHub avec le `.deb` |
+| 2.11.0 | 23/12/2026 | voir `git log` | photos proches sur la carte (rayon, écart de dates), retour à la carte depuis le titre « Lieu », vue sur la carte, période et couleurs par année ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -409,7 +410,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.10.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.11.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -656,6 +657,29 @@ appareil, distribution des tailles). Fait (écrit, compile, **pas encore essayé
   `years` en couples) ; il échouera tant qu'il n'est pas réécrit sur `s["charts"]`.
 - À vérifier : lisibilité en HiDPI ; temps de calcul et de filtrage sur 84 000 photos ; thème
   sombre (couleurs des cartes de chaleur) ; mode dossier ; export.
+
+### 8.1 octies Photos proches, retour à la carte, période (priorité 1, version 2.11.0)
+
+Demande de l'auteur : depuis le titre « Lieu : … » de la grille revenir à la carte ; depuis n'importe
+quelle photo (bibliothèque ou dossier) afficher les photos proches (rayon ≈ 1 km réglable) et prises à
+± 1 semaine (réglable) ; la date doit être une variable de la carte pour superposer des photos prises
+à des années d'écart (évolution du paysage). Fait (écrit, compile, **pas encore essayé**) :
+- Date : l'auteur parlait de *GPSDateStamp*, qui n'est pas conservé ; on prend `photo_meta.taken`
+  (date EXIF de prise de vue), sinon la date de l'index. `geo.Point.date`, `geo.distance_km`.
+- `MainWindow.map_points()` (ancien corps d'`open_map`, plus les dates), `open_map(focus, restrict)`
+  (fenêtre unique `_map_win`), `map_around(p)` (coordonnées : `photo_meta`, `photo_gps`, sinon
+  `read_exif` du fichier en arrière-plan), `map_of_view()`, `_on_title_click` + `_place_view` (mémorisé
+  par `GeoWindow.show_grid`).
+- `GeoWindow` : barre de filtres (période, couleurs selon l'année, contexte « Autour de … » avec rayon
+  et écart de dates, ou « Vue … », bouton *Toute la carte*) ; `visible` = points filtrés (liste de
+  gauche et groupes) ; `_apply_filters`, `set_focus`, `set_restrict`, `_fit_focus`, `_draw_focus`
+  (cercle en pointillés, losange), `_year_color` / `_draw_legend` ; `_photos_for` trie par date ;
+  bandeau avec une étiquette par année.
+- Réglages : `map_radius_km` (1), `map_days` (7, 0 = toutes les années), `map_year_colors`.
+- Entrées : touche M (grille, visionneuse), menu de la photo, bouton *Carte* de la visionneuse, fenêtre
+  *Informations*, Outils › *Vue affichée sur la carte*.
+- À vérifier : photo non analysée (lecture de l'EXIF) ; disque débranché ; mode dossier ; vitesse du
+  filtre sur 45 000 points ; visionneuse de la carte qui appelle M.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 

@@ -4,6 +4,34 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.11.0] — 2026-12-23
+
+### Ajouté
+- **Photos proches sur la carte** (touche **M** dans la grille et la visionneuse, menu de la photo,
+  bouton de la fenêtre *Informations*) : la carte se centre sur la photo, trace le cercle de recherche
+  et ne garde que les photos à moins de **1 km** (100 m à 50 km) prises à **± 7 jours** (± 1 jour à
+  ± 1 an, ou **toutes les années** pour voir l'évolution d'un lieu) ; réglages gardés. Coordonnées :
+  index des métadonnées, base Photos, ou lecture de l'EXIF du fichier si la photo n'est pas encore
+  analysée. La date utilisée est celle de la prise de vue (EXIF), à défaut celle de l'index.
+- **Retour à la carte** : dans la grille, le titre « Lieu : … » affiché par *Afficher les photos dans
+  la grille* se clique et rouvre la carte sur ce lieu.
+- **Outils › Vue affichée sur la carte** : seulement les photos de l'album, de l'événement ou du
+  résultat affiché.
+- Carte : **filtre de période** (de telle année à telle année), **couleurs selon l'année** (légende),
+  bulle et bandeau dans l'ordre chronologique avec les dates, **vignettes rangées par année** sous la
+  carte ; nombre de photos affichées.
+
+### Modifié
+- Une seule fenêtre de carte : la rouvrir la ramène au premier plan.
+- Fenêtre *Informations* : « Voir sur une carte » devient *Photos proches sur la carte* ; le lien vers
+  OpenStreetMap demande confirmation (les coordonnées partent vers le site).
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- La balise GPSDateStamp n'est pas conservée : la date de prise de vue EXIF la remplace.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.10.0] — 2026-12-23
 
 ### Modifié

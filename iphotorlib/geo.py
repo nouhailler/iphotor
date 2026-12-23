@@ -23,6 +23,7 @@ class Point:
     lon: float
     label: str = ""
     place: str = ""          # nom de lieu Apple, si connu
+    date: Optional[float] = None   # date de prise de vue (horodatage Unix), si connue
 
 
 @dataclass
@@ -94,6 +95,14 @@ def unproject(x: float, y: float, box: tuple[float, float, float, float], w: int
     s = min((w - 2 * pad) / max((lon1 - lon0) * k, 1e-9), (h - 2 * pad) / max(lat1 - lat0, 1e-9))
     cx, cy = (lon0 + lon1) / 2, (lat0 + lat1) / 2
     return cy - (y - h / 2) / s, cx + (x - w / 2) / (k * s)
+
+
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distance à vol d'oiseau (formule de haversine, Terre sphérique de 6 371 km)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(a)))
 
 
 def grid_step(span: float) -> float:
