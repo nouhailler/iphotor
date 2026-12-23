@@ -4,6 +4,30 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.16.0] — 2026-12-23
+
+Demande de l'auteur : un historique de toutes les vignettes de toutes les bibliothèques ouvertes,
+classé par date.
+
+### Ajouté
+- **Historique** (*Ouvrir ▾*, *Fichier*, Ctrl+H, *Collections › Historique*) : toutes les photos
+  de toutes les bibliothèques déjà indexées (index locaux d'iphotor, lecture seule), récentes
+  d'abord ; une entrée par année et *Sans date* ; nom de la bibliothèque sous chaque vignette,
+  dans la bulle et dans la barre d'état. Vignettes prises dans le cache de chaque bibliothèque :
+  elles s'affichent aussi disque débranché.
+- Clic sur une vignette : la photo s'ouvre si sa bibliothèque est accessible ; sinon, message
+  donnant le nom et l'emplacement de la bibliothèque, avec l'offre de l'ouvrir.
+- Clic droit sur une photo de l'historique : *Ouvrir sa bibliothèque* ; sur l'entrée
+  *Historique* : *Relire l'historique* (bibliothèques ouvertes depuis).
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- L'historique ne contient pas les dossiers ouverts en mode *Explorer un dossier* ; pas de filtre
+  par bibliothèque.
+- Disque débranché : seules les vignettes déjà en cache s'affichent.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.15.1] — 2026-12-23
 
 Retour sur la 2.15 : sens des pastilles inconnu ; les menus *Ouvrir ▾* et *Audit ▾* ne se
