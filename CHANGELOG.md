@@ -4,6 +4,35 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.17.0] — 2026-12-23
+
+Demande de l'auteur : le même historique pour les dossiers.
+
+### Ajouté
+- **Historique des dossiers** (*Ouvrir ▾*, *Fichier*, Ctrl+Maj+H, *Collections › Historique des
+  dossiers*) : réunion des listes d'images de tous les dossiers déjà ouverts (instantanés gardés
+  dans le cache à chaque visite), récentes d'abord (date EXIF si connue, sinon date du fichier),
+  une entrée par année ; dossier parent sous chaque vignette. Vignettes du cache du mode dossier :
+  visibles disque débranché.
+- Clic : l'image si son fichier est accessible ; sinon le dossier et son emplacement, avec l'offre de
+  l'ouvrir (ou « déplacé, renommé ou supprimé » si le dossier est là mais pas le fichier). Clic droit :
+  *Ouvrir son dossier* ; sur l'entrée : *Relire l'historique*.
+
+### Modifié
+- Les instantanés de dossier gardent aussi la date exacte de chaque fichier (clé du cache des
+  vignettes) ; pour les anciens instantanés, elle est relue sur le disque quand il est branché.
+- L'entrée de l'historique des bibliothèques s'appelle *Historique des bibliothèques*.
+- 495 904 images (instantanés de l'auteur) se chargent en 1,4 s ; les photos ne sont fabriquées
+  qu'à l'affichage.
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- Historique des dossiers, disque débranché : les vignettes des dossiers visités avant la 2.17
+  ne sont retrouvées qu'après une nouvelle visite (date exacte des fichiers non gardée jusque-là).
+- Pas de regroupement par dossier ni de filtre par bibliothèque dans les historiques.
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.16.0] — 2026-12-23
 
 Demande de l'auteur : un historique de toutes les vignettes de toutes les bibliothèques ouvertes,

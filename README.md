@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.16.0" src="https://img.shields.io/badge/version-2.16.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.17.0" src="https://img.shields.io/badge/version-2.17.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -37,7 +37,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.16.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.17.0**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -74,6 +74,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   chaque fenêtre s'ajuste à son contenu.
 - 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes, sans
   chevauchement ; une bulle au survol donne toutes les informations de la photo.
+- 📂 **Historique des dossiers** (2.17.0) : toutes les images de tous les dossiers déjà ouverts,
+  par date (Ctrl+Maj+H) ; clic : l'image, ou le dossier à brancher.
 - 🕘 **Historique** (2.16.0) : toutes les photos de toutes les bibliothèques déjà ouvertes, par
   date (Ctrl+H) ; clic : la photo, ou le nom de la bibliothèque à brancher.
 - 🔖 **Légende des pastilles** (2.15.1) au-dessus de la grille ; les menus *Ouvrir ▾* et
@@ -99,7 +101,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
 
 > [!WARNING]
-> La 2.16.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> La 2.17.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
 > couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.8 — plein écran, écrans HiDPI, vidéos
@@ -236,10 +238,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.16.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.17.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.16.0_all.deb
+sudo apt install ./iphotor_2.17.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -275,7 +277,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.16.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.17.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -402,6 +404,13 @@ recherche, position dans la grille) quand on passe de l'un à l'autre.
   débranché (vignettes déjà en cache). Un clic ouvre la photo si sa bibliothèque est accessible ;
   sinon un message donne le nom et l'emplacement de la bibliothèque à brancher et à ouvrir.
   Clic droit : *Ouvrir sa bibliothèque* ; sur l'entrée *Historique* : *Relire l'historique*.
+- **Historique des dossiers** (2.17, *Ouvrir ▾*, *Fichier*, Ctrl+Maj+H, ou *Collections ›
+  Historique des dossiers*) : toutes les images de tous les dossiers déjà ouverts, des plus
+  récentes aux plus anciennes (date EXIF si les métadonnées ont été lues, sinon date du fichier),
+  une entrée par année. Il vient des listes qu'iphotor garde à chaque visite d'un dossier (pour
+  signaler les changements) : les dossiers ouverts avant cette version y figurent. Vignettes du
+  cache, aussi disque débranché. Un clic ouvre l'image si son disque est branché ; sinon un
+  message donne le dossier à ouvrir. Clic droit : *Ouvrir son dossier*.
 - **En-tête allégé** (2.15) : *Ouvrir ▾* regroupe bibliothèque, dossier et bibliothèques
   récentes ; *Audit ▾* regroupe doublons, comparaison, analyse des métadonnées et fichiers
   introuvables ; le bouton *Panier* affiche le nombre de photos du panier.
@@ -735,7 +744,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.16.0 | ✅ publié dans la [release v2.16.0](../../releases) |
+| 🐧 Paquet Debian 2.17.0 | ✅ publié dans la [release v2.17.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -749,7 +758,8 @@ python3 video/capture/capturer.py
 | 🧹 Itinéraire nettoyé, lecture, survol croisé | ⚠ publié en 2.14.0 pour essai, **pas encore essayé** |
 | 🗂 Écran principal allégé, pastilles, raccourcis | ⚠ publié en 2.15.0 pour essai, **pas encore essayé** |
 | 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1 pour essai, **pas encore essayé** |
-| 🕘 Historique de toutes les bibliothèques | ⚠ publié en 2.16.0 pour essai, **pas encore essayé** |
+| 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
+| 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |

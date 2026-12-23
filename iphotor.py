@@ -149,7 +149,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "2.16.0"
+APP_VERSION = "2.17.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -2452,6 +2452,106 @@ def load_history(cancel: Callable[[], bool], progress: Callable[[str], None]) ->
     return {"photos": photos, "origin": origin, "libs": libs, "years": years}
 
 
+def load_folder_history(cancel: Callable[[], bool], progress: Callable[[str], None]) -> dict:
+    """Historique des dossiers (2.17) : réunion des instantanés de tous les dossiers déjà ouverts (liste
+    des images vue à chaque visite), datés par l'EXIF si les métadonnées ont été lues, sinon par la date
+    du fichier ; des plus récentes aux plus anciennes. Lecture du cache d'iphotor seulement."""
+    files: dict = {}
+    roots: list = []
+    for snap in folderlib.iter_snapshots(FOLDER_CACHE_DIR):
+        if cancel():
+            return {}
+        root = snap["root"]
+        roots.append(root)
+        progress(f"{safe_text(root)} — {format_count(len(snap['files']))} images…")
+        exact = snap.get("mtimes") or {}
+        for path, sig in snap["files"].items():
+            prev = files.get(path)
+            if prev is not None and prev[1] is not None and not float(prev[1]).is_integer():
+                continue
+            try:
+                size_s, mt_s = str(sig).split(":", 1)
+                size, mtime = int(size_s), float(mt_s)
+            except ValueError:
+                continue
+            files[path] = (size, float(exact.get(path, mtime)))
+    if cancel():
+        return {}
+    taken: dict = {}
+    meta = os.path.join(FOLDER_CACHE_DIR, "metadata.sqlite3")
+    if os.path.isfile(meta):
+        progress("Dates de prise de vue (index des métadonnées)…")
+        try:
+            con = sqlite3.connect(osutil.sqlite_uri(meta), uri=True)
+            try:
+                taken = {k: t for k, t in con.execute("SELECT key, taken FROM photo_meta WHERE taken IS NOT NULL")}
+            finally:
+                con.close()
+        except sqlite3.Error:
+            taken = {}
+    progress("Classement par date…")
+    parents: dict = {}
+    rows = []
+    for path, (size, mtime) in files.items():
+        when = taken.get(path_key(path)) or mtime
+        parent = os.path.basename(os.path.dirname(path))
+        parent = parents.setdefault(parent, parent)
+        rows.append((path, size, mtime, unix_to_interval(when) if when else None, parent))
+    rows.sort(key=lambda r: (r[3] is None, -(r[3] or 0)))
+    years: dict = {}
+    for r in rows:
+        dt = timer_interval_to_datetime(r[3]) if r[3] is not None else None
+        y = dt.year if dt is not None else 0
+        years[y] = years.get(y, 0) + 1
+    return {"rows": rows, "roots": sorted(set(roots)), "years": years}
+
+
+class FolderHistoryBrowser:
+    """Historique des dossiers : lignes compactes (chemin, taille, date du fichier, date, dossier parent) ;
+    les objets Photo ne sont fabriqués qu'à l'affichage (près d'un demi-million d'images possible)."""
+
+    def __init__(self, rows: list):
+        self.rows = rows
+        self.root = ""
+        self.query = ""
+        self.date_range: Optional[tuple[float, float]] = None
+        self.no_date = False
+        self.order: list[int] = []
+        self.refresh()
+
+    def refresh(self) -> None:
+        rows = self.rows
+        idx = range(len(rows))
+        if self.no_date:
+            idx = [i for i in idx if rows[i][3] is None]
+        elif self.date_range is not None:
+            a, b = self.date_range
+            idx = [i for i in idx if rows[i][3] is not None and a <= rows[i][3] < b]
+        q = normalize_text(self.query.strip())
+        if q:
+            idx = [i for i in idx if q in normalize_text(os.path.basename(rows[i][0]))]
+        self.order = list(idx)
+
+    def _photo(self, i: int) -> Photo:
+        path, size, mtime, date, parent = self.rows[i]
+        return Photo(id=i, guid="", caption="", comment="", rating=0, roll_id=None, media_type="Image",
+                     image_path=path, original_path="", thumb_path="", date=date, mod_date=mtime,
+                     filename=safe_text(os.path.basename(path)), size=size, folder=parent, source="folder",
+                     ref=(FILES_SCOPE, path_key(path)))
+
+    def count(self, _view=None) -> int:
+        return len(self.order)
+
+    def page(self, _view, offset: int, limit: int = PAGE_SIZE) -> list[Photo]:
+        return [self._photo(i) for i in self.order[offset:offset + limit]]
+
+    def ids(self, _view=None) -> list[int]:
+        return list(self.order)
+
+    def get(self, photo_id: int) -> Optional[Photo]:
+        return self._photo(photo_id) if 0 <= photo_id < len(self.rows) else None
+
+
 class FolderThumbCache:
     """Cache des miniatures des dossiers indépendants (~/.cache/photoexplorer_iphoto/dossiers/)."""
 
@@ -2475,6 +2575,23 @@ class FolderThumbCache:
 
     clear_thumbnails = CacheManager.clear_thumbnails
     thumbnails_size = CacheManager.thumbnails_size
+
+
+class FolderHistoryLibrary(CollectionLibrary):
+    """Historique des dossiers : chemins absolus, tous les dossiers déjà ouverts protégés."""
+
+
+class FolderHistoryThumbCache(FolderThumbCache):
+    """Vignettes de l'historique des dossiers : même cache que le mode dossier. Un ancien instantané ne
+    garde que la date du fichier à la seconde : on relit alors la date exacte si le disque est branché."""
+
+    def thumb_cache_path(self, photo: Photo) -> str:
+        if photo.mod_date is not None and float(photo.mod_date).is_integer():
+            try:
+                photo.mod_date = os.stat(photo.image_path).st_mtime
+            except (OSError, ValueError):
+                pass
+        return super().thumb_cache_path(photo)
 
 
 # ---------------------------------------------------------------------------
@@ -9912,6 +10029,8 @@ class MainWindow:
         self.hist_browser: Optional[HistoryBrowser] = None
         self._history: Optional[dict] = None      # historique chargé (une fois par session)
         self._hist_parts = None                   # (bibliothèque, cache, chargeur) de l'historique
+        self._fhistory: Optional[dict] = None     # historique des dossiers (2.17)
+        self._fhist_parts = None
         self._coll_parts = None                   # ceux des albums virtuels, mis de côté
         self.current_valbum: Optional[int] = None
         self._timeline = None
@@ -10245,8 +10364,10 @@ class MainWindow:
         self._rebuild_recent_menu()
         m_file.add_command(label="Ouvrir un dossier…", command=self.open_folder_dialog,
                            accelerator="Ctrl+Maj+O")
-        m_file.add_command(label="Historique de toutes les bibliothèques", command=lambda: self.open_history(),
+        m_file.add_command(label="Historique des bibliothèques", command=lambda: self.open_history(),
                            accelerator="Ctrl+H")
+        m_file.add_command(label="Historique des dossiers", command=lambda: self.open_history(kind="dir"),
+                           accelerator="Ctrl+Maj+H")
         self.m_recent_folders = tk.Menu(m_file, tearoff=False)
         m_file.add_cascade(label="Dossiers récents", menu=self.m_recent_folders)
         self.m_fav_folders = tk.Menu(m_file, tearoff=False)
@@ -10341,6 +10462,7 @@ class MainWindow:
         root.bind_all("<Control-F>", lambda e: self.open_advanced_search())
         root.bind("<space>", self._quick_look)
         root.bind("<Control-h>", lambda e: self.open_history() if not self._focus_in_entry() else None)
+        root.bind("<Control-H>", lambda e: self.open_history(kind="dir") if not self._focus_in_entry() else None)
         root.bind("<Control-a>", lambda e: self.select_page())
         root.bind("<Escape>", self.clear_selection)
         root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -10792,8 +10914,11 @@ class MainWindow:
                       command=self.open_library_dialog, image=self.icons.get("album", 16), compound="left")
         m.add_command(label="  Un dossier d'images…", accelerator="Ctrl+Maj+O", command=self.open_folder_dialog,
                       image=self.icons.get("folder_open", 16), compound="left")
-        m.add_command(label="  Historique : toutes les photos déjà vues", accelerator="Ctrl+H",
+        m.add_command(label="  Historique des bibliothèques", accelerator="Ctrl+H",
                       command=lambda: self.open_history(), image=self.icons.get("event", 16), compound="left")
+        m.add_command(label="  Historique des dossiers", accelerator="Ctrl+Maj+H",
+                      command=lambda: self.open_history(kind="dir"), image=self.icons.get("folder_open", 16),
+                      compound="left")
         recent = [r for r in (self.settings.recent or []) if r]
         if recent:
             m.add_separator()
@@ -11340,6 +11465,7 @@ class MainWindow:
         if not self.cache.usable():
             summary += "   ·   miniatures non mises en cache (le cache se trouve dans ce dossier)"
         changes = self._folder_snapshot(scanner)
+        self._fhistory = None                 # l'historique des dossiers sera relu (nouvel instantané)
         if changes:
             summary += f"   ·   {changes}"
         self._timeline = None
@@ -11952,7 +12078,10 @@ class MainWindow:
             miss = self.coll_browser.missing
             sub = plural(self.total, "photo") + (f"   ·   {miss} introuvable(s) — clic droit sur l'album › Retrouver"
                                                   if miss else "") + "   ·   références seulement, fichiers intacts"
-        if view.kind == "history" and self._history:
+        if view.kind == "history" and view.query == "dir" and self._fhistory:
+            sub = (plural(self.total, "image") + f"   ·   {plural(len(self._fhistory['roots']), 'dossier ouvert', 'dossiers ouverts')}"
+                   "   ·   récentes d'abord   ·   clic : l'image, si son disque est branché")
+        elif view.kind == "history" and self._history:
             libs = self._history["libs"]
             sub = (plural(self.total, "photo") + f"   ·   {plural(len(libs), 'bibliothèque')} déjà ouvertes, "
                    "récentes d'abord   ·   clic : la photo, si sa bibliothèque est branchée")
@@ -13325,6 +13454,11 @@ class MainWindow:
             if self.mode == MODE_COLLECTIONS and self.view.kind == "valbum" and p.ref:
                 m.add_command(label="  Retirer de l'album virtuel (le fichier reste intact)",
                               command=lambda: self._valbum_remove_one(p))
+            if self.view.kind == "history" and p.source == "folder":
+                m.add_separator()
+                m.add_command(label=f"  Ouvrir son dossier « {safe_text(os.path.basename(os.path.dirname(p.image_path)))} »",
+                              command=lambda: self.open_history_folder(p), image=ic.get("folder_open", 16),
+                              compound="left")
             if self.view.kind == "history" and self._history_root(p):
                 m.add_separator()
                 m.add_command(label=f"  Ouvrir sa bibliothèque « {p.folder} »",
@@ -14707,7 +14841,7 @@ class MainWindow:
                      image=self.icons.get("warning", 16, "missing"))
             return
         h = self._history
-        t.insert("", "end", iid="hist", text=" Historique (toutes les bibliothèques)",
+        t.insert("", "end", iid="hist", text=" Historique des bibliothèques",
                  values=(format_count(len(h["photos"])) if h else "",), tags=("section",),
                  open=bool(h) and t.exists("hist") is False, image=self.icons.get("event", 16, "accent"))
         if h:
@@ -14717,6 +14851,18 @@ class MainWindow:
                              image=self.icons.get("event", 16))
             if h["years"].get(0):
                 t.insert("hist", "end", iid="hist:0", text=" Sans date", values=(format_count(h["years"][0]),),
+                         image=self.icons.get("event", 16), tags=("empty",))
+        fh = self._fhistory
+        t.insert("", "end", iid="fhist", text=" Historique des dossiers",
+                 values=(format_count(len(fh["rows"])) if fh else "",), tags=("section",),
+                 open=bool(fh), image=self.icons.get("folder_open", 16, "accent"))
+        if fh:
+            for y in sorted(fh["years"], reverse=True):
+                if y:
+                    t.insert("fhist", "end", iid=f"fhist:{y}", text=f" {y}", values=(format_count(fh["years"][y]),),
+                             image=self.icons.get("event", 16))
+            if fh["years"].get(0):
+                t.insert("fhist", "end", iid="fhist:0", text=" Sans date", values=(format_count(fh["years"][0]),),
                          image=self.icons.get("event", 16), tags=("empty",))
         try:
             bid = self.basket_id()
@@ -14749,6 +14895,12 @@ class MainWindow:
         if iid.startswith("hist:"):
             self.open_history(int(iid[5:]))
             return
+        if iid == "fhist":
+            self.open_history(kind="dir")
+            return
+        if iid.startswith("fhist:"):
+            self.open_history(int(iid[6:]), kind="dir")
+            return
         self._leave_history()
         if iid.startswith("va:") and iid != "va:none":
             self.open_valbum(int(iid[3:]))
@@ -14773,17 +14925,21 @@ class MainWindow:
         self.set_view(View("valbum", album_id=album_id, title=f"Album virtuel : {a.name}"))
 
     # -- historique de toutes les bibliothèques (2.16) ------------------------------------------
-    def open_history(self, year: Optional[int] = None, reload: bool = False) -> None:
-        """Toutes les photos de toutes les bibliothèques déjà ouvertes, récentes d'abord. year : une année,
-        0 : sans date. Lecture des index locaux seulement : rien n'est lu dans les bibliothèques."""
+    def open_history(self, year: Optional[int] = None, reload: bool = False, kind: str = "lib") -> None:
+        """Historique : toutes les photos des bibliothèques déjà ouvertes (kind « lib »), ou toutes les images
+        des dossiers déjà ouverts (« dir », 2.17), récentes d'abord. year : une année, 0 : sans date.
+        Lecture des index et instantanés d'iphotor seulement : rien n'est lu dans les sources."""
         if self.home_visible:
             self.leave_home()
         if self.mode != MODE_COLLECTIONS:
             self.mode_var.set(MODE_COLLECTIONS)
             self.set_mode(MODE_COLLECTIONS)
-        if self._history is None or reload:
+        attr = "_history" if kind == "lib" else "_fhistory"
+        if getattr(self, attr) is None or reload:
+            loader = load_history if kind == "lib" else load_folder_history
+
             def work(task):
-                return load_history(task.cancel.is_set, lambda msg: setattr(task, "text", msg))
+                return loader(task.cancel.is_set, lambda msg: setattr(task, "text", msg))
 
             def done(res, error):
                 if error is not None:
@@ -14792,16 +14948,21 @@ class MainWindow:
                 if not res:
                     self._set_status("Chargement de l'historique annulé.")
                     return
-                self._history = res
+                setattr(self, attr, res)
                 self._populate_ctree()
-                self.open_history(year)
+                self.open_history(year, kind=kind)
 
-            TaskDialog(self, self.root, "Historique", "Lecture des index des bibliothèques déjà ouvertes "
-                       "(lecture seule)", work, done, icon="event")
+            what = ("Lecture des index des bibliothèques déjà ouvertes" if kind == "lib" else
+                    "Lecture des listes d'images des dossiers déjà ouverts")
+            TaskDialog(self, self.root, "Historique", what + " (lecture seule)", work, done,
+                       icon="event" if kind == "lib" else "folder_open")
             return
-        h = self._history
-        b = HistoryBrowser()
-        b.load_history(h["photos"], h["origin"])
+        h = getattr(self, attr)
+        if kind == "lib":
+            b = HistoryBrowser()
+            b.load_history(h["photos"], h["origin"])
+        else:
+            b = FolderHistoryBrowser(h["rows"])
         if year == 0:
             b.no_date = True
             b.refresh()
@@ -14810,29 +14971,42 @@ class MainWindow:
             end = unix_to_interval(time.mktime((year + 1, 1, 1, 0, 0, 0, 0, 0, -1)))
             b.date_range = (start, end)
             b.refresh()
-        self._enter_history(h)
-        self.hist_browser = b
+        self._enter_history(kind, h)
+        if kind == "lib":
+            self.hist_browser = b
         self.photos = b
         self.current_valbum = None
-        title = "Historique" + ("" if year is None else (" · sans date" if year == 0 else f" · {year}"))
-        iid = "hist" if year is None else f"hist:{year}"
+        base = "Historique des bibliothèques" if kind == "lib" else "Historique des dossiers"
+        title = base + ("" if year is None else (" · sans date" if year == 0 else f" · {year}"))
+        prefix = "hist" if kind == "lib" else "fhist"
+        iid = prefix if year is None else f"{prefix}:{year}"
         if self.ctree.exists(iid):
             self._select_silently(self.ctree, iid)
-        self.set_view(View("history", year=year, title=title))
+        self.set_view(View("history", year=year, title=title, query=kind))
 
-    def _enter_history(self, h: dict) -> None:
-        if not isinstance(self.library, HistoryLibrary):
+    def _enter_history(self, kind: str, h: dict) -> None:
+        if not isinstance(self.library, (HistoryLibrary, FolderHistoryLibrary)):
             self._coll_parts = (self.library, self.cache, self.loader)
+        if kind == "lib":
             if self._hist_parts is None:
                 hl = HistoryLibrary(self._protected_roots)
                 hc = HistoryThumbCache(hl, self)
                 self._hist_parts = (hl, hc, ThumbnailLoader(hl, hc))
+            parts = self._hist_parts
+            parts[0].roots = [lib["root"] for lib in h["libs"]]
+        else:
+            if self._fhist_parts is None:
+                fl = FolderHistoryLibrary(self._protected_roots)
+                fc = FolderHistoryThumbCache(fl)
+                self._fhist_parts = (fl, fc, ThumbnailLoader(fl, fc))
+            parts = self._fhist_parts
+            parts[0]._dirs = set(h["roots"])
+        if self.library is not parts[0]:
             self.loader.cancel_pending()
-            self.library, self.cache, self.loader = self._hist_parts
-        self._hist_parts[0].roots = [lib["root"] for lib in h["libs"]]
+            self.library, self.cache, self.loader = parts
 
     def _leave_history(self) -> None:
-        if isinstance(self.library, HistoryLibrary) and self._coll_parts is not None:
+        if isinstance(self.library, (HistoryLibrary, FolderHistoryLibrary)) and self._coll_parts is not None:
             self.loader.cancel_pending()
             self.library, self.cache, self.loader = self._coll_parts
             self.hist_browser = None
@@ -14841,7 +15015,25 @@ class MainWindow:
         return p.ref[0][4:] if p.ref and str(p.ref[0]).startswith("bib:") else ""
 
     def _history_click(self, p: Photo) -> bool:
-        """Vrai si la photo peut s'ouvrir (sa bibliothèque est accessible) ; sinon, dit laquelle ouvrir."""
+        """Vrai si la photo peut s'ouvrir (sa bibliothèque, ou son fichier, est accessible) ; sinon, dit
+        quelle bibliothèque ou quel dossier ouvrir."""
+        if p.source == "folder":
+            if os.path.isfile(p.image_path):
+                return True
+            folder = os.path.dirname(p.image_path)
+            if os.path.isdir(folder):
+                messagebox.showinfo("Historique", f"« {p.filename} » n'est plus dans le dossier\n"
+                                    f"{safe_text(folder)}\n\n(déplacé, renommé ou supprimé depuis la dernière visite).",
+                                    parent=self.root)
+                return False
+            if messagebox.askyesno(
+                    "Historique",
+                    f"Cette image se trouvait dans le dossier « {safe_text(os.path.basename(folder))} »\n"
+                    f"({safe_text(folder)}),\nqui n'est pas accessible en ce moment (disque débranché ?).\n\n"
+                    "Branchez le disque, puis ouvrez ce dossier (Ouvrir ▾ › Un dossier d'images…) pour voir "
+                    "l'image.\n\nRéessayer d'ouvrir le dossier maintenant ?", parent=self.root):
+                self.open_history_folder(p)
+            return False
         root = self._history_root(p)
         if not root or LibraryManager(root).is_available():
             return True
@@ -14854,6 +15046,16 @@ class MainWindow:
                 "photo.\n\nOuvrir cette bibliothèque maintenant ?", parent=self.root):
             self.open_history_library(p)
         return False
+
+    def open_history_folder(self, p: Photo) -> None:
+        folder = os.path.dirname(p.image_path)
+        if not os.path.isdir(folder):
+            messagebox.showwarning("Historique", f"Le dossier est toujours inaccessible :\n{safe_text(folder)}",
+                                   parent=self.root)
+            return
+        self.mode_var.set(MODE_FOLDER)
+        self.set_mode(MODE_FOLDER)
+        self.open_folder(folder)
 
     def open_history_library(self, p: Photo) -> None:
         root = self._history_root(p)
@@ -14870,9 +15072,11 @@ class MainWindow:
     def valbum_menu(self, iid: str, x: int, y: int) -> None:
         m = tk.Menu(self.ctree, tearoff=False)
         ic = self.icons
-        if iid.startswith("hist"):
-            m.add_command(label="  Relire l'historique (bibliothèques ouvertes depuis)",
-                          command=lambda: self.open_history(reload=True), image=ic.get("event", 16), compound="left")
+        if iid.startswith("hist") or iid.startswith("fhist"):
+            kind = "dir" if iid.startswith("fhist") else "lib"
+            m.add_command(label="  Relire l'historique (" + ("dossiers" if kind == "dir" else "bibliothèques")
+                          + " ouverts depuis)", command=lambda: self.open_history(reload=True, kind=kind),
+                          image=ic.get("event", 16), compound="left")
             m.tk_popup(x, y)
             return
         m.add_command(label="  Nouvel album virtuel…", command=self.new_valbum, image=ic.get("album", 16), compound="left")
@@ -15753,7 +15957,8 @@ class MainWindow:
         try:
             new = folderlib.entries_signature(scanner.entries)
             old, when, rec = folderlib.load_snapshot(FOLDER_CACHE_DIR, scanner.root)
-            folderlib.save_snapshot(FOLDER_CACHE_DIR, scanner.root, new, scanner.recursive)
+            folderlib.save_snapshot(FOLDER_CACHE_DIR, scanner.root, new, scanner.recursive,
+                                    {e[0]: e[3] for e in scanner.entries})
             self._folder_sig = new
         except (OSError, PermissionError, ValueError):
             return ""
@@ -15984,7 +16189,7 @@ class MainWindow:
         for st in self._mode_states.values():
             if st.get("loader") is not None and st["loader"] is not self.loader:
                 st["loader"].shutdown()
-        for parts in (self._hist_parts, self._coll_parts):
+        for parts in (self._hist_parts, self._fhist_parts, self._coll_parts):
             if parts is not None and parts[2] is not self.loader:
                 parts[2].shutdown()
         self.loader.shutdown()

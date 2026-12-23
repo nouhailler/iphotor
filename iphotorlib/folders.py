@@ -73,14 +73,39 @@ def load_snapshot(cache_dir: str, root: str) -> tuple[Optional[dict], Optional[f
         return None, None, False
 
 
-def save_snapshot(cache_dir: str, root: str, files: dict, recursive: bool) -> None:
+def save_snapshot(cache_dir: str, root: str, files: dict, recursive: bool,
+                  mtimes: Optional[dict] = None) -> None:
+    """mtimes (2.17) : date exacte de chaque fichier, pour retrouver sa vignette en cache dans
+    l'historique des dossiers même disque débranché."""
     path = snapshot_path(cache_dir, root)
     storage.assert_outside(path, [root])
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
+    data = {"root": root, "time": time.time(), "recursive": recursive, "files": files}
+    if mtimes:
+        data["mtimes"] = mtimes
     with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump({"root": root, "time": time.time(), "recursive": recursive, "files": files}, fh)
+        json.dump(data, fh)
     os.replace(tmp, path)
+
+
+def iter_snapshots(cache_dir: str) -> Iterable[dict]:
+    """Tous les instantanés enregistrés (un par dossier déjà ouvert), du plus ancien nom au plus récent."""
+    folder = os.path.join(cache_dir, "instantanes")
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(folder, name), "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("root") and isinstance(data.get("files"), dict):
+            yield data
 
 
 def remember(lst: list, path: str, limit: int = MAX_RECENT) -> list:

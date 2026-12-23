@@ -83,7 +83,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.14.0 | 23/12/2026 | `7dd7ed9` | itinéraire par arrêts et selon le zoom, puces J1…Jn, lecture, survol croisé, groupes discrets et fusionnés, fond atténué ; release GitHub avec le `.deb` |
 | 2.15.0 | 23/12/2026 | `640c7ab` | menus Ouvrir et Audit, défilement continu par défaut, légendes non répétées, pastilles RAW / GPS, commandes au survol, Espace, R, compteur du panier, fichiers introuvables comptés et retrouvables, lecture seule expliquée ; release GitHub avec le `.deb` |
 | 2.15.1 | 23/12/2026 | `271024c` | légende des pastilles, aide au survol des pastilles, menus qui se referment au clic extérieur ; release GitHub avec le `.deb` |
-| 2.16.0 | 23/12/2026 | voir `git log` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
+| 2.16.0 | 23/12/2026 | `00633a6` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
+| 2.17.0 | 23/12/2026 | voir `git log` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -416,7 +417,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.16.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.17.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -801,7 +802,7 @@ restant ouverts par-dessus les autres fenêtres. Fait (écrit, compile, **pas en
 - À vérifier : fermeture des menus au clic extérieur et par Échap ; légende sur deux lignes en
   fenêtre étroite ; thème sombre.
 
-### 8.1 quaterdecies Historique de toutes les bibliothèques (priorité 1, version 2.16.0)
+### 8.1 quaterdecies Historique de toutes les bibliothèques (priorité 1, version 2.16.0, essayé : « tout marche »)
 
 Demande de l'auteur : la somme de tout ce qui a été ouvert, classée par date ; clic : la photo si la
 bibliothèque est ouverte, sinon le nom de la bibliothèque à ouvrir. Fait (écrit, compile, **pas
@@ -820,6 +821,24 @@ encore essayé**) :
 - Non fait : dossiers indépendants dans l'historique ; filtre par bibliothèque.
 - À vérifier : durée du premier chargement (≈ 96 000 photos) ; vignettes disque débranché ;
   passage historique → album virtuel → historique.
+
+### 8.1 quindecies Historique des dossiers (priorité 1, version 2.17.0)
+
+Demande de l'auteur : le même historique pour les dossiers. Fait (écrit, compile, **pas encore
+essayé** dans l'interface ; chargement mesuré : 495 904 images en 1,4 s, pic 300 Mo) :
+- Source : les instantanés `dossiers/instantanes/*.json` (déjà écrits à chaque visite pour signaler
+  les changements) ; `folders.iter_snapshots` ; `save_snapshot(…, mtimes)` ajoute la date exacte.
+- `load_folder_history` : réunion par chemin, date EXIF (`dossiers/metadata.sqlite3`, `taken`) sinon
+  date du fichier, tri décroissant, `years`, `roots`.
+- `FolderHistoryBrowser` : lignes compactes, `Photo` fabriquées dans `page` / `get` (pas d'attribut
+  `photos` : analyse et statistiques ignorent cette vue).
+- `FolderHistoryLibrary` (CollectionLibrary, `_dirs` = dossiers ouverts) et
+  `FolderHistoryThumbCache` (relit `st_mtime` si l'instantané n'a que la seconde).
+- `open_history(kind="dir")`, `View("history", query="dir")`, `_enter_history(kind, h)`,
+  entrées `fhist` / `fhist:<année>`, `open_history_folder`, `_fhistory` remis à zéro après chaque
+  analyse de dossier.
+- Non fait : regrouper par dossier ; vignettes jamais calculées et disque débranché (icône).
+- À vérifier : défilement dans 496 000 images ; passage historique dossiers → bibliothèques.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 
