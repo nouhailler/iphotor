@@ -4,6 +4,32 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [2.13.0] — 2026-12-23
+
+### Ajouté
+- **Itinéraire sur la carte** (case *Itinéraire*) : les photos datées sont reliées dans l'ordre de
+  prise de vue, une étape par jour ; trait en pointillés d'une couleur par jour, flèches de sens,
+  repère numéroté au début de chaque jour (J1, J2…), carré noir à l'arrivée, pointillés fins entre
+  deux jours. En haut à droite : nombre de jours, distance à vol d'oiseau, dates de début et de fin.
+  Clic sur un repère : les photos de ce jour (l'itinéraire entier reste affiché).
+- L'itinéraire porte sur la **sélection** (groupe cliqué, pays, région ou ville de la liste, photos
+  proches) ou, sans sélection, sur toute la carte filtrée (période, vue) ; 30 000 photos au plus.
+- **Outils › Itinéraire de la vue affichée** : l'itinéraire d'un album, d'un événement ou d'un
+  résultat de recherche.
+- Bandeau de vignettes rangé **par jour** (J1 20/03, J2 21/03…) quand l'itinéraire est affiché.
+
+### Modifié
+- **Période au jour près** : les champs *du* / *au* acceptent une année (2012), un mois (03/2012) ou
+  un jour (20/03/2012), au clavier (Entrée) ou dans la liste des années.
+- *Toute la carte* efface aussi la sélection.
+
+### Problèmes connus
+- Version publiée pour essai : pas encore essayée dans l'application.
+- L'itinéraire relie les photos à vol d'oiseau : ce n'est pas une trace GPS réelle.
+- Noms des régions en anglais ou en langue locale (GeoNames).
+- Le test `test_stats` lit l'ancien format des statistiques et échoue tant qu'il n'est pas réécrit.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
+
 ## [2.12.0] — 2026-12-23
 
 ### Ajouté

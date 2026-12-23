@@ -78,7 +78,8 @@ dossier, ouvrir un dossier inclut toujours ses sous-dossiers.
 | 2.9.2 | 23/12/2026 | `cd74b2a` | carte OpenStreetMap (zoom, vignettes, visionneuse), emplacement disque et albums dans la visionneuse, liste des bibliothèques en couleurs ; release GitHub avec le `.deb` |
 | 2.10.0 | 23/12/2026 | `5734b2a` | statistiques refaites (cartes, filtrage croisé, qualité de l'index, santé, export) ; release GitHub avec le `.deb` |
 | 2.11.0 | 23/12/2026 | `6bdf5e8` | photos proches sur la carte (rayon, écart de dates), retour à la carte depuis le titre « Lieu », vue sur la carte, période et couleurs par année ; release GitHub avec le `.deb` |
-| 2.12.0 | 23/12/2026 | voir `git log` | noms de lieux GeoNames hors ligne (accordéon pays › région › ville), retour sur la carte après une photo ; release GitHub avec le `.deb` |
+| 2.12.0 | 23/12/2026 | `7ab1e9d` | noms de lieux GeoNames hors ligne (accordéon pays › région › ville), retour sur la carte après une photo ; release GitHub avec le `.deb` |
+| 2.13.0 | 23/12/2026 | voir `git log` | itinéraire sur la carte (une étape par jour), période au jour près, itinéraire de la vue affichée ; release GitHub avec le `.deb` |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 
@@ -411,7 +412,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.12.0)
+## 8. Reste à faire (état au 23 décembre 2026, après la 2.13.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -704,6 +705,26 @@ une base d'essai de 4 villes) :
   la base GeoNames (re-télécharger : supprimer `lieux/`).
 - À vérifier : vrai téléchargement GeoNames et durée de `load_places` sur 45 000 points ; frontières
   (ville la plus proche dans le pays voisin) ; la vignette quand le disque est débranché.
+
+### 8.1 decies Itinéraire sur la carte (priorité 1, version 2.13.0)
+
+Demande de l'auteur : recréer l'itinéraire parcouru (« avec GPSDateStamp ou d'autres infos EXIF »),
+en lignes ou pointillés entre les photos, pour un groupe de photos, une période ou une région. Fait
+(écrit, compile, **pas encore essayé**) :
+- Ordre : `Point.date` (date EXIF de prise de vue, sinon date de l'index) — GPSDateStamp n'est pas
+  conservé et n'apporterait que l'heure UTC du GPS. Pas de trace GPS réelle : le trajet relie les
+  photos, à vol d'oiseau.
+- `GeoWindow` : case `route_var` ; `_build_route` (source : `sel_points`, sinon `visible` ; photos
+  datées triées ; une étape par jour calendaire local ; km par haversine ; plafond `ROUTE_MAX`
+  = 30 000) ; `_draw_route` (points espacés d'au moins 4 px à l'écran, trait blanc dessous + trait
+  coloré en tirets, flèches tous les 140 px, repères `daymark`/`dayN`, carré d'arrivée, tirets fins
+  entre deux jours) ; `_open_day` (`open_group(..., keep_route=True)`) ; `_update_route_label` (barre
+  des filtres, à droite).
+- Période : `_parse_when` (aaaa, mm/aaaa, jj/mm/aaaa ; début ou fin de période), `_period` renvoie
+  des horodatages ; champs éditables (Entrée, sortie du champ).
+- `MainWindow.map_of_view(route=True)` + Outils › *Itinéraire de la vue affichée*.
+- À vérifier : lisibilité du tracé sur un voyage de plusieurs jours ; décalages horaires entre dates
+  EXIF (heure locale de l'appareil) ; performances avec plusieurs milliers de points.
 
 ### 8.2 Relancer et compléter la suite de tests (priorité 1)
 

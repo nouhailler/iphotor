@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.12.0" src="https://img.shields.io/badge/version-2.12.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 2.13.0" src="https://img.shields.io/badge/version-2.13.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -37,7 +37,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🌓 **Thèmes** : clair (par défaut) et sombre.
 
 > [!NOTE]
-> Version actuelle : **2.12.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **2.13.0**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -74,6 +74,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   chaque fenêtre s'ajuste à son contenu.
 - 🏷 **Vignettes lisibles** (2.9.1) : titre, date et nom du fichier sur trois lignes, sans
   chevauchement ; une bulle au survol donne toutes les informations de la photo.
+- 🧭 **Itinéraire sur la carte** (2.13.0) : photos reliées dans l'ordre de prise de vue, une couleur
+  et un repère par jour, flèches, distance ; pour un groupe, une période au jour près, un lieu ou un
+  album.
 - 🏘 **Noms de lieux sur la carte** (2.12.0) : accordéon pays › région › ville au lieu des coordonnées
   (GeoNames, téléchargé une fois puis hors ligne) ; à la fermeture d'une photo, zoom sur son
   emplacement avec sa vignette et les photos autour.
@@ -87,7 +90,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   et jamais ouvertes distinguées dans *Ouvrir une bibliothèque*.
 
 > [!WARNING]
-> La 2.12.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
+> La 2.13.0 est publiée pour essai : elle n'a pas encore été essayée dans l'application ni
 > couverte par les tests. Voir [🗺 13. État du projet](#etat).
 
 ### Version 2.8 — plein écran, écrans HiDPI, vidéos
@@ -170,6 +173,9 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
   la carte en cliquant le titre « Lieu : … » de la grille ; **lieux par pays › région › ville** (noms
   GeoNames téléchargés une fois, ≈ 10 Mo, puis recherche hors ligne) ; à la fermeture d'une photo
   ouverte depuis la carte, zoom sur son emplacement avec sa vignette et le nombre de photos autour ;
+  **itinéraire** : les photos reliées dans l'ordre de prise de vue, une couleur et un repère par jour
+  (J1, J2…), flèches de sens, distance à vol d'oiseau, pour la carte filtrée, une période au jour
+  près, un lieu ou un groupe, ou un album (*Outils › Itinéraire de la vue affichée*) ;
   diaporama, export CSV / JSON ;
 - dossiers récents et favoris, surveillance des disques externes, diagnostic.
 
@@ -219,10 +225,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.12.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_2.13.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.12.0_all.deb
+sudo apt install ./iphotor_2.13.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -258,7 +264,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.12.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.13.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -688,7 +694,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.12.0 | ✅ publié dans la [release v2.12.0](../../releases) |
+| 🐧 Paquet Debian 2.13.0 | ✅ publié dans la [release v2.13.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -698,6 +704,7 @@ python3 video/capture/capturer.py
 | 📊 Statistiques refaites, filtrage croisé, export | ⚠ publié en 2.10.0 pour essai, **pas encore essayé** |
 | 📍 Photos proches, retour à la carte, période | ⚠ publié en 2.11.0 pour essai, **pas encore essayé** |
 | 🏘 Noms de lieux (pays › région › ville), retour après une photo | ⚠ publié en 2.12.0 pour essai, **pas encore essayé** |
+| 🧭 Itinéraire sur la carte, période au jour près | ⚠ publié en 2.13.0 pour essai, **pas encore essayé** |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface à corriger ou adapter |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
