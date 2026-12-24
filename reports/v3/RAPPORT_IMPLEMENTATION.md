@@ -137,3 +137,75 @@ l'échelle 1 : pastilles dessinées sur les vignettes, tuiles de la carte (étap
 - Aide *Raccourcis clavier* : F9 ajoutée.
 - Outil de captures : vérifie la taille réelle de l'écran virtuel (voir `CAPTURES_AVANT_APRES.md`) ;
   écrans 08 (Collections), 09 (sélection), 10 (panneau réduit) ajoutés.
+
+## Étape 4 — Accueil en tableau de bord (24/12/2026)
+
+À la demande de l'auteur, **aucun test n'a été exécuté pendant cette étape** (il essaie lui-même le
+paquet ; tous les tests sont reportés à la fin de l'étape 7). Seule la syntaxe a été vérifiée
+(`py_compile`, et une recherche statique des noms inconnus dans le code ajouté).
+
+### 1. Tableau de bord en tête de l'accueil
+
+`HomePage._draw_dashboard`, dessiné avant la présentation existante :
+
+- **En-tête** : source ouverte (pastille verte « branchée » ou orange « débranchée », nom), titre
+  « Votre photothèque, autrement. », sous-titre « Explorez, organisez et redécouvrez vos
+  photographies. », boutons *Explorer mes photos*, *Ouvrir une bibliothèque*, *Explorer un dossier*.
+  Messages selon l'état : indexation en cours, source débranchée, aucune source.
+- **Photo du jour** : une vraie photo de la source, choisie parmi les favoris (sinon parmi les
+  photos les plus récentes), différente chaque jour. Elle est lue **uniquement dans le cache des
+  vignettes d'iphotor** (400 px de préférence) : aucun original n'est ouvert, aucune vignette n'est
+  fabriquée. Un clic l'ouvre dans une visionneuse détachée (comme celle de la carte : la grille ne
+  bouge pas). Sans source : visuel d'accueil (logo).
+- **Chiffres** : Photos, Albums, Événements, Favoris (mode dossier : Photos, Dossiers, Favoris,
+  Tags), lus dans les **compteurs déjà affichés par le panneau latéral** (`_sidebar_count`) : aucun
+  calcul supplémentaire. Chaque carte mène à la rubrique correspondante.
+- **Accès rapides** (`accueil.QUICK`) : Toutes les photos, Chronologie, Recherche avancée,
+  Statistiques, Carte, Doublons, Albums, Historiques. Chacun appelle une fonction existante
+  (`home_action` ; nouvelles clés `all`, `albums`, `history`). *Albums* est masqué en mode dossier,
+  *Chronologie* et *Albums* en mode Collections.
+- **Photos récentes** : une rangée de vignettes du cache (les photos datées les plus récentes :
+  une requête `LIMIT 60` sur l'index, ou `heapq.nlargest` sur la liste du dossier), avec leur date ;
+  un clic ouvre la visionneuse sur cette suite ; lien *Toutes les photos ›*.
+- **Sources récentes** : 4 bibliothèques (`Settings.recent`, état par `library_state` : index local
+  existant, jamais ouverte, inaccessible, illisible) et 4 dossiers (`recent_folders`) ; la source
+  ouverte porte « Ouverte ». Un clic ouvre la source (`switch_library`, `open_folder_path`).
+- Les cartes sont cliquables sur toute leur surface, avec un fond et un contour d'accent au survol.
+
+Les textes de présentation (avantages, fonctionnalités, compatibilité, formats, confidentialité,
+plateformes) restent en dessous, sous l'intitulé *Découvrir iphotor · Présentation* ; la barre de
+liens interne y mène toujours.
+
+### 2. Données (`MainWindow.home_data`)
+
+Relues à chaque affichage de l'accueil, à la fin du remplissage du panneau (indexation terminée,
+changement de source) et quand les favoris changent (`_home_refresh` → `HomePage.invalidate`) ;
+un simple redimensionnement réutilise les données déjà lues. Une erreur pendant la lecture ne casse
+pas la page : le tableau de bord se réduit (trace dans le terminal).
+
+**Lecture seule** : le tableau de bord lit l'index et le cache d'iphotor, les réglages et l'état de
+présence des sources (`os.path.isdir`, `library_state`) ; il n'écrit nulle part.
+
+### 3. Autres modifications
+
+- `_rail_go` : *Événements* et *Tags* s'ouvrent comme *Albums* (branche dépliée) ; en mode dossier,
+  c'est l'arborescence du dossier qui est utilisée (auparavant toujours celle de la bibliothèque).
+- `tests/test_accueil.py` : 5 vérifications ajoutées (tableau de bord en tête, source affichée,
+  chiffres = compteurs du panneau, photos lues dans le cache uniquement, sources issues des
+  réglages) ; les nouvelles clés d'action entrent dans la vérification existante « chaque action est
+  reliée à une méthode réelle ». **Non exécuté** (étape 7).
+
+### 4. Anomalie A19 (erreur à la fermeture)
+
+Examinée par lecture du code (sans exécution, à la demande de l'auteur). L'étape 3 n'ajoute aucun
+fil de travail ni aucun appel Tk depuis un fil ; elle ajoute en revanche des images et des variables
+Tk. Cause la plus probable : le ramasse-miettes de Python libère des objets Tk pris dans des cycles
+de références depuis un fil de travail (vignettes, indexation) une fois la boucle principale
+terminée ; leur destructeur appelle alors Tcl hors du fil principal. Correctif : `gc.collect()` dans
+`MainWindow.quit` après `root.destroy()`, puis `gc.collect()` et `gc.disable()` après
+`root.mainloop()` dans `main`. **À confirmer à l'étape 7** (l'erreur était intermittente).
+
+### 5. Reporté
+
+- A22 (mesure du temps de dessin de la grille) : avec tous les tests, à l'étape 7.
+- Captures de l'étape 4 : non faites (tests et captures à l'étape 7).

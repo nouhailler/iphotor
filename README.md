@@ -850,7 +850,7 @@ python3 video/capture/capturer.py
 | 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1, utilisé par l'auteur sans remarque, **pas vérifié point par point** |
 | 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
 | 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, installé par l'auteur, **pas encore essayé** |
-| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | 🚧 en cours : audit, design system et écran principal faits (non publiés) ; suivi dans [reports/v3/](reports/v3/) |
+| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | 🚧 en cours : audit, design system, écran principal et accueil en tableau de bord faits (non publiés) ; suivi dans [reports/v3/](reports/v3/) |
 | 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 23/12/2026 (2.17.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface et `test_stats` à corriger ; tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |

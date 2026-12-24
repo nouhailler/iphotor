@@ -34,7 +34,9 @@ import calendar
 import concurrent.futures
 from collections import Counter
 import datetime as _dt
+import gc
 import hashlib
+import heapq
 import io
 import json
 import math
@@ -9489,8 +9491,12 @@ class HomePage:
         mk = lambda size, weight="normal": tkfont.Font(root=app.root, family=fam, size=size, weight=weight)
         self.f = {"display": mk(26, "bold"), "display_s": mk(20, "bold"), "h2": mk(18, "bold"),
                   "h3": mk(11, "bold"), "h3l": mk(13, "bold"), "lead": mk(12), "body": mk(10),
-                  "small": mk(9), "small_b": mk(9, "bold"), "eyebrow": mk(8, "bold"), "brand": mk(17, "bold")}
+                  "small": mk(9), "small_b": mk(9, "bold"), "eyebrow": mk(8, "bold"), "brand": mk(17, "bold"),
+                  "stat": mk(22, "bold")}
         self._imgs: dict = {}
+        self._thumb_src: dict = {}         # V3 : vignettes du cache (PIL), par chemin
+        self.data: Optional[dict] = None   # V3 : données du tableau de bord (MainWindow.home_data)
+        self._stale = True
         self._capture_src: dict = {}
         self._widgets: list = []
         self.anchors: dict[str, int] = {}
@@ -9661,6 +9667,265 @@ class HomePage:
             return img
         return self._photo(("capture", path, width), build)
 
+    def invalidate(self) -> None:
+        """V3 : la source ou ses données ont changé ; relit le tableau de bord au prochain dessin."""
+        self._stale = True
+        self.dirty = True
+        if self.frame.winfo_ismapped():
+            if self._job is not None:
+                self.canvas.after_cancel(self._job)
+            self._job = self.canvas.after(60, self.redraw)
+
+    def _thumb(self, path: str, w: int, h: int, r: int):
+        """Vignette du cache d'iphotor recadrée à w × h, coins arrondis ; None si illisible."""
+        w, h = max(16, int(w)), max(16, int(h))
+
+        def build():
+            src = self._thumb_src.get(path)
+            if src is None:
+                if len(self._thumb_src) > 64:
+                    self._thumb_src.clear()
+                src = self._thumb_src[path] = load_pil_image(path, 400, 400).convert("RGB")
+            img = ImageOps.fit(src, (w, h), Image.LANCZOS).convert("RGBA")
+            mask = Image.new("L", (w * 2, h * 2), 0)
+            ImageDraw.Draw(mask).rounded_rectangle([0, 0, w * 2 - 1, h * 2 - 1], r * 2, fill=255)
+            img.putalpha(mask.resize((w, h), Image.LANCZOS))
+            return img
+        try:
+            return self._photo(("thumb", path, w, h, r), build)
+        except Exception:      # vignette du cache abîmée : la case n'est pas dessinée
+            return None
+
+    def _fit(self, text: str, font: str, width: float, keep_end: bool = False) -> str:
+        """Texte raccourci (…) pour tenir dans `width` px."""
+        f = self.f[font]
+        if f.measure(text) <= width:
+            return text
+        while len(text) > 1 and f.measure(("…" + text) if keep_end else (text + "…")) > width:
+            text = text[1:] if keep_end else text[:-1]
+        return ("…" + text) if keep_end else (text + "…")
+
+    def _hit(self, first: int, tag: str, cmd, swap: Optional[tuple] = None) -> None:
+        """Rend cliquables les éléments dessinés après `first` (main au survol ; `swap` : (normal, survol))."""
+        c = self.canvas
+        for i in c.find_all():
+            if i > first:
+                c.addtag_withtag(tag, i)
+
+        def hover(on):
+            c.configure(cursor="hand2" if on else "")
+            if swap:
+                c.itemconfigure(swap[0], state="hidden" if on else "normal")
+                c.itemconfigure(swap[1], state="normal" if on else "hidden")
+        c.tag_bind(tag, "<Enter>", lambda e: hover(True))
+        c.tag_bind(tag, "<Leave>", lambda e: hover(False))
+        c.tag_bind(tag, "<Button-1>", lambda e: cmd())
+
+    def _card(self, x, y, w, h, first: int, tag: str, cmd, r=None) -> None:
+        """Carte cliquable : fond normal et fond de survol (bordure d'accent) sous le contenu."""
+        col = COLORS
+        normal = self._box(x, y, w, h, col["panel"], col["card_border"], r=r)
+        over = self._box(x, y, w, h, mix(col["panel"], col["accent"], 0.07), col["accent"], r=r)
+        self.canvas.itemconfigure(over, state="hidden")
+        self.canvas.tag_lower(over, first)
+        self.canvas.tag_lower(normal, first)
+        self._hit(first, tag, cmd, (normal, over))
+
+    def _draw_dashboard(self, x0: int, y: int, cw: int) -> int:
+        """V3 (étape 4) : tableau de bord (source ouverte, photo, chiffres, accès rapides, photos et sources
+        récentes) ; renvoie le bas. Tout est lu dans `self.data` (MainWindow.home_data)."""
+        a, c, col = self.app, self.canvas, COLORS
+        d = self.data or {}
+        kind = d.get("kind")
+        narrow = cw < px(640)
+        self.anchors["dash"] = y
+
+        # -- en-tête : texte, actions et une photo réelle de la source ----------------------
+        hero_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+        ip = px(36) if not narrow else px(20)
+        hero = d.get("hero")
+        two = cw >= px(900)
+        tw = (cw - 2 * ip) * (0.5 if two else 1.0)
+        tx, ty = x0 + ip, y + ip
+        if kind in ("library", "folder"):
+            role = "accent2" if d.get("ok") else "warning"
+            label = {"library": "BIBLIOTHÈQUE", "folder": "DOSSIER"}[kind]
+            state = "branchée" if d.get("ok") else "débranchée"
+            c.create_image(tx, ty + px(5), image=a.dot_image(role), anchor="w")
+            line = self._fit(f"{label}  ·  {d.get('name', '')}  ·  {state}".upper(), "eyebrow", tw - px(16))
+            _i, ty = self._text(tx + px(14), ty, line, "eyebrow", role)
+            ty += px(10)
+        elif kind == "collections":
+            _i, ty = self._text(tx, ty, "COLLECTIONS  ·  ALBUMS VIRTUELS, PANIER ET HISTORIQUES", "eyebrow", "accent")
+            ty += px(10)
+        _i, ty = self._text(tx, ty, accueil.DASH_TITLE, "display" if cw >= px(700) else "display_s", "text", width=tw)
+        _i, ty = self._text(tx, ty + px(8), accueil.DASH_SUBTITLE, "lead", "muted", width=tw)
+        if not kind:
+            _i, ty = self._text(tx, ty + px(14), accueil.DASH_EMPTY, "body", "text", width=tw)
+        elif d.get("building"):
+            _i, ty = self._text(tx, ty + px(14), "Indexation en cours : les chiffres et les photos apparaîtront "
+                                "dès qu'elle sera terminée.", "body", "warning", width=tw)
+        elif kind in ("library", "folder") and not d.get("ok"):
+            _i, ty = self._text(tx, ty + px(14), "La source est débranchée : l'index reste consultable, les "
+                                "originaux ne sont plus accessibles. Rebranchez le disque pour les revoir.",
+                                "body", "warning", width=tw)
+        specs = []
+        if kind:
+            specs.append(("Explorer mes photos", a.leave_home, "Accent.TButton", "photos", "nw",
+                          "Revenir à l'explorateur, dans la vue laissée"))
+        specs += [("Ouvrir une bibliothèque", a.open_library_dialog, "TButton" if kind else "Accent.TButton",
+                   "album", "nw", "Ouvrir une bibliothèque iPhoto ou Photos (Ctrl+O)"),
+                  ("Explorer un dossier", a.open_folder_dialog, "TButton", "folder_open", "nw",
+                   "Explorer les images d'un dossier (Ctrl+Maj+O)")]
+        ty = self._buttons(tx, ty + px(22), tw, specs)
+        text_bottom = ty
+        bottom = text_bottom
+        if hero is not None:
+            vid, ph, path, is_fav = hero
+            iw = int(min((cw - 2 * ip - tw - px(36)) if two else (cw - 2 * ip), px(620)))
+            ih = int(min(iw * 0.64, px(360)))
+            img = self._thumb(path, iw, ih, px(14))
+            if img is not None:
+                ix = (x0 + cw - ip - iw) if two else tx
+                iy = (y + ip) if two else text_bottom + px(26)
+                ph_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+                c.create_image(ix, iy, image=img, anchor="nw")
+                when = format_date(ph.date, with_time=False)
+                cap = ("♥ Favori  ·  " if is_fav else "") + ph.label + (f"  ·  {when}" if when else "")
+                _i, cap_b = self._text(ix, iy + ih + px(10), self._fit(cap, "small", iw), "small", "muted")
+                _i, cap_b = self._text(ix, cap_b + px(2), "Photo du jour, tirée de " + ("vos favoris" if is_fav
+                                       else "vos photos récentes") + " · cliquez pour l'ouvrir", "small", "faint")
+                ids = d.get("recent_ids") or []
+                cmd = ((lambda: a.open_home_photo(ids, ids.index(vid))) if vid in ids
+                       else (lambda: a.open_home_photo([vid], 0)))
+                self._hit(ph_first, "dash_hero", cmd)
+                bottom = max(text_bottom, cap_b) if two else cap_b
+        elif two and not kind:
+            # sans source : visuel d'accueil (logo), à droite du texte
+            vw = cw - 2 * ip - tw - px(36)
+            vx, vy, vh = x0 + cw - ip - vw, y + ip, max(px(200), text_bottom - y - ip)
+            self._box(vx, vy, vw, vh, col["accent_soft"], None, r=px(14), bg=col["panel"], shadow=False)
+            c.create_image(vx + vw / 2, vy + vh / 2 - px(18), image=a.icons.get("logo", 96), anchor="center")
+            self._text(vx + vw / 2, vy + vh / 2 + px(44), "Iphotor", "brand", "accent_soft_text", anchor="n")
+            bottom = max(text_bottom, vy + vh)
+        hero_h = bottom + ip - y
+        box = self._box(x0, y, cw, hero_h, col["panel"], col["card_border"], r=px(18))
+        c.tag_lower(box, hero_first)
+        y += hero_h + px(24)
+
+        # -- chiffres (compteurs déjà affichés par le panneau latéral) -------------------------
+        stats = d.get("stats") or []
+        if stats and not d.get("building"):
+            scols = 4 if cw >= px(760) else 2
+            gap = px(14)
+            sw = (cw - gap * (scols - 1)) / scols
+            sh = px(92)
+            for k, (icon, label, value, target, role) in enumerate(stats):
+                sx = x0 + (k % scols) * (sw + gap)
+                sy = y + (k // scols) * (sh + gap)
+                first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+                self._chip(sx + px(18), sy + (sh - px(40)) / 2, icon, role)
+                self._text(sx + px(72), sy + px(18), value or "—", "stat", "text")
+                self._text(sx + px(72), sy + px(56), label, "body", "muted")
+                go = {"all": "all", "albums": "sec:albums", "events": "sec:events", "fav": "fav",
+                      "tags": "sec:tags"}[target]
+                self._card(sx, sy, sw, sh, first, f"dash_stat{k}", lambda g=go: a._rail_go(g), r=px(14))
+            y += ((len(stats) + scols - 1) // scols) * (sh + gap) - gap + px(36)
+
+        # -- accès rapides --------------------------------------------------------------------
+        _i, y = self._text(x0, y, "Accès rapides", "h3l", "text")
+        y += px(14)
+        quick = [q for q in accueil.QUICK if not (kind == "folder" and q[0] == "albums")
+                 and not (kind == "collections" and q[0] in ("timeline", "albums"))]
+        qcols = 4 if cw >= px(900) else (2 if cw >= px(460) else 1)
+        gap = px(12)
+        qw = (cw - gap * (qcols - 1)) / qcols
+        qh = px(70)
+        for k, (key, icon, title, hint) in enumerate(quick):
+            cmd = a.home_action(key)
+            if cmd is None:
+                continue
+            qx = x0 + (k % qcols) * (qw + gap)
+            qy = y + (k // qcols) * (qh + gap)
+            first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+            self._chip(qx + px(14), qy + (qh - px(38)) / 2, icon, "accent", px(38))
+            self._text(qx + px(64), qy + px(15), self._fit(title, "h3", qw - px(78)), "h3", "text")
+            self._text(qx + px(64), qy + px(37), self._fit(hint, "small", qw - px(78)), "small", "muted")
+            self._card(qx, qy, qw, qh, first, f"dash_quick{k}", cmd, r=px(12))
+            self.actions_drawn.append(key)
+        y += ((len(quick) + qcols - 1) // qcols) * (qh + gap) - gap + px(36)
+
+        # -- photos récentes (vignettes déjà en cache) ---------------------------------------
+        recent = d.get("recent") or []
+        if recent:
+            self.anchors["recent"] = y
+            _i, hb = self._text(x0, y, "Photos récentes", "h3l", "text")
+            self._link(x0 + cw, y + px(3), "Toutes les photos ›", lambda: a._rail_go("all"), anchor="ne")
+            y = hb + px(14)
+            gap = px(12)
+            n = max(1, int((cw + gap) // (px(120) + gap)))
+            ts = (cw - gap * (n - 1)) / n
+            ids = d.get("recent_ids") or []
+            for k, (vid, ph, path) in enumerate(recent[:n]):
+                rx = x0 + k * (ts + gap)
+                img = self._thumb(path, ts, ts, px(10))
+                if img is None:
+                    continue
+                first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+                c.create_image(rx, y, image=img, anchor="nw")
+                ring = self._photo(("ring", int(ts), col["accent"]),
+                                   lambda: rounded_image(int(ts), int(ts), px(10), None, col["accent"], 2.0))
+                over = c.create_image(rx, y, image=ring, anchor="nw", state="hidden")
+                when = format_date(ph.date, with_time=False)
+                self._text(rx, y + ts + px(6), self._fit(when or ph.label, "small", ts), "small", "muted")
+                cmd = (lambda i=ids.index(vid): a.open_home_photo(ids, i)) if vid in ids else \
+                      (lambda v=vid: a.open_home_photo([v], 0))
+                plain = c.create_rectangle(0, 0, 0, 0, state="hidden")
+                self._hit(first, f"dash_photo{k}", cmd, (plain, over))
+            y += ts + px(6) + self.f["small"].metrics("linespace") + px(36)
+
+        # -- sources récentes --------------------------------------------------------------------
+        sources = d.get("sources") or []
+        if sources:
+            self.anchors["sources"] = y
+            _i, y = self._text(x0, y, "Sources récentes", "h3l", "text")
+            y += px(14)
+            scols = 2 if cw >= px(760) else 1
+            gap = px(12)
+            sw = (cw - gap * (scols - 1)) / scols
+            sh = px(74)
+            pills = {"missing": ("Inaccessible", "warning"), "invalid": ("Illisible", "error"),
+                     "new": ("Jamais ouverte", "accent")}
+            for k, (skind, root, name, state, text, current) in enumerate(sources):
+                sx = x0 + (k % scols) * (sw + gap)
+                sy = y + (k // scols) * (sh + gap)
+                first = c.create_rectangle(0, 0, 0, 0, state="hidden")
+                self._chip(sx + px(14), sy + (sh - px(38)) / 2, "library" if skind == "library" else "folder",
+                           "accent2" if state == "indexed" else ("warning" if state == "missing" else "accent"),
+                           px(38))
+                pill_txt, pill_role = ("Ouverte", "accent2") if current else pills.get(state, ("", ""))
+                pw = (self.f["small_b"].measure(pill_txt) + px(18)) if pill_txt else 0
+                avail = sw - px(64) - px(16) - (pw + px(10) if pw else 0)
+                self._text(sx + px(64), sy + px(13), self._fit(safe_text(name), "h3", avail), "h3", "text")
+                self._text(sx + px(64), sy + px(33), self._fit(safe_text(text), "small", sw - px(80)), "small",
+                           "muted")
+                self._text(sx + px(64), sy + px(50), self._fit(safe_text(os.path.dirname(root)), "small",
+                                                               sw - px(80), keep_end=True), "small", "faint")
+                if pw:
+                    px0 = sx + sw - px(14) - pw
+                    pill = self._photo(("pill", pw, col[pill_role], col["panel"]),
+                                       lambda: rounded_image(pw, px(22), px(11), mix(col["panel"], col[pill_role], 0.18),
+                                                             None, bg=col["panel"]))
+                    c.create_image(px0, sy + px(12), image=pill, anchor="nw")
+                    self._text(px0 + pw / 2, sy + px(23), pill_txt, "small_b", pill_role, anchor="center")
+                if skind == "library":
+                    cmd = a.leave_home if current else (lambda r=root: a.switch_library(r))
+                else:
+                    cmd = a.leave_home if current else (lambda r=root: a.open_folder_path(r))
+                self._card(sx, sy, sw, sh, first, f"dash_src{k}", cmd, r=px(12))
+            y += ((len(sources) + scols - 1) // scols) * (sh + gap) - gap + px(36)
+        return y
+
     # -- dessin ------------------------------------------------------------------------
     def scroll_to(self, key: str) -> None:
         y = self.anchors.get(key)
@@ -9691,6 +9956,13 @@ class HomePage:
         x0 = (W - cw) // 2
         narrow = cw < px(640)
         y = px(22)
+        if self._stale or self.data is None:      # V3 : données du tableau de bord (relues si la source change)
+            self._stale = False
+            try:
+                self.data = a.home_data()
+            except Exception:                     # jamais d'accueil cassé : le tableau de bord se réduit
+                traceback.print_exc()
+                self.data = {}
 
         # -- barre de navigation interne --------------------------------------------------
         self._icon(x0, y + px(2), "home", "accent", px(18))
@@ -9707,6 +9979,11 @@ class HomePage:
                                      "dossier ou collections)")
         back.configure(compound="right")
         y += max(bh, px(26)) + px(18)
+
+        # -- V3 (étape 4) : tableau de bord, puis la présentation d'iphotor ----------------------
+        y = self._draw_dashboard(x0, y, cw) + px(36)
+        y = self._section_head(x0, y, cw, "about", "Découvrir iphotor", "Présentation",
+                               "Ce que fait iphotor, ce qu'il lit et comment il protège vos photothèques.")
 
         # -- 1. Hero ---------------------------------------------------------------------
         hero_first = c.create_rectangle(0, 0, 0, 0, state="hidden")
@@ -11005,11 +11282,12 @@ class MainWindow:
             return
         if self.mode == MODE_FOLDER and key in ("all", "sec:folders"):
             key = "f:"
-        elif key == "sec:albums" or key == "sec:folders":
+        elif key in ("sec:albums", "sec:folders", "sec:events", "sec:tags"):
             self._select_tree_entry(key)
-            if self.tree.exists(key):
-                self.tree.item(key, open=True)
-                self._accordion_open(self.tree, key)
+            t = self.ftree if self.mode == MODE_FOLDER else self.tree
+            if t.exists(key):
+                t.item(key, open=True)
+                self._accordion_open(t, key)
             self.toggle_sidebar(False)
             return
         self._select_tree_entry(key)
@@ -11382,8 +11660,9 @@ class MainWindow:
         self.toolbar.pack_forget()
         self.toolbar_sep.pack_forget()
         self.home.frame.pack(side="top", fill="both", expand=True)
-        if self.home.dirty:          # V3 : thème changé pendant que l'accueil était caché (même taille :
-            self.root.after_idle(self.home.redraw)   # aucun <Configure>, la page restait aux anciennes couleurs)
+        # V3 : données du tableau de bord relues, et page redessinée même si la taille n'a pas changé (thème
+        # modifié pendant que l'accueil était caché : aucun <Configure>, la page restait aux anciennes couleurs)
+        self.home.invalidate()
         self.root.title(f"Accueil — iphotor {APP_VERSION}")
 
     def leave_home(self) -> None:
@@ -11429,8 +11708,153 @@ class MainWindow:
             "basket": self.toolbar_basket,
             "export": lambda: ExportDialog(self, self.root),
             "slideshow": self.start_slideshow,
+            # V3 (étape 4) : accès rapides du tableau de bord
+            "all": lambda: self._rail_go("all"),
+            "albums": lambda: self._rail_go("sec:albums"),
+            "history": self._open_histories,
         }
         return actions.get(key)
+
+    def _open_histories(self) -> None:
+        """Collections, rubrique des historiques (photos déjà vues)."""
+        self.leave_home()
+        self._open_collections()
+        for iid in ("hist", "fhist"):
+            if self.ctree.exists(iid):
+                self.ctree.selection_set(iid)
+                self.ctree.see(iid)
+                break
+
+    def _home_refresh(self) -> None:
+        """V3 : les compteurs ou la source ont changé ; l'accueil relira ses données."""
+        if self.home is not None:
+            self.home.invalidate()
+
+    def _sidebar_count(self, iid: str) -> str:
+        """Compteur affiché par le panneau latéral pour une rubrique ("" si absente)."""
+        t = self.ftree if self.mode == MODE_FOLDER else self.tree
+        try:
+            return str(t.set(iid, "n")) if t.exists(iid) else ""
+        except tk.TclError:
+            return ""
+
+    def home_data(self) -> dict:
+        """V3 (étape 4) : ce que le tableau de bord de l'accueil affiche, lu dans ce qui est déjà chargé.
+
+        Compteurs : ceux du panneau latéral. Photos : l'index (une requête limitée) ou la liste du dossier
+        ouvert ; seules les vignettes déjà présentes dans le cache d'iphotor sont retenues (aucune lecture des
+        originaux, aucune vignette fabriquée). Sources récentes : réglages et état de l'index local.
+        """
+        d = {"kind": None, "name": "", "root": "", "ok": False, "stats": [], "hero": None, "recent": [],
+             "sources": [], "building": bool(self._building)}
+        if self.mode == MODE_FOLDER and self.folder.root:
+            d["kind"] = "folder"
+        elif self.mode == MODE_LIBRARY and self.library.root:
+            d["kind"] = "library"
+        elif self.mode == MODE_COLLECTIONS:
+            d["kind"] = "collections"
+        if d["kind"]:
+            d["name"], d["root"], d["ok"], _k = self._source_state()
+        # -- compteurs (panneau latéral)
+        if d["kind"] == "library":
+            d["stats"] = [("photos", "Photos", self._sidebar_count("all"), "all", "accent"),
+                          ("album", "Albums", self._sidebar_count("sec:albums"), "albums", "accent2"),
+                          ("event", "Événements", self._sidebar_count("sec:events"), "events", "video"),
+                          ("heart", "Favoris", self._sidebar_count("fav"), "fav", "favorite")]
+        elif d["kind"] == "folder":
+            n_dirs = len({p.folder for p in self.folder.photos})
+            d["stats"] = [("photos", "Photos", self._sidebar_count("f:") or format_count(len(self.folder.photos)),
+                           "all", "accent"),
+                          ("folder", "Dossiers", format_count(n_dirs) if self.folder.photos else "", "all",
+                           "accent2"),
+                          ("heart", "Favoris", self._sidebar_count("fav"), "fav", "favorite"),
+                          ("tag", "Tags", self._sidebar_count("sec:tags") or "0", "tags", "video")]
+        # -- photos (vignettes déjà en cache seulement)
+        if d["kind"] in ("library", "folder") and d["ok"] and not self._building and self.photos is not None:
+            try:
+                favs, recent = self._home_candidates()
+            except (sqlite3.Error, OSError, AttributeError, TypeError):
+                favs, recent = [], []
+            seen = set()
+
+            def cached(pairs, limit, big=False):
+                out = []
+                for vid, ph in pairs:
+                    if vid in seen or ph.is_video:
+                        continue
+                    try:
+                        base = self.cache.thumb_cache_path(ph)
+                    except (AttributeError, TypeError, ValueError, IndexError):
+                        continue
+                    paths = (base[:-4] + "_400.jpg", base) if big else (base, base[:-4] + "_400.jpg")
+                    path = next((q for q in paths if os.path.isfile(q)), None)
+                    if path:
+                        out.append((vid, ph, path))
+                        if len(out) >= limit:
+                            break
+                return out
+            pool = cached(favs, 24, big=True) or cached(recent[:24], 24, big=True)
+            if pool:   # une photo différente chaque jour, choisie parmi les favoris (sinon les récentes)
+                pick = pool[_dt.date.today().toordinal() % len(pool)]
+                d["hero"] = pick + (any(pick[0] == v for v, _p in favs),)
+                seen.add(pick[0])
+            d["recent"] = cached(recent, 16)
+            d["recent_ids"] = [vid for vid, _p in recent]
+        # -- sources récentes
+        cur_lib = os.path.abspath(self.library.root) if self.mode == MODE_LIBRARY and self.library.root else ""
+        cur_dir = os.path.abspath(self.folder.root) if self.mode == MODE_FOLDER and self.folder.root else ""
+        libs = [r for r in (self.settings.recent or []) if r][:4]
+        for root in libs:
+            try:
+                state, text = library_state(root)
+            except (OSError, sqlite3.Error, ValueError):
+                state, text = "missing", "inaccessible"
+            name = re.sub(r"\.photo(s)?library$", "", os.path.basename(root.rstrip("/")) or root)
+            d["sources"].append(("library", root, name, state, text, os.path.abspath(root) == cur_lib))
+        for root in [r for r in (self.settings.recent_folders or []) if r][:4]:
+            ok = os.path.isdir(root)
+            d["sources"].append(("folder", root, os.path.basename(root.rstrip("/")) or root,
+                                 "indexed" if ok else "missing", "dossier d'images" if ok else "inaccessible",
+                                 os.path.abspath(root) == cur_dir))
+        return d
+
+    def _home_candidates(self) -> tuple[list, list]:
+        """(favoris, photos récentes) : listes de (identifiant pour la visionneuse, Photo), au plus 60 chacune."""
+        scope = self._scope()
+        try:
+            fav_keys = self.annotations.favorites(scope)
+        except (sqlite3.Error, OSError):
+            fav_keys = set()
+        if self.mode == MODE_FOLDER:
+            photos = self.folder.photos
+            dated = [i for i, ph in enumerate(photos) if ph.date is not None]
+            recent = [(i, photos[i]) for i in heapq.nlargest(60, dated, key=lambda i: photos[i].date)]
+            favs = []
+            if fav_keys:
+                for i, ph in enumerate(photos):
+                    if self._key(ph)[1] in fav_keys:
+                        favs.append((i, ph))
+                        if len(favs) >= 60:
+                            break
+            return favs, recent
+        con = self.photos.con          # connexion de l'index (lignes sqlite3.Row)
+        rows = con.execute(f"SELECT {PhotoManager.COLUMNS} FROM photos p WHERE p.date IS NOT NULL "
+                           "ORDER BY p.date DESC, p.id DESC LIMIT 60").fetchall()
+        recent = [(r["id"], PhotoManager._photo(r)) for r in rows]
+        favs = []
+        if fav_keys:
+            favs = [(ph.id, ph) for ph in self.photos.page(View(kind="keys", keys=tuple(fav_keys)), 0, 60)]
+        return favs, recent
+
+    def open_home_photo(self, ids: list, index: int) -> None:
+        """Visionneuse détachée (comme celle de la carte) sur des photos de l'accueil."""
+        if not ids:
+            return
+        viewer = getattr(self, "_home_viewer", None)
+        if viewer is None or not viewer.win.winfo_exists():
+            viewer = self._home_viewer = PhotoViewer(self)
+            viewer.detached = True
+        viewer.show(list(ids), index)
 
     def _focus_in_entry(self) -> bool:
         return self.root.focus_get() is self.search_entry
@@ -11928,6 +12352,7 @@ class MainWindow:
         if self.mode == MODE_FOLDER:
             self._refresh_annotations_tree()
         self._regroup_sidebar(t)
+        self._home_refresh()
 
     def _on_ftree_select(self, _event=None) -> None:
         if self._skip_special_row(self.ftree):
@@ -12260,6 +12685,7 @@ class MainWindow:
                      values=(format_count(totals[key]),), tags=("folder",), image=ic.get("folder", 16))
         self._refresh_annotations_tree()
         self._regroup_sidebar(t)
+        self._home_refresh()
 
     def _read_disk_dirs(self) -> dict:
         """{chemin du dossier (morceaux) : identifiants des photos}, d'après l'index seul (aucun accès disque).
@@ -13695,6 +14121,7 @@ class MainWindow:
             target = sel[0]
         self.refresh_smart_entries()
         self._regroup_sidebar(t)
+        self._home_refresh()          # V3 : compteur des favoris du tableau de bord
         if target and t.exists(target):
             self._select_silently(t, target)
 
@@ -16770,6 +17197,10 @@ class MainWindow:
         except tk.TclError:
             pass
         self.root.destroy()
+        # V3 (A19) : les images et polices Tk prises dans des cycles de références sont libérées ici, par le
+        # fil principal. Sinon le ramasse-miettes peut s'en charger plus tard depuis un fil de travail (vignettes,
+        # indexation) et leur destructeur appelle Tcl hors du fil principal : « main thread is not in main loop ».
+        gc.collect()
 
 
 # ---------------------------------------------------------------------------
@@ -16984,6 +17415,8 @@ def main() -> int:
 
     root.report_callback_exception = report_callback_exception
     root.mainloop()
+    gc.collect()        # V3 (A19) : voir MainWindow.quit
+    gc.disable()        # l'application se termine : plus aucun destructeur Tk depuis un fil de travail
     return 0
 
 

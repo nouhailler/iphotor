@@ -120,6 +120,24 @@ def run_all(h: Harness) -> None:
     h.check("accueil : liens dessinés = actions réelles", set(home.actions_drawn) >= keys,
             keys - set(home.actions_drawn))
 
+    # --- V3 (étape 4) : tableau de bord
+    data = home.data or {}
+    h.check("accueil V3 : tableau de bord en tête de page",
+            "dash" in home.anchors and home.anchors["dash"] < home.anchors.get("why", float("inf")), home.anchors)
+    h.check("accueil V3 : source affichée = bibliothèque ouverte",
+            data.get("kind") == "library" and data.get("root") == app.library.root, data.get("kind"))
+    stats = {s[1]: s[2] for s in data.get("stats", [])}
+    h.check("accueil V3 : chiffres = compteurs du panneau latéral",
+            stats.get("Photos") == app.tree.set("all", "n") and stats.get("Albums") == app.tree.set("sec:albums", "n"),
+            stats)
+    thumb_dir = os.path.abspath(app.cache.thumb_dir)
+    shown = [p for _v, _ph, p in data.get("recent", [])] + ([data["hero"][2]] if data.get("hero") else [])
+    h.check("accueil V3 : photos du tableau de bord lues dans le cache d'iphotor uniquement",
+            all(os.path.abspath(p).startswith(thumb_dir + os.sep) for p in shown), shown[:3])
+    h.check("accueil V3 : sources récentes issues des réglages",
+            all(src[1] in (app.settings.recent or []) + (app.settings.recent_folders or [])
+                for src in data.get("sources", [])), data.get("sources", [])[:2])
+
     # --- tailles de fenêtre
     for geo in SIZES:
         app.root.geometry(geo)

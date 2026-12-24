@@ -536,7 +536,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
-| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 3 faites (1 et 2 commitées), étapes 4 à 7 à faire | § 8.9 |
+| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 4 faites (1 à 3 commitées), étapes 5 à 7 à faire ; tests à la fin de l'étape 7 | § 8.9 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1125,14 +1125,14 @@ perte de fonction (cahier des charges en 13 parties, traduit dans
 | `RAPPORT_IMPLEMENTATION.md` | ce qui a été fait, étape par étape |
 | `RAPPORT_TESTS.md` | suite de référence (2.17.0) et suites après chaque étape |
 | `CAPTURES_AVANT_APRES.md` | captures réelles avant / pendant / après |
-| `ANOMALIES_RESTANTES.md` | A1 à A17, état et étape prévue |
+| `ANOMALIES_RESTANTES.md` | A1 à A22, état et étape prévue |
 
 Étapes :
 1. ✅ Audit (24/12).
 2. ✅ Design system (24/12) : `iphotorlib/design.py`, thème sombre « Studio » par défaut au premier
    lancement, échelle typographique sans 8 pt, marges HiDPI, 66 couleurs en dur remplacées, info-bulles,
    correction de l'accueil sombre (A11), `tests/test_design.py`, `fonts-inter` recommandé.
-   Commité (`538273b`, non poussé).
+   Commité (`538273b`).
 3. ✅ Écran principal (24/12) : indicateur de source, portée de recherche dans le champ, menu ⚙ ;
    panneau groupé (intitulés `grp:…` et lanceurs `run:…` au même niveau, rangés par
    `_regroup_sidebar` ; iid inchangés), rubrique active à barre d'accent, repli en colonne d'icônes
@@ -1140,9 +1140,14 @@ perte de fonction (cahier des charges en 13 parties, traduit dans
    Plus ; en-têtes de mois dans la grille (`grid_sections`, géométrie `_sec_*`) ; barre d'état
    complète ; icônes à l'échelle HiDPI. Suite : mêmes résultats que la 2.17.0 ; sondes hors dépôt
    sur les parties non exécutées : 67/67 et 41/44 (3 attentes périmées). Commité et poussé.
-   **À reprendre au début de l'étape 4** : A19 (erreur à la fermeture, peut-être due à l'étape 3) et
-   A22 (mesure du temps de dessin de la grille), interrompues à la demande de l'auteur.
-4. Accueil en tableau de bord (photo réelle, compteurs, accès rapides, récentes, sources).
+   Paquet d'essai `iphotor_2.17.0+v3etape3_all.deb` (`IPHOTOR_DEB_VERSION`), installé et jugé bon
+   par l'auteur.
+4. ✅ Accueil en tableau de bord (24/12) : `HomePage._draw_dashboard` (source, photo du jour lue dans
+   le cache des vignettes, chiffres repris du panneau via `_sidebar_count`, accès rapides
+   `accueil.QUICK`, photos récentes, sources récentes), données `MainWindow.home_data` relues par
+   `HomePage.invalidate` ; présentation conservée sous *Découvrir iphotor* ; A19 : correctif probable
+   (`gc.collect()` à la fermeture). **Aucun test exécuté** (demande de l'auteur : tous les tests à la
+   fin de l'étape 7, A22 compris) ; 5 vérifications ajoutées à `test_accueil.py`, non lancées.
 5. Visionneuse immersive, panneau EXIF escamotable.
 6. Modules secondaires (statistiques, carte, doublons, comparaison, recherche avancée, chronologie,
    historiques), dialogues thémés à la place des `messagebox`, fenêtre *Réglages*.

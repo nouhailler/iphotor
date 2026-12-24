@@ -26,6 +26,25 @@ HERO_POINTS = (
     "Tout reste sur votre ordinateur, sans compte",
 )
 
+# V3 (étape 4) : tableau de bord en tête de l'accueil
+DASH_TITLE = "Votre photothèque, autrement."
+DASH_SUBTITLE = "Explorez, organisez et redécouvrez vos photographies."
+DASH_EMPTY = ("Ouvrez une bibliothèque iPhoto ou Photos, ou explorez un dossier d'images : vos photos, vos "
+              "albums et vos sources récentes apparaîtront ici.")
+
+# Accès rapides : (clé d'action, icône, titre, précision). Chaque clé est reliée à une fonction réelle
+# (MainWindow.home_action) ; une clé indisponible dans la vue courante n'est pas dessinée.
+QUICK = (
+    ("all", "photos", "Toutes les photos", "La grille complète"),
+    ("timeline", "event", "Chronologie", "Années, mois, jours"),
+    ("search", "search", "Recherche avancée", "Critères combinés"),
+    ("stats", "chart", "Statistiques", "Dates, appareils, formats"),
+    ("map", "pin", "Carte", "Photos géolocalisées"),
+    ("duplicates", "duplicate", "Doublons", "Copies et photos proches"),
+    ("albums", "album", "Albums", "Hiérarchie d'origine"),
+    ("history", "refresh", "Historiques", "Photos déjà vues"),
+)
+
 CTA_TITLE = "Vos souvenirs méritent d'être retrouvés."
 CTA_TEXT = ("Ouvrez votre ancienne photothèque Apple ou explorez simplement un dossier d'images. Iphotor vous "
             "aide à retrouver et à organiser vos photographies, tout en préservant vos fichiers originaux.")
@@ -181,6 +200,7 @@ SECTIONS = (
 def action_keys() -> set[str]:
     """Toutes les clés d'action utilisées par le contenu."""
     keys = {"open_library", "open_folder", "features"}
+    keys.update(k for k, *_rest in QUICK)
     for fam in FAMILIES:
         keys.update(i.action for i in fam.items if i.action)
     return keys

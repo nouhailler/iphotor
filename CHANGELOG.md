@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
-### V3 « Photo Library Studio » — étapes 1 à 3 (en cours, non publiées)
+### V3 « Photo Library Studio » — étapes 1 à 4 (en cours, non publiées)
 
 Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties). Détail dans
 `reports/v3/`.
@@ -49,7 +49,20 @@ Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 part
 - Outil de captures : taille réelle de l'écran vérifiée ; séries 1920 × 1080 refaites (les séries de
   l'étape 2 annoncées en 1920 × 1080 et 2560 × 1600 faisaient en réalité 1536 × 928).
 
+#### Accueil (étape 4)
+- **Tableau de bord** en tête de l'accueil : source ouverte et son état, « Votre photothèque,
+  autrement. », **photo du jour** (une vraie photo de vos favoris ou de vos photos récentes, prise
+  dans le cache des vignettes ; clic : visionneuse), **chiffres** (photos, albums, événements,
+  favoris ; en mode dossier : photos, dossiers, favoris, tags) repris du panneau latéral, **accès
+  rapides** (Toutes les photos, Chronologie, Recherche avancée, Statistiques, Carte, Doublons, Albums,
+  Historiques), **photos récentes** et **sources récentes** (état de chacune, clic pour l'ouvrir).
+- La présentation d'iphotor (avantages, fonctionnalités, formats, confidentialité, plateformes)
+  reste accessible plus bas, sous *Découvrir iphotor*.
+- Panneau : *Événements* et *Tags* se déplient comme *Albums* depuis la colonne d'icônes et l'accueil.
+
 #### Corrigé
+- Erreur `main thread is not in main loop` possible à la fermeture (A19) : nettoyage mémoire fait par
+  le fil principal (correctif à confirmer par les tests de l'étape 7).
 - Accueil en thème sombre affiché aux couleurs du thème clair (titre illisible, capture absente)
   quand le thème avait changé pendant qu'il était caché.
 

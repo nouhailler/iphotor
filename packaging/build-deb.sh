@@ -5,7 +5,7 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
-VERSION=$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' "$ROOT/iphotor.py")
+VERSION=${IPHOTOR_DEB_VERSION:-$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' "$ROOT/iphotor.py")}   # V3 : version de test possible
 [ -n "$VERSION" ] || { echo "Version introuvable dans iphotor.py" >&2; exit 1; }
 
 PKG=iphotor_${VERSION}_all
