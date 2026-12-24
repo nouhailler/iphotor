@@ -3777,6 +3777,8 @@ class Theme:
                 self._img(f"thumb_{surf}{st}", rounded_image(12, 24, 3.5, c[col], None, bg=c[surf] if surf != "bg"
                                                              else c["bg"], inset=3))
             self._img(f"trough_{surf}", Image.new("RGB", (12, 12), _rgb(c[surf])))
+            for st, col in (("", "scroll_thumb"), ("_hover", "scroll_thumb_hover")):   # V3 (A15) : horizontale
+                self._img(f"hthumb_{surf}{st}", rounded_image(24, 12, 3.5, c[col], None, bg=c[surf], inset=3))
         # Barre de progression
         for surf in ("panel", "bg"):
             self._img(f"ptrough_{surf}", rounded_image(16, 8, 4, mix(c[surf], c["text"], 0.1), None, bg=c[surf]))
@@ -3808,6 +3810,8 @@ class Theme:
             ce(f"Iph.{surf}.thumb", "image", I[f"thumb_{surf}"], ("active", I[f"thumb_{surf}_hover"]),
                ("pressed", I[f"thumb_{surf}_hover"]), border=(0, 8), sticky="nsew")
             ce(f"Iph.{surf}.trough", "image", I[f"trough_{surf}"], border=0, sticky="nsew")
+            ce(f"Iph.{surf}.hthumb", "image", I[f"hthumb_{surf}"], ("active", I[f"hthumb_{surf}_hover"]),
+               ("pressed", I[f"hthumb_{surf}_hover"]), border=(8, 0), sticky="nsew")
             ce(f"Iph.{surf}.ptrough", "image", I[f"ptrough_{surf}"], border=4, sticky="nsew")
             ce(f"Iph.{surf}.pbar", "image", I[f"pbar_{surf}"], border=4, sticky="nsew")
 
@@ -3857,6 +3861,9 @@ class Theme:
         for surf, name in (("panel", "Vertical.TScrollbar"), ("bg", "Grid.Vertical.TScrollbar")):
             st.layout(name, [(f"Iph.{surf}.trough", {"sticky": "ns", "children": [
                 (f"Iph.{surf}.thumb", {"expand": "1", "sticky": "nswe"})]})])
+        for surf, name in (("panel", "Horizontal.TScrollbar"), ("bg", "Grid.Horizontal.TScrollbar")):   # V3 (A15)
+            st.layout(name, [(f"Iph.{surf}.trough", {"sticky": "ew", "children": [
+                (f"Iph.{surf}.hthumb", {"expand": "1", "sticky": "nswe"})]})])
         for surf, name in (("panel", "Horizontal.TProgressbar"), ("bg", "Grid.Horizontal.TProgressbar")):
             st.layout(name, [(f"Iph.{surf}.ptrough", {"sticky": "nswe", "children": [
                 (f"Iph.{surf}.pbar", {"side": "left", "sticky": "ns"})]})])
@@ -4000,6 +4007,8 @@ class Theme:
                      darkcolor=c["separator"], bordercolor=c["separator"])
         st.configure("Vertical.TScrollbar", width=12, arrowsize=0)
         st.configure("Grid.Vertical.TScrollbar", width=12, arrowsize=0)
+        st.configure("Horizontal.TScrollbar", width=12, arrowsize=0)
+        st.configure("Grid.Horizontal.TScrollbar", width=12, arrowsize=0)
         st.configure("Horizontal.TProgressbar", thickness=8)
         st.configure("Thumb.Horizontal.TScale", background=c["accent_fill"], troughcolor=c["separator"],
                      bordercolor=c["footer"], lightcolor=c["accent_fill"], darkcolor=c["accent_fill"])
@@ -4182,6 +4191,168 @@ def setup_fonts(root) -> dict:
     for key, (size, weight) in ds.TYPE_SCALE.items():      # V3 : échelle typographique du design system
         fonts[key] = mk(size, weight)
     return fonts
+
+
+class ThemedMessagebox:
+    """V3 (étape 6) : boîtes de message aux couleurs du thème, à la place de tkinter.messagebox.
+
+    Même interface (showinfo, showwarning, showerror, askyesno, askokcancel, askyesnocancel), mêmes textes,
+    mêmes valeurs de retour, et modale comme l'originale. La fenêtre est nommée « …messagebox… », enfant de la
+    racine, avec des boutons ok / yes / no / cancel enfants directs : comme une tk_messageBox, si bien que ce qui
+    reconnaît et valide celles-ci (bancs d'essai) fonctionne de la même façon. Sans fenêtre Tk, ou si le thème
+    ne peut pas être dessiné, la boîte d'origine est utilisée.
+    """
+
+    LABELS = {"ok": "OK", "yes": "Oui", "no": "Non", "cancel": "Annuler"}
+    KINDS = {"info": ("info", "accent"), "warning": ("warning", "warning"), "error": ("warning", "missing"),
+             "question": ("info", "accent")}
+
+    def __init__(self, native):
+        self.native = native
+        self._n = 0
+
+    def __getattr__(self, name):            # constantes et fonctions non reprises : celles de tkinter
+        return getattr(self.native, name)
+
+    def showinfo(self, title=None, message=None, **options):
+        return self._ask("showinfo", "info", title, message, ("ok",), options)
+
+    def showwarning(self, title=None, message=None, **options):
+        return self._ask("showwarning", "warning", title, message, ("ok",), options)
+
+    def showerror(self, title=None, message=None, **options):
+        return self._ask("showerror", "error", title, message, ("ok",), options)
+
+    def askyesno(self, title=None, message=None, **options):
+        return self._ask("askyesno", "question", title, message, ("yes", "no"), options) == "yes"
+
+    def askokcancel(self, title=None, message=None, **options):
+        return self._ask("askokcancel", "question", title, message, ("ok", "cancel"), options) == "ok"
+
+    def askyesnocancel(self, title=None, message=None, **options):
+        r = self._ask("askyesnocancel", "question", title, message, ("yes", "no", "cancel"), options)
+        return None if r == "cancel" else r == "yes"
+
+    def _ask(self, fname, kind, title, message, buttons, options):
+        root = getattr(tk, "_default_root", None)
+        if root is None or ImageTk is None:
+            r = getattr(self.native, fname)(title, message, **options)
+            return {True: buttons[0], False: buttons[1] if len(buttons) > 1 else "ok", None: "cancel"}.get(r, r)
+        try:
+            return self._dialog(root, kind, title or "", str(message or ""), buttons, options)
+        except tk.TclError:
+            r = getattr(self.native, fname)(title, message, **options)
+            return {True: buttons[0], False: buttons[1] if len(buttons) > 1 else "ok", None: "cancel"}.get(r, r)
+
+    def _dialog(self, root, kind, title, message, buttons, options) -> str:
+        c = COLORS
+        default = options.get("default") if options.get("default") in buttons else buttons[0]
+        cancel = "cancel" if "cancel" in buttons else ("no" if "no" in buttons else "ok")
+        parent = options.get("parent")
+        try:
+            owner = parent.winfo_toplevel() if parent is not None else root
+        except tk.TclError:
+            owner = root
+        self._n += 1
+        win = tk.Toplevel(root, name=f"iphotor_messagebox{self._n}")
+        win.withdraw()
+        win.title(title)
+        win.configure(bg=c["panel"])
+        win.resizable(False, False)
+        try:
+            if owner.winfo_viewable():
+                win.transient(owner)
+        except tk.TclError:
+            pass
+        result = [cancel]
+        try:
+            prev = root.grab_current()      # une fenêtre modale déjà ouverte le redevient ensuite
+        except (tk.TclError, KeyError):
+            prev = None
+
+        def finish(key):
+            result[0] = key
+            try:
+                win.grab_release()
+            except tk.TclError:
+                pass
+            win.destroy()
+            if prev is not None:
+                try:
+                    if prev.winfo_exists():
+                        prev.grab_set()
+                except tk.TclError:
+                    pass
+
+        foot = ttk.Frame(win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
+        foot.pack(side="bottom", fill="x")
+        tk.Frame(win, height=1, bg=c["separator"]).pack(side="bottom", fill="x")
+        body = ttk.Frame(win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_XL, SPACE_XL, SPACE_L))
+        body.pack(side="top", fill="both", expand=True)
+        icon, role = self.KINDS.get(kind, self.KINDS["info"])
+        size = px(40)
+        chip = rounded_image(size, size, size * 0.3, mix(c["panel"], c[role], 0.2), None, bg=c["panel"])
+        s = int(size * 0.55)
+        chip.alpha_composite(draw_icon(icon, s, c[role]), ((size - s) // 2, (size - s) // 2))
+        win._img = ImageTk.PhotoImage(chip, master=win)
+        ttk.Label(body, image=win._img, style="Panel.TLabel").pack(side="left", anchor="n", padx=(0, SPACE_L))
+        text = ttk.Frame(body, style="Panel.TFrame")
+        text.pack(side="left", fill="both", expand=True)
+        if title:
+            ttk.Label(text, text=title, style="Strong.TLabel", wraplength=px(440), justify="left").pack(anchor="w")
+        ttk.Label(text, text=message, style="Panel.TLabel", wraplength=px(440), justify="left").pack(
+            anchor="w", pady=(SPACE_XS if title else 0, 0))
+        widgets = {}
+        for key in reversed(buttons):      # enfants directs de la fenêtre (nom = réponse), rangés dans le pied
+            b = ttk.Button(win, name=key, text=self.LABELS[key], command=lambda k=key: finish(k),
+                           style="Accent.TButton" if key == default else "TButton")
+            b.pack(in_=foot, side="right", padx=(SPACE_S, 0))
+            widgets[key] = b
+        win.protocol("WM_DELETE_WINDOW", lambda: finish(cancel))
+        win.bind("<Escape>", lambda e: finish(cancel))
+        win.bind("<Return>", lambda e: e.widget.invoke() if isinstance(e.widget, ttk.Button) else finish(default))
+        for key in ("Left", "Right"):
+            win.bind(f"<{key}>", lambda e, d=(-1 if key == "Left" else 1): self._move_focus(win, buttons, d))
+        win.update_idletasks()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+        try:
+            if owner.winfo_viewable():
+                x = owner.winfo_rootx() + (owner.winfo_width() - w) // 2
+                y = owner.winfo_rooty() + max(0, (owner.winfo_height() - h) // 3)
+            else:
+                x, y = (win.winfo_screenwidth() - w) // 2, (win.winfo_screenheight() - h) // 3
+        except tk.TclError:
+            x, y = 100, 100
+        win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        win.deiconify()
+        win.lift()
+        widgets[default].focus_set()
+
+        tries = [0]
+
+        def grab():                         # la fenêtre doit être affichée pour être modale
+            if not win.winfo_exists():
+                return
+            try:
+                win.grab_set()
+            except tk.TclError:
+                tries[0] += 1
+                if tries[0] < 40:
+                    win.after(50, grab)
+        win.after(10, grab)
+        win.wait_window()
+        return result[0]
+
+    @staticmethod
+    def _move_focus(win, buttons, d) -> None:
+        names = [str(win) + "." + k for k in buttons]
+        cur = str(win.focus_get() or "")
+        i = names.index(cur) if cur in names else 0
+        win.nametowidget(names[(i + d) % len(names)]).focus_set()   # ← / → : bouton voisin
+
+
+if tk is not None:          # V3 (étape 6) : toutes les boîtes de message d'iphotor passent par le thème
+    messagebox = ThemedMessagebox(messagebox)
 
 
 class Tooltip:
@@ -4788,8 +4959,8 @@ class PhotoViewer:
         """Boutons « précédente / suivante » en surimpression, de part et d'autre de la photo."""
         if cw < 260:
             return
-        for tag, x, icon, ok in (("navprev", 36, "chev_left", self.index > 0),
-                                 ("navnext", cw - 36, "chev_right", self.index < len(self.ids) - 1)):
+        for tag, x, icon, ok in (("navprev", px(36), "chev_left", self.index > 0),
+                                 ("navnext", cw - px(36), "chev_right", self.index < len(self.ids) - 1)):
             if ok:
                 self.canvas.create_image(x, ch // 2, image=self.app.overlay_button(icon), tags=(tag,))
 
@@ -7870,11 +8041,11 @@ class GeoWindow:
         head.pack(fill="x")
         ttk.Label(head, image=app.icons.get("pin", 28, "accent"), style="Panel.TLabel").pack(side="left",
                                                                                          padx=(0, SPACE_M))
-        txt = ttk.Frame(head, style="Panel.TFrame")
-        txt.pack(side="left", fill="x", expand=True)
+        txt = ttk.Frame(head, style="Panel.TFrame")      # V3 (A16) : placé après les commandes de droite
         ttk.Label(txt, text="Photos géolocalisées", style="Title.TLabel").pack(anchor="w")
         self.sub = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(900), justify="left")
-        self.sub.pack(anchor="w")
+        self.sub.pack(anchor="w", fill="x")
+        txt.bind("<Configure>", lambda e: self.sub.configure(wraplength=max(px(200), e.width - px(8))))
         self._sub_base = (f"{format_count(len(points))} photos avec coordonnées GPS"
                           + (f" (dont {format_count(from_library)} d'après la base Photos)" if from_library else "")
                           + (f" ; {format_count(missing)} photos pas encore analysées" if missing else "") + ".")
@@ -7892,6 +8063,7 @@ class GeoWindow:
                         command=self._toggle_muted).pack(side="right", padx=(0, SPACE_L))
         ttk.Checkbutton(head, text="Fond de carte OpenStreetMap", variable=self.tiles_var,
                         command=self._toggle_tiles).pack(side="right", padx=(0, SPACE_S))
+        txt.pack(side="left", fill="x", expand=True)    # V3 (A16) : le titre prend la place restante
 
         # Filtres (2.11) : période, couleurs par année ; photos proches d'une photo ; photos d'une vue
         bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_S))
@@ -10509,6 +10681,189 @@ class HomePage:
         self.app.settings.save()
 
 
+class SettingsWindow:
+    """V3 (étape 6) : fenêtre Réglages. Elle regroupe les réglages existants, avec les mêmes variables et les
+    mêmes commandes que les menus (qui restent) : un changement est appliqué et enregistré aussitôt."""
+
+    def __init__(self, app: "MainWindow"):
+        self.app = app
+        st = app.settings
+        win = self.win = tk.Toplevel(app.root)
+        win.title("Réglages — iphotor")
+        win.configure(bg=COLORS["panel"])
+        fit_window(win, 660, 760, 520, 420)
+        win.protocol("WM_DELETE_WINDOW", self.close)
+        win.bind("<Escape>", lambda e: self.close())
+
+        head = ttk.Frame(win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
+        head.pack(side="top", fill="x")
+        ttk.Label(head, image=app.icons.get("gear", 28, "accent"), style="Panel.TLabel").pack(
+            side="left", padx=(0, SPACE_M), anchor="n")
+        txt = ttk.Frame(head, style="Panel.TFrame")
+        txt.pack(side="left", fill="x", expand=True)
+        ttk.Label(txt, text="Réglages", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(txt, text="Appliqués et enregistrés aussitôt ; les mêmes choix restent dans les menus.",
+                  style="Muted.TLabel").pack(anchor="w")
+
+        foot = ttk.Frame(win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
+        foot.pack(side="bottom", fill="x")
+        ttk.Separator(win, orient="horizontal").pack(side="bottom", fill="x")
+        ttk.Button(foot, text="Fermer", style="Accent.TButton", command=self.close).pack(side="right")
+        ttk.Button(foot, text="Raccourcis clavier", command=app.show_shortcuts).pack(side="left")
+        ttk.Button(foot, text="Diagnostic", command=app.show_diagnostic).pack(side="left", padx=(SPACE_S, 0))
+
+        # contenu défilant
+        outer = ttk.Frame(win, style="Panel.TFrame")
+        outer.pack(side="top", fill="both", expand=True)
+        canvas = self.canvas = tk.Canvas(outer, bg=COLORS["panel"], highlightthickness=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        body = self.body = ttk.Frame(canvas, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_L))
+        item = canvas.create_window(0, 0, window=body, anchor="nw")
+        body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(item, width=e.width))
+        for w in (canvas, body):
+            w.bind("<Button-4>", lambda e: canvas.yview_scroll(-3, "units"), add="+")
+            w.bind("<Button-5>", lambda e: canvas.yview_scroll(3, "units"), add="+")
+            w.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-3 if e.delta > 0 else 3, "units"), add="+")
+
+        a = app
+        self.section("Apparence")
+        self.check("Thème sombre", a.theme_var, lambda: a.set_theme("dark" if a.theme_var.get() else "light"))
+        self.check("Barre d'outils", a.toolbar_var, a.toggle_toolbar)
+        self.check("Panneau latéral réduit en colonne d'icônes (F9)", a.sidebar_var,
+                   lambda: a.toggle_sidebar(a.sidebar_var.get()))
+        self.check("Légende des pastilles au-dessus de la grille", a.legend_var,
+                   lambda: a.show_tile_legend(a.legend_var.get()))
+        self.home_var = tk.BooleanVar(value=st.home_startup)
+        self.check("Afficher l'accueil au démarrage", self.home_var, self._home_startup)
+
+        self.section("Grille")
+        self.check("En-têtes de mois quand les photos sont triées par date", a.sections_var, a.toggle_grid_sections)
+        self.check("Défilement continu (sans pagination)", a.continuous_var, a.toggle_continuous)
+        row = self.row()
+        ttk.Label(row, text="Taille des vignettes", style="Panel.TLabel").pack(side="left")
+        self.thumb_label = ttk.Label(row, text=f"{a.thumb} px", style="Muted.TLabel", width=7)
+        self.thumb_label.pack(side="right")
+        self.thumb_scale = ttk.Scale(row, from_=100, to=400, orient="horizontal", length=px(220),
+                                     command=self._thumb_changed)
+        self.thumb_scale.set(a.thumb)
+        self.thumb_scale.pack(side="right", padx=(SPACE_M, SPACE_S))
+
+        self.section("Mode dossier")
+        self.check("Surveiller le dossier ouvert (relecture toutes les 30 s)", a.watch_var, a.toggle_folder_watch)
+
+        self.section("Visionneuse")
+        self.viewer_var = tk.BooleanVar(value=st.viewer_panel)
+        self.check("Ouvrir le panneau d'informations (touche I)", self.viewer_var, self._viewer_panel)
+
+        self.section("Diaporama")
+        row = self.row()
+        ttk.Label(row, text="Durée d'affichage de chaque photo", style="Panel.TLabel").pack(side="left")
+        ttk.Label(row, text="s", style="Muted.TLabel").pack(side="right")
+        self.interval_var = tk.StringVar(value=str(st.slideshow_interval))
+        spin = ttk.Spinbox(row, from_=1, to=60, width=4, textvariable=self.interval_var, command=self._interval)
+        spin.pack(side="right", padx=(0, SPACE_XS))
+        spin.bind("<FocusOut>", lambda e: self._interval())
+        spin.bind("<Return>", lambda e: self._interval())
+        self.loop_var = tk.BooleanVar(value=st.slideshow_loop)
+        self.check("Recommencer au début après la dernière photo", self.loop_var,
+                   lambda: self._set("slideshow_loop", self.loop_var.get()))
+        self.info_var = tk.BooleanVar(value=st.slideshow_info)
+        self.check("Afficher le nom et la date des photos", self.info_var,
+                   lambda: self._set("slideshow_info", self.info_var.get()))
+        row = self.row()
+        ttk.Label(row, text="Ordre", style="Panel.TLabel").pack(side="left")
+        self.order_var = tk.StringVar(value="random" if st.slideshow_order == "random" else "chrono")
+        for value, label in (("random", "aléatoire"), ("chrono", "chronologique")):
+            ttk.Radiobutton(row, text=label, value=value, variable=self.order_var,
+                            command=lambda: self._set("slideshow_order", self.order_var.get())).pack(
+                side="right", padx=(SPACE_M, 0))
+
+        self.section("Carte")
+        self.tiles_var = tk.BooleanVar(value=st.map_tiles)
+        self.check("Fond de carte OpenStreetMap (tuiles téléchargées puis gardées en cache)", self.tiles_var,
+                   lambda: self._map("tiles"))
+        self.muted_var = tk.BooleanVar(value=st.map_tiles_muted)
+        self.check("Fond de carte atténué (les tracés ressortent mieux)", self.muted_var, lambda: self._map("muted"))
+        ttk.Label(body, text="Sans fond de carte, iphotor ne se connecte jamais à Internet.", style="Small.TLabel",
+                  wraplength=px(560), justify="left").pack(anchor="w", padx=(px(26), 0))
+
+        self.section("Cache")
+        self.check("Conserver les vignettes de toute la bibliothèque (consultation hors ligne)", a.offline_var,
+                   a.toggle_offline_thumbs)
+        row = self.row()
+        ttk.Button(row, text="Informations sur le cache…", image=a.icons.get("info", 16), compound="left",
+                   command=a.show_cache_info).pack(side="left")
+        win.focus_force()
+
+    # -- construction ------------------------------------------------------------------
+    def section(self, title: str) -> None:
+        ttk.Label(self.body, text=title.upper(), style="Section.TLabel").pack(anchor="w", pady=(SPACE_L, SPACE_XS))
+
+    def row(self):
+        r = ttk.Frame(self.body, style="Panel.TFrame")
+        r.pack(fill="x", pady=px(3))
+        return r
+
+    def check(self, text: str, var, command) -> None:
+        ttk.Checkbutton(self.body, text=text, variable=var, command=command).pack(anchor="w", pady=px(3))
+
+    # -- réglages sans commande dans les menus --------------------------------------------
+    def _set(self, name: str, value) -> None:
+        setattr(self.app.settings, name, value)
+        self.app.settings.save()
+
+    def _home_startup(self) -> None:
+        on = bool(self.home_var.get())
+        self._set("home_startup", on)
+        if self.app.home is not None:
+            self.app.home.startup_var.set(on)
+
+    def _viewer_panel(self) -> None:
+        on = bool(self.viewer_var.get())
+        self._set("viewer_panel", on)
+        v = self.app.viewer
+        if v is not None and v.win.winfo_exists():
+            v.toggle_panel(on, save=False)
+
+    def _interval(self) -> None:
+        try:
+            n = max(1, min(60, int(float(self.interval_var.get()))))
+        except ValueError:
+            n = self.app.settings.slideshow_interval
+        self.interval_var.set(str(n))
+        self._set("slideshow_interval", n)
+
+    def _thumb_changed(self, value) -> None:
+        v = int(float(value))
+        self.thumb_label.config(text=f"{v} px")
+        self.app.thumb_scale.set(v)           # curseur de la barre d'état : même réglage
+        self.app._on_thumb_scale(v)
+
+    def _map(self, which: str) -> None:
+        """Fond de carte : appliqué aussi à la carte ouverte."""
+        geo = getattr(self.app, "_map_win", None)
+        open_ = geo is not None and geo.win.winfo_exists()
+        if which == "tiles":
+            if open_:
+                geo.tiles_var.set(self.tiles_var.get())
+                geo._toggle_tiles()
+            else:
+                self._set("map_tiles", bool(self.tiles_var.get()))
+        else:
+            if open_:
+                geo.muted_var.set(self.muted_var.get())
+                geo._toggle_muted()
+            else:
+                self._set("map_tiles_muted", bool(self.muted_var.get()))
+
+    def close(self) -> None:
+        self.win.destroy()
+
+
 class MainWindow:
     """Fenêtre principale : arborescence, grille de vignettes, recherche."""
 
@@ -10741,30 +11096,40 @@ class MainWindow:
         return self._custom(f"pill:{w}:{h}:{color}:{alpha}",
                             lambda: rounded_image(w, h, h / 2, color, None, fill_alpha=alpha))
 
+    @staticmethod
+    def badge_size() -> int:
+        """V3 : diamètre des pastilles rondes (sélection, favori), à l'échelle de l'écran, de la hauteur des
+        pastilles de texte."""
+        return px(22)
+
     def badge_image(self, icon: str, role: str):
         """Pastille ronde blanche avec icône (favori sur les vignettes)."""
+        d, k = self.badge_size(), px(12)              # V3 (A7) : à l'échelle de l'écran
         def build():
-            img = rounded_image(26, 26, 13, "#FFFFFF", None, fill_alpha=235,
-                                shadow=("#000000", 60, 1.5), inset=2)
-            ic = draw_icon(icon, 14, COLORS[role])
-            img.alpha_composite(ic, (6, 6))
+            img = rounded_image(d, d, d / 2, "#FFFFFF", None, fill_alpha=235,
+                                shadow=("#000000", 60, 1.5), inset=px(2))
+            ic = draw_icon(icon, k, COLORS[role])
+            img.alpha_composite(ic, ((d - k) // 2, (d - k) // 2))
             return img
-        return self._custom(f"badge:{icon}:{role}", build)
+        return self._custom(f"badge:{icon}:{role}:{d}", build)
 
     def badge_check(self):
         """Pastille bleue cochée (photo sélectionnée)."""
+        d, k = self.badge_size(), px(12)              # V3 (A7)
         def build():
-            img = rounded_image(26, 26, 13, COLORS["accent_fill"], "#FFFFFF", 2, shadow=("#000000", 60, 1.5), inset=2)
-            img.alpha_composite(draw_icon("check", 14, "#FFFFFF"), (6, 6))
+            img = rounded_image(d, d, d / 2, COLORS["accent_fill"], "#FFFFFF", 2, shadow=("#000000", 60, 1.5),
+                                inset=px(2))
+            img.alpha_composite(draw_icon("check", k, "#FFFFFF"), ((d - k) // 2, (d - k) // 2))
             return img
-        return self._custom("badge:check", build)
+        return self._custom(f"badge:check:{d}", build)
 
     def badge_uncheck(self):
         """Case ronde vide (survol) : cliquer sélectionne la photo."""
+        d = self.badge_size()              # V3 (A7)
         def build():
-            return rounded_image(26, 26, 13, COLORS["overlay"], "#FFFFFF", 2, fill_alpha=80, shadow=("#000000", 50, 1.5),
-                                 inset=2)
-        return self._custom("badge:uncheck", build)
+            return rounded_image(d, d, d / 2, COLORS["overlay"], "#FFFFFF", 2, fill_alpha=80,
+                                 shadow=("#000000", 50, 1.5), inset=px(2))
+        return self._custom(f"badge:uncheck:{d}", build)
 
     def play_overlay(self):
         """Grand bouton « lire » posé sur l'aperçu d'une vidéo dans la visionneuse (2.8)."""
@@ -10777,11 +11142,12 @@ class MainWindow:
         return self._custom(f"overlay:play:{size}", build)
 
     def overlay_button(self, icon: str):
+        d, k = px(44), px(22)              # V3 (A7)
         def build():
-            img = rounded_image(44, 44, 22, COLORS["overlay"], None, fill_alpha=120)
-            img.alpha_composite(draw_icon(icon, 22, "#FFFFFF"), (11, 11))
+            img = rounded_image(d, d, d / 2, COLORS["overlay"], None, fill_alpha=120)
+            img.alpha_composite(draw_icon(icon, k, "#FFFFFF"), ((d - k) // 2, (d - k) // 2))
             return img
-        return self._custom(f"overlay:{icon}", build)
+        return self._custom(f"overlay:{icon}:{d}", build)
 
     _round_masks: dict = {}
 
@@ -10941,6 +11307,8 @@ class MainWindow:
         m_edit.add_separator()
         m_edit.add_command(label="Ajouter la sélection à un album virtuel…", command=self.add_to_virtual_album)
         m_edit.add_command(label="Propriétés de la sélection", command=self.batch_properties)
+        m_edit.add_separator()
+        m_edit.add_command(label="Réglages…", command=self.open_settings, accelerator="Ctrl+,")    # V3
         menubar.add_cascade(label="Édition", menu=m_edit)
         m_view = tk.Menu(menubar, tearoff=False)
         self.home_var = tk.BooleanVar(value=False)
@@ -11003,6 +11371,7 @@ class MainWindow:
         root.bind_all("<Control-O>", lambda e: self.open_folder_dialog())
         root.bind_all("<F5>", lambda e: self.reload_current())
         root.bind_all("<F9>", lambda e: self.toggle_sidebar())                         # V3
+        root.bind_all("<Control-comma>", lambda e: self.open_settings())                # V3 : Réglages
         root.bind("<Control-S>", lambda e: self.copy_selected_tree_item())
         # Raccourcis portant sur la vignette survolée (fenêtre principale uniquement)
         for seq, action in (("<Control-c>", "copy"), ("<Control-C>", "path"), ("<Control-s>", "to"),
@@ -11594,8 +11963,10 @@ class MainWindow:
         self._popup_under(m, self.scope)
 
     def _post_settings_menu(self, widget) -> None:
-        """V3 : réglages d'affichage et de cache réunis sous ⚙ (en attendant la fenêtre Réglages)."""
+        """V3 : réglages d'affichage et de cache réunis sous ⚙, et la fenêtre Réglages (étape 6)."""
         m = tk.Menu(widget, tearoff=False)
+        m.add_command(label="Réglages…", command=self.open_settings, accelerator="Ctrl+,")
+        m.add_separator()
         m.add_command(label="Affichage", state="disabled")
         m.add_checkbutton(label="Thème sombre", variable=self.theme_var,
                           command=lambda: self.set_theme("dark" if self.theme_var.get() else "light"))
@@ -11621,6 +11992,16 @@ class MainWindow:
         m.add_command(label="Raccourcis clavier", command=self.show_shortcuts)
         m.add_command(label="Diagnostic", command=self.show_diagnostic)
         self._popup_under(m, widget)
+
+    def open_settings(self) -> None:
+        """V3 (étape 6) : fenêtre Réglages (une seule à la fois)."""
+        w = getattr(self, "_settings_win", None)
+        if w is not None and w.win.winfo_exists():
+            w.win.deiconify()
+            w.win.lift()
+            w.win.focus_force()
+            return
+        self._settings_win = SettingsWindow(self)
 
     # Barre d'outils : (groupe, [(clé, libellé, icône, commande, info-bulle)])
     def _toolbar_spec(self) -> list:
@@ -13612,11 +13993,11 @@ class MainWindow:
         ph = max(20, self.font_badge.metrics("linespace") + 4)        # hauteur des pastilles (2.9.1)
         selected = bool(self.selection) and self.is_selected(p)
         if selected:
-            c.create_image(bx0 + 4, by0 + 4, image=self.badge_check(), anchor="nw", tags=(tag,))
+            c.create_image(bx0 + px(4), by0 + px(4), image=self.badge_check(), anchor="nw", tags=(tag,))
         elif hover or self.selection:
-            c.create_image(bx0 + 4, by0 + 4, image=self.badge_uncheck(), anchor="nw", tags=(tag,))
+            c.create_image(bx0 + px(4), by0 + px(4), image=self.badge_uncheck(), anchor="nw", tags=(tag,))
         if selected or hover or self.selection:
-            hot.append((bx0, by0, bx0 + 34, by0 + 34, "check"))
+            hot.append((bx0, by0, bx0 + px(34), by0 + px(34), "check"))
         if p.rating:
             stars = "★" * min(p.rating, 5)
             w = self.font_small.measure(stars) + 14
@@ -13650,11 +14031,11 @@ class MainWindow:
                 hot.append((lx - 2, ly - 2, lx + w + 2, ly + ph + 2, "map"))
         fav = self.is_favorite(p)
         if fav or hover:
-            c.create_image(bx1 - 4, by1 - 4, image=self.badge_image("heart_fill" if fav else "heart",
-                                                                    "favorite" if fav else "muted"),
+            c.create_image(bx1 - px(4), by1 - px(4), image=self.badge_image("heart_fill" if fav else "heart",
+                                                                            "favorite" if fav else "muted"),
                            anchor="se", tags=(tag,))
             if hover:
-                hot.append((bx1 - 32, by1 - 32, bx1, by1, "fav"))
+                hot.append((bx1 - px(32), by1 - px(32), bx1, by1, "fav"))
         self._hot[i] = hot
         if isinstance(state, dict) and state.get("exists") is False:
             text = "Fichier introuvable"
@@ -13950,7 +14331,7 @@ class MainWindow:
         width = max(200, c.winfo_width())
         fb, fs = self.font_badge, self.font_small
         ph = max(20, fb.metrics("linespace") + 4)
-        row_h = max(26, ph) + px(8)
+        row_h = max(self.badge_size(), ph) + px(8)
 
         def pill(text, color=COLORS["overlay"], alpha=170, pin=False):
             def draw(x, y):
@@ -13970,7 +14351,7 @@ class MainWindow:
         def image(img):
             def draw(x, y):
                 c.create_image(x, y, image=img, anchor="w")
-                return 26
+                return img.width()          # V3 : largeur réelle (pastilles à l'échelle de l'écran)
             return draw
         items = [(image(self.badge_uncheck()), "sélectionner"),
                  (image(self.badge_check()), "sélectionnée"),
@@ -13987,7 +14368,7 @@ class MainWindow:
         x += self.font_bold.measure(title) + px(12)
         close_w = fs.measure("Masquer ×") + px(12)
         for draw, text in items:
-            need = (px(34) if draw else 0) + fs.measure(text) + px(18)
+            need = (self.badge_size() + px(8) if draw else 0) + fs.measure(text) + px(18)
             if x + need > width - close_w and x > 0:
                 x, y = px(12), y + row_h
             if draw is not None:
@@ -17405,7 +17786,7 @@ class MainWindow:
             "Raccourcis clavier",
             "Fenêtre principale :\n"
             "  Ctrl+O : ouvrir une autre bibliothèque\n  Ctrl+Maj+O : ouvrir un dossier\n"
-            "  Ctrl+F : rechercher\n  F5 : recharger\n  F9 : réduire ou déplier le panneau latéral\n  Page préc. / Page suiv. : changer de page\n"
+            "  Ctrl+F : rechercher\n  F5 : recharger\n  F9 : réduire ou déplier le panneau latéral\n  Ctrl+, : réglages\n  Page préc. / Page suiv. : changer de page\n"
             "  Ctrl+Maj+S : copier l'album, l'événement ou le dossier sélectionné\n  Ctrl+Q : quitter\n\n"
             "Sur la vignette survolée (ou dans la visionneuse) :\n"
             "  Ctrl+C : copier l'image dans le presse-papiers\n  Ctrl+Maj+C : copier le chemin du fichier\n"

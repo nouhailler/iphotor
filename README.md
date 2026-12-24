@@ -556,6 +556,7 @@ survolée par le pointeur dans la fenêtre principale.
 | | <kbd>Ctrl</kbd>+<kbd>A</kbd> | sélectionner la page |
 | | <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd> | copier l'élément du panneau gauche vers un dossier |
 | | <kbd>F5</kbd> | relire le dossier exploré |
+| | <kbd>Ctrl</kbd>+<kbd>,</kbd> | réglages (V3) |
 | | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | quitter |
 | 🔢 Pagination (défilement continu décoché) | <kbd>Ctrl</kbd>+<kbd>G</kbd>, <kbd>Page préc.</kbd> / <kbd>Page suiv.</kbd>, <kbd>Ctrl</kbd>+<kbd>Début</kbd> / <kbd>Ctrl</kbd>+<kbd>Fin</kbd> | aller à une page, page précédente / suivante, première / dernière |
 | 🖼 Vignette survolée ou visionneuse | <kbd>Espace</kbd> | aperçu plein écran (Espace referme) |
@@ -850,7 +851,7 @@ python3 video/capture/capturer.py
 | 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1, utilisé par l'auteur sans remarque, **pas vérifié point par point** |
 | 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
 | 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, installé par l'auteur, **pas encore essayé** |
-| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | 🚧 en cours : audit, design system, écran principal, accueil en tableau de bord et visionneuse faits (non publiés) ; suivi dans [reports/v3/](reports/v3/) |
+| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | 🚧 en cours : audit, design system, écran principal, accueil en tableau de bord, visionneuse, boîtes thémées et fenêtre Réglages faits (non publiés) ; suivi dans [reports/v3/](reports/v3/) |
 | 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 23/12/2026 (2.17.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface et `test_stats` à corriger ; tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |

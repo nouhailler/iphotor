@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
-### V3 « Photo Library Studio » — étapes 1 à 5 (en cours, non publiées)
+### V3 « Photo Library Studio » — étapes 1 à 6 (en cours, non publiées)
 
 Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties). Détail dans
 `reports/v3/`.
@@ -70,7 +70,16 @@ Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 part
   réellement lus ; *Toutes les informations EXIF…* ouvre la fenêtre complète. Choix mémorisé.
 - Pourcentage de zoom affiché en bas à droite.
 
+#### Modules secondaires (étape 6)
+- **Boîtes de message aux couleurs du thème** (information, alerte, erreur, questions) à la place
+  des boîtes du système : mêmes textes, mêmes réponses, modales.
+- Nouvelle fenêtre **Réglages** (⚙ › *Réglages…*, *Édition › Réglages…*, **Ctrl+,**) : apparence,
+  grille, mode dossier, visionneuse, diaporama, carte, cache ; les menus gardent leurs cases.
+- HiDPI : pastilles des vignettes et boutons de la visionneuse à l'échelle de l'écran.
+
 #### Corrigé
+- Carte : barre de défilement horizontale claire en thème sombre (A15) ; case « Fond de carte »
+  coupée à 1366 px (A16).
 - Erreur `main thread is not in main loop` possible à la fermeture (A19) : nettoyage mémoire fait par
   le fil principal (correctif à confirmer par les tests de l'étape 7).
 - Accueil en thème sombre affiché aux couleurs du thème clair (titre illisible, capture absente)

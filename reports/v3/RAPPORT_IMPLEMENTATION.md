@@ -269,3 +269,66 @@ rapide (`quick`), retour de la grille à son état à la fermeture.
 **Changement de comportement** : la touche **I** et le bouton *Informations* ouvrent désormais le
 panneau au lieu de la fenêtre *Informations EXIF* ; celle-ci reste accessible depuis le panneau, le
 menu contextuel et la grille.
+
+## Étape 6 — Modules secondaires (24/12/2026)
+
+**Aucun test exécuté** (demande de l'auteur) ; vérifié : compilation, absence de nom inconnu dans
+les classes ajoutées, et existence de chaque attribut de `MainWindow` utilisé par la fenêtre
+Réglages.
+
+### 1. Boîtes de message thémées (`ThemedMessagebox`)
+
+- Les 122 appels `messagebox.…` d'iphotor passent par une boîte aux couleurs du thème (pastille
+  d'icône info / alerte / erreur, titre en gras, message, boutons *OK*, *Oui*, *Non*, *Annuler*, le
+  bouton par défaut en accent). Aucun appel n'a été réécrit : le nom `messagebox` désigne désormais
+  cet objet, qui a la **même interface** (`showinfo`, `showwarning`, `showerror`, `askyesno`,
+  `askokcancel`, `askyesnocancel`) et les **mêmes valeurs de retour** ; les autres attributs viennent
+  de `tkinter.messagebox`.
+- Modale comme l'originale (le reste de l'application attend la réponse) ; une fenêtre déjà modale le
+  redevient ensuite. Clavier : Entrée (bouton actif), Échap (Non / Annuler / OK), ← →.
+- **Compatibilité avec les bancs d'essai** : la fenêtre s'appelle `.iphotor_messageboxN`, enfant de
+  la racine, ses boutons `ok`, `yes`, `no`, `cancel` en sont des enfants directs, comme dans une
+  `tk_messageBox` : `Harness._close_messageboxes` et `regression_gui.close_messageboxes` les
+  reconnaissent et les valident de la même façon. **À vérifier à l'étape 7.**
+- Sans fenêtre Tk (ou si le dessin échoue), la boîte d'origine est utilisée.
+
+### 2. Fenêtre Réglages (`SettingsWindow`)
+
+Ouverte par ⚙ › *Réglages…*, *Édition › Réglages…* ou **Ctrl+,** (une seule à la fois). Elle regroupe
+les réglages existants, avec les **mêmes variables et commandes que les menus** (qui restent) :
+
+| Section | Réglages |
+|---|---|
+| Apparence | thème sombre, barre d'outils, panneau latéral réduit, légende des pastilles, accueil au démarrage |
+| Grille | en-têtes de mois, défilement continu, taille des vignettes (liée au curseur de la barre d'état) |
+| Mode dossier | surveillance du dossier ouvert |
+| Visionneuse | panneau d'informations ouvert (appliqué aussi à la visionneuse ouverte) |
+| Diaporama | durée par photo (1 à 60 s), boucle, nom et date, ordre chronologique / aléatoire |
+| Carte | fond OpenStreetMap, fond atténué (appliqués aussi à la carte ouverte) |
+| Cache | vignettes hors ligne, *Informations sur le cache…* |
+
+Pied : *Raccourcis clavier*, *Diagnostic*, *Fermer*. Contenu défilant (écrans de 768 px).
+
+### 3. Anomalies
+
+- **A15** corrigée : barres de défilement **horizontales** thémées (`Horizontal.TScrollbar`,
+  `Grid.Horizontal.TScrollbar`) ; la bande de vignettes de la carte n'a plus de barre claire en
+  thème sombre.
+- **A16** corrigée : en-tête de la carte, les commandes de droite (fond de carte, atténué, liste par)
+  sont placées avant le titre ; le sous-titre se retourne à la largeur restante : plus de « Fond d ».
+- **A7** : pastilles des vignettes (sélection, favori), zones cliquables correspondantes et boutons
+  ‹ › de la visionneuse à l'échelle de l'écran (pastilles rondes de 22 px logiques, à la hauteur des
+  pastilles de texte ; la légende au-dessus de la grille mesure leur largeur réelle, ce qui corrige le
+  chevauchement signalé par l'auteur sur son écran HiDPI). **Reste** : tuiles de la carte (256 px à toutes les
+  échelles ; changer leur taille touche tout le calcul des coordonnées de la carte, reporté).
+- **A8** (`TileStore.prune` jamais appelé) : **volontairement laissée**. Les tuiles de plus de
+  30 jours sont déjà redemandées quand la connexion est là ; les effacer supprimerait l'affichage
+  hors ligne des zones déjà vues, une fonction existante (priorité à la fonction, partie 13 du cahier
+  de l'auteur). À trancher par l'auteur (par exemple un nettoyage au-delà d'un an).
+
+### 4. Modules secondaires
+
+Statistiques, doublons, comparaison, recherche avancée, chronologie et historiques utilisent déjà
+les styles et les rôles de couleur du design system (étape 2) ; ils profitent des boîtes thémées et
+des barres de défilement horizontales. Leur disposition n'a pas été retravaillée à cette étape
+(sections de la recherche avancée, filtres repliables de la carte) : noté pour l'auteur.

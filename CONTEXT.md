@@ -536,7 +536,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
-| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 5 faites (1 à 4 commitées), étapes 6 et 7 à faire ; tests à la fin de l'étape 7 | § 8.9 |
+| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 6 faites (1 à 5 commitées), étape 7 (tests, captures, rapports finaux) à faire ; tests à la fin de l'étape 7 | § 8.9 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1154,8 +1154,13 @@ perte de fonction (cahier des charges en 13 parties, traduit dans
    boutons Diaporama et Rotation (`EXTRA_ACTIONS`), panneau d'informations à droite (touche I,
    `toggle_panel`, `_fill_panel`, `Settings.viewer_panel`) avec lieu GeoNames si installé ; la touche I
    ouvre le panneau, la fenêtre EXIF complète reste accessible. **Aucun test exécuté.**
-6. Modules secondaires (statistiques, carte, doublons, comparaison, recherche avancée, chronologie,
-   historiques), dialogues thémés à la place des `messagebox`, fenêtre *Réglages*.
+   Commité (`dfd3045`).
+6. ✅ Modules secondaires (24/12) : `ThemedMessagebox` (le nom `messagebox` du module désigne cette
+   boîte thémée, même interface ; fenêtre `.iphotor_messageboxN`, boutons `ok`/`yes`/`no`/`cancel`
+   enfants directs, reconnus par les bancs d'essai comme une `tk_messageBox`), fenêtre
+   `SettingsWindow` (Ctrl+,, mêmes variables que les menus), A15 et A16 corrigées, A7 sauf les tuiles
+   de la carte, A8 laissée (offline). Disposition des statistiques, doublons, recherche avancée,
+   chronologie non retravaillée. **Aucun test exécuté.**
 7. Consolidation : tests (anomalies A1, A3, A4, A12 à A14 à réparer sans affaiblir un test), captures
    après, rapports finaux, README, CONTEXT, CHANGELOG.
 
