@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
-### V3 « Photo Library Studio » — étapes 1 et 2 (en cours, non publiées)
+### V3 « Photo Library Studio » — étapes 1 à 3 (en cours, non publiées)
 
 Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties). Détail dans
 `reports/v3/`.
@@ -28,6 +28,26 @@ Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 part
 - 66 couleurs écrites en dur remplacées par des rôles du design system (carte, diaporama,
   comparaison, visionneuse, pastilles) ; info-bulles sur surface sombre.
 - Paquet Debian : `fonts-inter` recommandé.
+
+#### Écran principal (étape 3)
+- **Barre supérieure** : indicateur de la source active (nom, pastille verte « branchée » ou orange
+  « débranchée », clic : détail de la lecture seule) ; portée de la recherche dans un menu du champ
+  (« Partout ▾ » / « Album ▾ ») ; bouton **⚙ Réglages** (thème, panneau, barre d'outils, grille, cache).
+- **Panneau latéral** : intitulés de groupe EXPLORER, ORGANISATION, EMPLACEMENTS, COLLECTIONS, ANALYSE,
+  CARTOGRAPHIE (HISTORIQUES et COLLECTIONS en mode Collections) ; lanceurs *Statistiques*, *Doublons*,
+  *Comparaison*, *Carte*, *Itinéraire de la vue*, *Albums virtuels et panier* ; rubrique active marquée
+  d'une barre d'accent ; **repli en colonne d'icônes** (bouton, *Affichage*, **F9**, choix mémorisé).
+- **Barre d'outils** en quatre groupes (Consultation, Organisation, Analyse, Partage), **contextuelle**
+  (commandes sans objet masquées selon le mode) ; bouton **Plus (⋯)** pour les commandes moins
+  fréquentes.
+- **Grille** : **en-têtes de mois** (ou d'année) quand les photos se suivent dans l'ordre
+  chronologique (réglable : *Affichage › En-têtes de mois dans la grille*) ; vignettes sans cadre au
+  repos.
+- **Barre d'état** : disponibilité de la source, nombre de photos de la vue (et page), panier
+  (cliquable), sélection, taille des vignettes, lecture seule.
+- HiDPI : toutes les icônes de l'interface suivent l'échelle de l'écran.
+- Outil de captures : taille réelle de l'écran vérifiée ; séries 1920 × 1080 refaites (les séries de
+  l'étape 2 annoncées en 1920 × 1080 et 2560 × 1600 faisaient en réalité 1536 × 928).
 
 #### Corrigé
 - Accueil en thème sombre affiché aux couleurs du thème clair (titre illisible, capture absente)

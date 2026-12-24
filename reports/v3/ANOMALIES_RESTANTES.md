@@ -7,11 +7,11 @@ dans la 2.17.0 (vérifié sur les captures ou la suite de tests de référence d
 |---|---|---|---|---|
 | A1 | `test_lib.test_stats` lit l'ancien format des statistiques (`KeyError: 'cameras'`) | préexistante (2.10) | ouverte | 7 |
 | A2 | Accueil : débordement en 900x560 | préexistante (2.5) | **ne se reproduit plus** : 31/31 le 24/12 | — |
-| A3 | `test_gui_21` : « barre d'outils étroite : icônes seules » | préexistante | ouverte (vue aussi sur Xwayland le 24/12) | 3 |
+| A3 | `test_gui_21` : « barre d'outils étroite : icônes seules » | préexistante | **diagnostiquée à l'étape 3** : test périmé (à 900 px, les libellés courts des 11 commandes tiennent ; la barre a raison de les garder) | 7 (adapter la largeur du test) |
 | A4 | `test_gui_21` : « Photos 5+ : albums et favoris » cherche « Italie » au mauvais niveau | préexistante (2.6) | ouverte | 7 |
 | A5 | Fabrication Windows : module absent de `sys.modules` avant `exec_module` | préexistante (2.5) | ouverte (cause confirmée) | 7 |
 | A6 | *Albums intelligents* recréé ouvert à chaque modification | préexistante | ouverte | 3 |
-| A7 | HiDPI : tuiles, icônes de barre d'outils et pastilles à l'échelle 1 | préexistante | **en partie corrigée** à l'étape 2 (marges et marges internes des styles) | 3 |
+| A7 | HiDPI : tuiles, icônes de barre d'outils et pastilles à l'échelle 1 | préexistante | **en partie corrigée** : marges (étape 2), toutes les icônes de l'interface (étape 3) ; restent les pastilles des vignettes et les tuiles de la carte | 6 |
 | A8 | `TileStore.prune` jamais appelé | préexistante | ouverte | 6 |
 | A9 | Captures de `docs/`, de l'accueil et du tutoriel antérieures à la 2.6 | préexistante | ouverte | 7 |
 | A10 | Versions 2.7 à 2.17 publiées sans essai complet | préexistante | ouverte | 7 |
@@ -22,3 +22,8 @@ dans la 2.17.0 (vérifié sur les captures ou la suite de tests de référence d
 | A15 | Carte : barre de défilement horizontale non thémée (claire en thème sombre) | préexistante (captures avant) | ouverte | 6 |
 | A16 | Carte : libellé de la case « Fond de carte » coupé en « Fond d » à 1366 px | préexistante (captures avant) | ouverte | 6 |
 | A17 | Vignettes hors ligne : « cannot identify image file » sur la photo 33 de la démonstration (fichier volontairement illisible des tests) | attendu (donnée de test) | sans objet | — |
+| A18 | Outil de captures : les séries « 1920x1080 » et « 2560x1600-hidpi » de l'étape 2 faisaient en réalité 1536 × 928 px (Xwayland plafonné à la taille de l'écran réel, fenêtre agrandie par le compositeur) : fenêtres coupées, tailles mal annoncées | V3 (étape 2) | **corrigée à l'étape 3** : l'outil mesure l'écran obtenu, refuse une taille inexacte, recadre sur la taille demandée quand l'écran est plus grand ; séries refaites (voir `CAPTURES_AVANT_APRES.md`) | 3 |
+| A19 | `RuntimeError: main thread is not in main loop` à la fermeture de l'application de test, vu deux fois sur le code de l'étape 3 à l'échelle 2 et 1,5, jamais sur la 2.17.0 ; intermittent | **peut-être V3 (étape 3)** | ouverte, à examiner en priorité à l'étape 4 | 4 |
+| A22 | Mesure du temps de dessin de la grille (critère ≤ 50 ms) non faite après l'étape 3 (tests arrêtés à la demande de l'auteur) | — | ouverte | 4 |
+| A20 | L'écran virtuel des tests et des captures (Xwayland « rootful ») s'affiche en fenêtre sur le bureau de l'auteur ; un affichage vraiment invisible demanderait un compositeur sans écran (par exemple `weston`, non installé) | environnement | ouverte (contournement possible sur accord de l'auteur) | — |
+| A21 | Captures HiDPI à 2560 × 1600 et à la taille réelle de l'écran de l'auteur (3072 × 1920, échelle 2) impossibles ici (écran virtuel limité à 1920 × 1160) ; remplacées par 1920 × 1080 à l'échelle 1,5 | environnement | ouverte | 7 (ou vérification par l'auteur) |

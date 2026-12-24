@@ -29,6 +29,7 @@ Utilisation :
 from __future__ import annotations
 
 import argparse
+import bisect
 import calendar
 import concurrent.futures
 from collections import Counter
@@ -1234,6 +1235,8 @@ class Settings:
         self.continuous: bool = True         # 2.15 : défilement continu par défaut
         self.toolbar: bool = True
         self.tile_legend: bool = True        # 2.15.1 : légende des pastilles au-dessus de la grille
+        self.sidebar_collapsed: bool = False  # V3 : panneau latéral réduit à une colonne d'icônes
+        self.grid_sections: bool = True      # V3 : en-têtes de mois dans la grille triée par date
         self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
         self.offline_thumbs: bool = True     # 2.7 : préparer toutes les vignettes (consultation hors ligne)
         self.map_tiles: bool = True          # 2.9.3 : fond de carte OpenStreetMap (tuiles mises en cache)
@@ -1275,6 +1278,8 @@ class Settings:
             self.continuous = bool(data.get("continuous", True)) if "continuous_215" in data else True
             self.toolbar = bool(data.get("toolbar", True))
             self.tile_legend = bool(data.get("tile_legend", True))
+            self.sidebar_collapsed = bool(data.get("sidebar_collapsed", False))
+            self.grid_sections = bool(data.get("grid_sections", True))
             self.home_startup = bool(data.get("home_startup", False))
             self.offline_thumbs = bool(data.get("offline_thumbs", True))
             self.map_tiles = bool(data.get("map_tiles", True))
@@ -1305,7 +1310,8 @@ class Settings:
                            "copy_max_side": self.copy_max_side, "library_sort": self.library_sort,
                            "thumb_size": self.thumb_size, "continuous": self.continuous, "continuous_215": True,
                            "toolbar": self.toolbar, "home_startup": self.home_startup,
-                           "tile_legend": self.tile_legend,
+                           "tile_legend": self.tile_legend, "sidebar_collapsed": self.sidebar_collapsed,
+                           "grid_sections": self.grid_sections,
                            "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles,
                            "map_radius_km": self.map_radius_km, "map_days": self.map_days,
                            "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted},
@@ -3593,6 +3599,22 @@ def draw_icon(name: str, size: int, color: str):
                (17.6, 18.5), closed=True)
         P.line((2, 2), (22, 22), erase=True, width=5)
         P.line((3, 3), (21, 21))
+    elif name == "gear":          # V3 : réglages
+        P.circle(12, 12, 3.2)
+        for i in range(8):
+            a = math.pi * i / 4
+            P.line((12 + 6.2 * math.cos(a), 12 + 6.2 * math.sin(a)), (12 + 9.4 * math.cos(a), 12 + 9.4 * math.sin(a)))
+        P.circle(12, 12, 6.6)
+    elif name == "more":          # V3 : autres commandes (⋯)
+        for x in (5.5, 12, 18.5):
+            P.circle(x, 12, 1.9, fill=True)
+    elif name == "sidebar":       # V3 : replier / déplier le panneau latéral
+        P.rrect(3, 4, 21, 20, 2.5)
+        P.line((9, 4), (9, 20))
+    elif name == "route":         # V3 : itinéraire
+        P.circle(5.5, 18.5, 2.2)
+        P.circle(18.5, 5.5, 2.2)
+        P.line((7.5, 17.5), (12, 15.5), (11, 10), (16.5, 7))
     else:  # icône inconnue : carré discret
         P.rrect(5, 5, 19, 19, 3)
     return pen.image()
@@ -3637,6 +3659,7 @@ class Icons:
 
     @staticmethod
     def _render(name: str, size: int, role: str):
+        size = px(size)              # V3 : tailles logiques, mises à l'échelle de l'écran (HiDPI)
         if name == "logo":
             return draw_logo(size, COLORS["accent_fill"])
         color = "#FFFFFF" if role == "white" else COLORS.get(role, role if role.startswith("#") else COLORS["secondary"])
@@ -3696,6 +3719,12 @@ class Theme:
         self._img("seg", rounded_image(n, n, R - 1, c["field"], None, bg=c["field"]))
         self._img("seg_hover", rounded_image(n, n, R - 1, mix(c["field"], c["text"], 0.06), None, bg=c["field"]))
         self._img("seg_sel", rounded_image(n, n, R - 1, c["panel"], c["button_border"], 1, bg=c["field"]))
+        # V3 : barre d'accent de la rubrique active du panneau latéral
+        rh = px(30)
+        self._img("mark_off", Image.new("RGBA", (px(3), rh), (0, 0, 0, 0)))
+        mark = Image.new("RGBA", (px(3), rh), (0, 0, 0, 0))
+        ImageDraw.Draw(mark).rectangle([0, px(5), px(3) - 1, rh - px(5) - 1], fill=c["accent"])
+        self._img("mark_on", mark)
         # Champ de recherche
         self._img("field", rounded_image(n, n, R + 1, c["field"], c["field_border"], 1, bg=c["panel"]))
         self._img("field_focus", rounded_image(n, n, R + 1, c["panel"], c["accent"], 1.6, bg=c["panel"]))
@@ -3723,9 +3752,9 @@ class Theme:
         self._img("rad_on", margin(on))
         self._img("rad_dis", margin(rad("panel", "separator")))
         # Indicateurs de l'arborescence (transparents)
-        self._img("tree_closed", draw_icon("chev_right", 14, c["faint"]))
-        self._img("tree_open", draw_icon("chev_down", 14, c["muted"]))
-        self._img("tree_leaf", Image.new("RGBA", (14, 14), (0, 0, 0, 0)))
+        self._img("tree_closed", draw_icon("chev_right", px(14), c["faint"]))
+        self._img("tree_open", draw_icon("chev_down", px(14), c["muted"]))
+        self._img("tree_leaf", Image.new("RGBA", (px(14), px(14)), (0, 0, 0, 0)))
         # Barres de défilement fines
         for surf in ("panel", "bg"):
             for st, col in (("", "scroll_thumb"), ("_hover", "scroll_thumb_hover")):
@@ -3748,6 +3777,7 @@ class Theme:
         ce("Iph.Ghost.bg", "image", I["ghost"], ("pressed", I["ghost_pressed"]), ("active", I["ghost_hover"]),
            ("focus", I["ghost_focus"]), border=8, padding=3, sticky="nsew")
         ce("Iph.Track.bg", "image", I["track"], border=9, padding=0, sticky="nsew")
+        ce("Iph.Sidebar.mark", "image", I["mark_off"], ("selected", I["mark_on"]), sticky="ns")
         ce("Iph.Seg.bg", "image", I["seg"], ("selected", I["seg_sel"]), ("active", I["seg_hover"]),
            border=8, padding=3, sticky="nsew")
         ce("Iph.Field.bg", "image", I["field"], border=9, padding=0, sticky="nsew")
@@ -3777,6 +3807,8 @@ class Theme:
         st.layout("ToolIcon.TButton", btn_layout("Iph.Ghost.bg"))
         st.layout("AccentIcon.TButton", btn_layout("Iph.Accent.bg"))
         st.layout("Segment.TFrame", [("Iph.Track.bg", {"sticky": "nsew"})])
+        st.layout("Sidebar.Treeview.Row", [("Iph.Sidebar.mark", {"side": "left", "sticky": "ns"}),
+                                           ("Treeitem.row", {"sticky": "nsew"})])
         st.layout("Search.TFrame", [("Iph.Field.bg", {"sticky": "nsew"})])
         st.layout("SearchFocus.TFrame", [("Iph.FieldFocus.bg", {"sticky": "nsew"})])
         st.layout("Segment.Toolbutton", [("Iph.Seg.bg", {"sticky": "nsew", "children": [
@@ -3832,6 +3864,9 @@ class Theme:
             "Error.TLabel": ("panel", "missing", "base"), "Strong.TLabel": ("panel", "text", "bold"),
             "Chip.TLabel": ("accent_soft", "accent_soft_text", "small"),
             "FavChip.TLabel": ("panel", "favorite", "bold"),
+            # V3 : indicateur de source (barre supérieure) et barre d'état
+            "Source.TLabel": ("panel", "secondary", "small"), "StatusStrong.TLabel": ("footer", "text", "small"),
+            "StatusWarn.TLabel": ("footer", "warning", "small"),
         }
         for name, (bg, fg, font) in labels.items():
             st.configure(name, background=c[bg], foreground=c[fg], font=f[font])
@@ -3875,6 +3910,11 @@ class Theme:
         st.configure("SearchClear.TButton", background=c["field"])
         st.map("SearchClear.TButton", background=[("active", c["ghost_hover"])])
         st.configure("SearchClearFocus.TButton", padding=(px(4), px(3)), background=c["panel"])
+        for name, bg in (("SearchScope.TButton", "field"), ("SearchScopeFocus.TButton", "panel")):   # V3
+            st.configure(name, padding=(px(6), px(2)), background=bg and c[bg], foreground=c["secondary"],
+                         font=f["small"])
+            st.layout(name, st.layout("SearchClear.TButton"))
+            st.map(name, background=[("active", c["ghost_hover"])], foreground=[("active", c["text"])])
         st.layout("SearchClearFocus.TButton", st.layout("SearchClear.TButton"))
         st.map("SearchClearFocus.TButton", background=[("active", c["ghost_hover"])])
         st.configure("TEntry", fieldbackground=c["panel"], foreground=c["text"], padding=(px(8), px(5)),
@@ -4745,7 +4785,7 @@ class PhotoViewer:
             self.canvas.create_image(pad, ch - pad, image=self.app.pill_image(tw, hn), anchor="sw")
             x = pad + px(12)
             if video:
-                self.canvas.create_image(x, ch - pad - hn // 2, image=self.app.icons.get("play", px(12), "white"),
+                self.canvas.create_image(x, ch - pad - hn // 2, image=self.app.icons.get("play", 12, "white"),
                                          anchor="w")
                 x += px(16)
             self.canvas.create_text(x, ch - pad - hn // 2, text=note, fill=COLORS["on_overlay"], anchor="w", font=font)
@@ -9535,7 +9575,7 @@ class HomePage:
 
     def _button(self, x, y, text, cmd, style="TButton", icon=None, anchor="nw", tip=None):
         b = ttk.Button(self.canvas, text=text, style=style, command=cmd, takefocus=True,
-                       image=self.app.icons.get(icon, px(16), "on_accent" if style == "Accent.TButton" else "secondary")
+                       image=self.app.icons.get(icon, 16, "on_accent" if style == "Accent.TButton" else "secondary")
                        if icon else "", compound="left" if icon else "none", padding=(px(14), px(7)))
         self._bind_wheel(b)
         if tip:
@@ -9674,7 +9714,7 @@ class HomePage:
         two = cw >= px(940)
         tw = (cw - 2 * ip) * (0.47 if two else 1.0)
         tx, ty = x0 + ip, y + ip
-        c.create_image(tx, ty, image=a.icons.get("logo", px(48)), anchor="nw")
+        c.create_image(tx, ty, image=a.icons.get("logo", 48), anchor="nw")
         _i, brand_b = self._text(tx + px(60), ty, "Iphotor", "brand", "text")
         _i, sub_b = self._text(tx + px(60), brand_b + px(2), f"Explorateur de photothèques  ·  version {APP_VERSION}",
                                "small", "muted")
@@ -9892,7 +9932,7 @@ class HomePage:
                  ("Découvrir les fonctionnalités", lambda: self.scroll_to("features"), "TButton", "chev_down")]
         self.actions_drawn.append("features")
         # centrage : mesure préalable des boutons
-        probe = [ttk.Button(c, text=t, style=s, image=a.icons.get(i, px(16)), compound="left", padding=(px(14), px(7)))
+        probe = [ttk.Button(c, text=t, style=s, image=a.icons.get(i, 16), compound="left", padding=(px(14), px(7)))
                  for t, _f, s, i in specs]
         widths = []
         for p in probe:
@@ -10150,7 +10190,7 @@ class MainWindow:
             c = COLORS
             dark = self.settings.theme == "dark"
             base = state.replace("sel_", "")
-            border = {"normal": c["card_border"], "hover": c["card_hover_border"], "current": c["accent"]}[base]
+            border = {"normal": None, "hover": c["card_hover_border"], "current": c["accent"]}[base]   # V3 : sans cadre
             selected = state.startswith("sel_")
             fill = c["accent_soft"] if selected else c["card"]
             if selected:
@@ -10299,11 +10339,13 @@ class MainWindow:
 
     def _configure_tree_tags(self) -> None:
         for t in (self.tree, self.ftree, getattr(self, "ctree", self.tree)):
-            t.tag_configure("section", font=self.font_bold, foreground=COLORS["text"])
+            t.tag_configure("section", font=self.fonts["base"], foreground=COLORS["text"])   # V3 : groupes
             t.tag_configure("empty", foreground=COLORS["faint"])
             t.tag_configure("folder", foreground=COLORS["text"])
             t.tag_configure("error", foreground=COLORS["missing"])
             t.tag_configure("hover", background=COLORS["row_hover"])
+            t.tag_configure("group", font=self.fonts["caption"], foreground=COLORS["muted"])   # V3
+            t.tag_configure("launch", foreground=COLORS["secondary"])
 
     def _tree_hover(self, tree, event) -> None:
         iid = tree.identify_row(event.y)
@@ -10313,7 +10355,7 @@ class MainWindow:
         if old and tree.exists(old):
             tree.item(old, tags=tuple(t for t in tree.item(old, "tags") if t != "hover"))
         tree._hover_iid = iid
-        if iid and iid not in tree.selection():
+        if iid and iid not in tree.selection() and not iid.startswith("grp:"):
             tree.item(iid, tags=tuple(tree.item(iid, "tags")) + ("hover",))
 
     def _tree_unhover(self, tree) -> None:
@@ -10381,6 +10423,12 @@ class MainWindow:
         self.legend_var = tk.BooleanVar(value=self.settings.tile_legend)
         m_view.add_checkbutton(label="Légende des pastilles des vignettes", variable=self.legend_var,
                                command=lambda: self.show_tile_legend(self.legend_var.get()))
+        self.sidebar_var = tk.BooleanVar(value=self.settings.sidebar_collapsed)          # V3
+        m_view.add_checkbutton(label="Panneau latéral réduit", variable=self.sidebar_var, accelerator="F9",
+                               command=lambda: self.toggle_sidebar(self.sidebar_var.get()))
+        self.sections_var = tk.BooleanVar(value=self.settings.grid_sections)            # V3
+        m_view.add_checkbutton(label="En-têtes de mois dans la grille", variable=self.sections_var,
+                               command=self.toggle_grid_sections)
         m_view.add_separator()
         m_view.add_command(label="Chronologie", command=lambda: self._select_tree_entry("timeline"))
         self.continuous_var = tk.BooleanVar(value=self.settings.continuous)
@@ -10423,6 +10471,7 @@ class MainWindow:
         root.bind_all("<Control-o>", lambda e: self.open_library_dialog())
         root.bind_all("<Control-O>", lambda e: self.open_folder_dialog())
         root.bind_all("<F5>", lambda e: self.reload_current())
+        root.bind_all("<F9>", lambda e: self.toggle_sidebar())                         # V3
         root.bind("<Control-S>", lambda e: self.copy_selected_tree_item())
         # Raccourcis portant sur la vignette survolée (fenêtre principale uniquement)
         for seq, action in (("<Control-c>", "copy"), ("<Control-C>", "path"), ("<Control-s>", "to"),
@@ -10476,11 +10525,21 @@ class MainWindow:
         self.btn_open.pack(side="left", padx=(SPACE_M, 0))
         Tooltip(self.btn_open, "Ouvrir une bibliothèque iPhoto ou Photos (Ctrl+O) ou un dossier d'images "
                 "(Ctrl+Maj+O)")
+        # V3 : source active (nom, branchée ou non) ; clic : détail de la lecture seule et de la source
+        self.source_ind = ttk.Label(top_left, text="", style="Source.TLabel", compound="left",
+                                    padding=(px(10), px(4)), cursor="hand2")
+        self.source_ind.pack(side="left", padx=(SPACE_M, 0))
+        self.source_ind.bind("<Button-1>", lambda e: self.explain_read_only())
+        self.source_tip = Tooltip(self.source_ind, "")
 
         self.btn_theme = ttk.Button(top, image=ic.get("sun" if self.settings.theme == "dark" else "moon", 18),
                                     style="Icon.TButton", command=self.toggle_theme)
         self.btn_theme.pack(side="right", padx=(SPACE_S, 0))
         Tooltip(self.btn_theme, "Basculer entre thème clair et thème sombre")
+        self.btn_settings = ttk.Button(top, image=ic.get("gear", 18), style="Icon.TButton",      # V3
+                                       command=lambda: self._post_settings_menu(self.btn_settings))
+        self.btn_settings.pack(side="right", padx=(SPACE_S, 0))
+        Tooltip(self.btn_settings, "Réglages : thème, panneau, barre d'outils, grille, cache…")
 
         search = ttk.Frame(top, style="Panel.TFrame")
         search.pack(side="right")
@@ -10498,6 +10557,14 @@ class MainWindow:
         self.search_entry.bind("<Up>", lambda e: self._tag_nav(-1))
         self.search_entry.bind("<FocusOut>", lambda e: self.root.after(200, self._hide_tag_popup), add="+")
         Tooltip(self.search_entry, "Texte libre, ou #tag pour afficher les photos d'un tag (autocomplétion)")
+        self.scope_var = tk.StringVar(value="Toute la photothèque")
+        # V3 : la portée est un menu dans le champ (« Partout ▾ » / « Album ▾ ») au lieu d'une liste à côté
+        self.scope = ttk.Button(self.search_box, text="Partout ▾", style="SearchScope.TButton", takefocus=False,
+                                command=self._post_scope_menu)
+        self.scope.pack(side="left")
+        self.scope_var.trace_add("write", lambda *_a: self.scope.configure(
+            text="Album ▾" if self.scope_var.get() == "Album sélectionné" else "Partout ▾"))
+        Tooltip(self.scope, "Portée de la recherche : toute la photothèque ou l'album sélectionné")
         self.btn_clear = ttk.Button(self.search_box, image=ic.get("close", 14, "muted"), style="SearchClear.TButton",
                                     command=self.clear_search, takefocus=False)
         self.btn_clear.pack(side="left")
@@ -10506,11 +10573,6 @@ class MainWindow:
         self.search_entry.bind("<FocusOut>", lambda e: self._search_focus(False), add="+")
         self.search_box.bind("<Button-1>", lambda e: self.search_entry.focus_set())
         self.search_icon.bind("<Button-1>", lambda e: self.search_entry.focus_set())
-        self.scope_var = tk.StringVar(value="Toute la photothèque")
-        self.scope = ttk.Combobox(search, textvariable=self.scope_var, state="readonly", width=19,
-                                  values=("Toute la photothèque", "Album sélectionné"))
-        self.scope.pack(side="left", padx=(SPACE_S, 0))
-        self.scope.bind("<<ComboboxSelected>>", lambda e: self.scope.selection_clear())
         self.btn_search = ttk.Button(search, text="Rechercher", style="Accent.TButton", command=self.do_search,
                                      image=ic.get("search", 16, "on_accent"), compound="none")
         self.btn_search.pack(side="left", padx=(SPACE_S, 0))
@@ -10540,8 +10602,20 @@ class MainWindow:
         self.thumb_scale.pack(side="right", padx=(SPACE_S, 2))
         Tooltip(self.thumb_scale, "Taille des vignettes (100 à 400 px)")
         ttk.Label(status_bar, image=ic.get("photos", 12, "muted"), style="StatusIcon.TLabel").pack(side="right")
-        self.sel_label = ttk.Label(status_bar, text="", style="Status.TLabel", padding=(SPACE_M, 4))
+        self.sel_label = ttk.Label(status_bar, text="", style="StatusStrong.TLabel", padding=(SPACE_M, 4))
         self.sel_label.pack(side="right")
+        # V3 : panier, nombre de photos de la vue, disponibilité de la source
+        self.basket_status = ttk.Label(status_bar, text="", style="Status.TLabel", padding=(SPACE_M, 4),
+                                       cursor="hand2")
+        self.basket_status.pack(side="right")
+        self.basket_status.bind("<Button-1>", lambda e: self.open_basket())
+        Tooltip(self.basket_status, "Ouvrir le panier d'export")
+        self.count_status = ttk.Label(status_bar, text="", style="Status.TLabel", padding=(SPACE_M, 4))
+        self.count_status.pack(side="right")
+        self.source_status = ttk.Label(status_bar, text="", style="Status.TLabel", compound="left",
+                                       padding=(SPACE_M, 4), cursor="hand2")
+        self.source_status.pack(side="right")
+        self.source_status.bind("<Button-1>", lambda e: self.explain_read_only())
         status = ttk.Label(status_bar, textvariable=self.status_var, style="Status.TLabel", anchor="w",
                            padding=(0, 5))
         status.pack(side="left", fill="x", expand=True)
@@ -10582,9 +10656,15 @@ class MainWindow:
             self.missing_btns.append(b)
         self.missing_sep = tk.Frame(left_pane, height=1, bg=COLORS["separator"])
         self._missing_check = None          # vérification en arrière-plan : (racine, thread, résultat)
-        self.sidebar_caption = ttk.Label(left_pane, text="PHOTOTHÈQUE", style="Section.TLabel",
-                                         padding=(SPACE_L, SPACE_M, SPACE_L, SPACE_XS))
-        self.sidebar_caption.pack(side="top", fill="x")
+        side_head = ttk.Frame(left_pane, style="Panel.TFrame")
+        side_head.pack(side="top", fill="x")
+        self.btn_collapse = ttk.Button(side_head, image=ic.get("sidebar", 16, "muted"), style="Icon.TButton",
+                                       command=lambda: self.toggle_sidebar(True), takefocus=False)
+        self.btn_collapse.pack(side="right", padx=(0, SPACE_S), pady=(SPACE_S, 0))
+        Tooltip(self.btn_collapse, "Réduire le panneau à une colonne d'icônes (F9)")
+        self.sidebar_caption = ttk.Label(side_head, text="PHOTOTHÈQUE", style="Section.TLabel",
+                                         padding=(SPACE_L, SPACE_M, SPACE_S, SPACE_XS))
+        self.sidebar_caption.pack(side="left", fill="x", expand=True)
         tree_frame = ttk.Frame(left_pane, style="Panel.TFrame")
         tree_frame.pack(fill="both", expand=True)
         self.tree_frame = tree_frame
@@ -10627,13 +10707,17 @@ class MainWindow:
         self.ctree.bind("<<TreeviewSelect>>", self._on_ctree_select)
         self.ctree.bind("<Button-3>", lambda e: self.valbum_menu(self.ctree.identify_row(e.y), e.x_root, e.y_root))
         for t in (self.tree, self.ftree, self.ctree):
+            t.bind("<Button-1>", lambda e, tr=t: self._sidebar_press(tr, e))        # V3 : intitulés, lanceurs
             t.bind("<Motion>", lambda e, tr=t: self._tree_hover(tr, e), add="+")
             t.bind("<Leave>", lambda e, tr=t: self._tree_unhover(tr), add="+")
             t.bind("<<TreeviewSelect>>", lambda e, tr=t: self._tree_unhover(tr), add="+")
         self._configure_tree_tags()
         body.add(left_pane, minsize=px(220), width=px(320))
+        self.left_pane = left_pane
+        self._build_sidebar_rail(body, ic)
 
         content = ttk.Frame(body, style="Bg.TFrame")
+        self.content_pane = content
         # En-tête du contenu : titre de la vue, options du mode dossier, pagination
         header = ttk.Frame(content, style="Header.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_L, SPACE_S))
         header.pack(side="top", fill="x")
@@ -10782,6 +10866,172 @@ class MainWindow:
         self.progress = ttk.Progressbar(grid_frame, mode="indeterminate", length=260,
                                         style="Grid.Horizontal.TProgressbar")
         self._update_nav()
+        if self.settings.sidebar_collapsed:
+            self.toggle_sidebar(True, save=False)
+
+    # -- V3 : panneau latéral (groupes, lanceurs, repli) -------------------------------------
+    # Groupes affichés comme intitulés au même niveau que les rubriques : les iid, la hiérarchie et
+    # l'accordéon sont inchangés ; « grp:… » (intitulés) et « run:… » (lanceurs) ne se sélectionnent pas.
+    SIDEBAR_GROUPS = (
+        ("EXPLORER", ("search", "adv", "all", "timeline", "fav")),
+        ("ORGANISATION", ("sec:albums", "sec:events", "sec:tags")),
+        ("EMPLACEMENTS", ("f:", "sec:folders", "missing", "err")),
+        ("COLLECTIONS", ("sec:smart", "sec:saved", "run:coll")),
+        ("ANALYSE", ("run:stats", "run:dups", "run:compare")),
+        ("CARTOGRAPHIE", ("run:map", "run:route")),
+    )
+    CTREE_GROUPS = (("HISTORIQUES", ("hist", "fhist")), ("COLLECTIONS", ("va:", "sec:valbums")))
+
+    def _sidebar_launchers(self) -> dict:
+        """Lanceurs du panneau : (libellé, icône, commande, info-bulle) ; ils appellent les fonctions existantes."""
+        return {
+            "run:coll": ("Albums virtuels et panier", "album", self._open_collections,
+                         "Ouvrir les collections : albums virtuels, panier d'export, historiques"),
+            "run:stats": ("Statistiques", "chart", self.open_stats, "Répartitions par date, appareil, format…"),
+            "run:dups": ("Doublons", "duplicate", self.find_duplicates, "Rechercher les doublons et photos proches"),
+            "run:compare": ("Comparaison", "compare", self.compare_selection,
+                            "Comparer les deux photos sélectionnées"),
+            "run:map": ("Carte", "pin", self.open_map, "Carte des photos géolocalisées"),
+            "run:route": ("Itinéraire de la vue", "route", lambda: self.map_of_view(route=True),
+                          "Tracer sur la carte l'itinéraire des photos affichées"),
+        }
+
+    def _open_collections(self) -> None:
+        self.mode_var.set(MODE_COLLECTIONS)
+        self.set_mode(MODE_COLLECTIONS)
+
+    @staticmethod
+    def _is_sidebar_special(iid: str) -> bool:
+        return iid.startswith(("grp:", "run:"))
+
+    def _regroup_sidebar(self, t) -> None:
+        """Range les rubriques de premier niveau sous leurs intitulés de groupe (lignes non sélectionnables)."""
+        if t is None or not t.winfo_exists():
+            return
+        for iid in t.get_children(""):
+            if self._is_sidebar_special(iid):
+                t.delete(iid)
+        roots = list(t.get_children(""))
+        if not roots:
+            return
+        if t is self.ctree:
+            groups = self.CTREE_GROUPS
+        else:
+            groups = self.SIDEBAR_GROUPS
+            launchers = self._sidebar_launchers()
+            for iid, (label, icon, _cmd, _tip) in launchers.items():
+                if iid == "run:coll" and self.mode not in (MODE_LIBRARY, MODE_FOLDER):
+                    continue
+                t.insert("", "end", iid=iid, text=" " + label, values=("",), tags=("launch",),
+                         image=self.icons.get(icon, 16))
+                roots.append(iid)
+        buckets: dict[str, list] = {name: [] for name, _m in groups}
+        other = []
+        for iid in roots:
+            name = next((g for g, members in groups
+                         if iid in members or any(m.endswith(":") and m != "f:" and iid.startswith(m)
+                                                  for m in members)), None)
+            (buckets[name] if name else other).append(iid)
+        pos = 0
+        for name, _m in groups:
+            if not buckets[name]:
+                continue
+            t.insert("", pos, iid=f"grp:{name}", text=name, values=("",), tags=("group",))
+            pos += 1
+            for iid in buckets[name]:
+                t.move(iid, "", pos)
+                pos += 1
+        for iid in other:
+            t.move(iid, "", pos)
+            pos += 1
+
+    def _sidebar_press(self, t, event):
+        """Clic sur un intitulé (rien) ou un lanceur (la fonction) : la sélection du panneau ne change pas."""
+        iid = t.identify_row(event.y)
+        if not iid or not self._is_sidebar_special(iid):
+            return None
+        if iid.startswith("run:"):
+            entry = self._sidebar_launchers().get(iid)
+            if entry:
+                self.root.after_idle(entry[2])
+        return "break"
+
+    def _skip_special_row(self, t) -> bool:
+        """Sélection au clavier arrivée sur un intitulé ou un lanceur : passe à la rubrique voisine."""
+        sel = t.selection()
+        if not sel or not self._is_sidebar_special(sel[0]):
+            if sel:
+                t._last_real = sel[0]
+            return False
+        rows = list(t.get_children(""))
+        i = rows.index(sel[0]) if sel[0] in rows else 0
+        last = getattr(t, "_last_real", "")
+        up = last in rows and rows.index(last) > i
+        order = list(reversed(rows[:i])) if up else rows[i + 1:]
+        order += rows[i + 1:] if up else list(reversed(rows[:i]))
+        target = next((r for r in order if not self._is_sidebar_special(r)), None)
+        if target:
+            t.selection_set(target)
+            t.focus(target)
+            t.see(target)
+        else:
+            t.selection_remove(sel[0])
+        return True
+
+    def _build_sidebar_rail(self, body, ic) -> None:
+        """Panneau réduit : une colonne d'icônes vers les rubriques principales et les fonctions."""
+        rail = ttk.Frame(body, style="Panel.TFrame", padding=(px(6), SPACE_S))
+        self.sidebar_rail = rail
+        b = ttk.Button(rail, image=ic.get("sidebar", 18, "muted"), style="Icon.TButton", takefocus=False,
+                       command=lambda: self.toggle_sidebar(False))
+        b.pack(side="top", pady=(0, SPACE_S))
+        Tooltip(b, "Déplier le panneau latéral (F9)")
+        for key, icon, tip in (("all", "photos", "Toutes les photos"), ("timeline", "event", "Chronologie"),
+                               ("fav", "heart", "Mes favoris"), ("sec:albums", "album", "Albums"),
+                               ("sec:folders", "folder", "Dossiers"), (None, None, None),
+                               ("run:stats", "chart", "Statistiques"), ("run:dups", "duplicate", "Doublons"),
+                               ("run:map", "pin", "Carte"), ("run:coll", "basket", "Albums virtuels et panier")):
+            if key is None:
+                ttk.Separator(rail, orient="horizontal").pack(side="top", fill="x", pady=SPACE_S)
+                continue
+            b = ttk.Button(rail, image=ic.get(icon, 18), style="Icon.TButton", takefocus=False,
+                           command=lambda k=key: self._rail_go(k))
+            b.pack(side="top", pady=1)
+            Tooltip(b, tip)
+
+    def _rail_go(self, key: str) -> None:
+        if key.startswith("run:"):
+            self._sidebar_launchers()[key][2]()
+            return
+        if self.mode == MODE_FOLDER and key in ("all", "sec:folders"):
+            key = "f:"
+        elif key == "sec:albums" or key == "sec:folders":
+            self._select_tree_entry(key)
+            if self.tree.exists(key):
+                self.tree.item(key, open=True)
+                self._accordion_open(self.tree, key)
+            self.toggle_sidebar(False)
+            return
+        self._select_tree_entry(key)
+
+    def toggle_sidebar(self, collapsed: Optional[bool] = None, save: bool = True) -> None:
+        """Réduit le panneau latéral à une colonne d'icônes, ou le rétablit (F9)."""
+        rail_shown = str(self.sidebar_rail) in [str(w) for w in self.body_pane.panes()]
+        if collapsed is None:
+            collapsed = not rail_shown
+        self.sidebar_var.set(collapsed)
+        if save:
+            self.settings.sidebar_collapsed = collapsed
+            self.settings.save()
+        body = self.body_pane
+        if collapsed and not rail_shown:
+            self._sidebar_width = max(px(220), self.left_pane.winfo_width())
+            body.forget(self.left_pane)
+            body.add(self.sidebar_rail, before=self.content_pane, minsize=px(48), stretch="never")
+        elif not collapsed and rail_shown:
+            body.forget(self.sidebar_rail)
+            body.add(self.left_pane, before=self.content_pane, minsize=px(220),
+                     width=getattr(self, "_sidebar_width", px(320)), stretch="never")
 
     LIB_SORTS = (("Ordre de la vue", None), ("Date (anciennes d'abord)", "date_asc"),
                  ("Date (récentes d'abord)", "date_desc"), ("Note (meilleures d'abord)", "rating"),
@@ -10803,36 +11053,73 @@ class MainWindow:
         self.search_box.configure(style="SearchFocus.TFrame" if focused else "Search.TFrame")
         self.search_icon.configure(style="SearchIconFocus.TLabel" if focused else "SearchIcon.TLabel")
         self.btn_clear.configure(style="SearchClearFocus.TButton" if focused else "SearchClear.TButton")
+        self.scope.configure(style="SearchScopeFocus.TButton" if focused else "SearchScope.TButton")
+
+    def _post_scope_menu(self) -> None:
+        m = tk.Menu(self.scope, tearoff=False)
+        for value in ("Toute la photothèque", "Album sélectionné"):
+            m.add_radiobutton(label=value, variable=self.scope_var, value=value)
+        self._popup_under(m, self.scope)
+
+    def _post_settings_menu(self, widget) -> None:
+        """V3 : réglages d'affichage et de cache réunis sous ⚙ (en attendant la fenêtre Réglages)."""
+        m = tk.Menu(widget, tearoff=False)
+        m.add_command(label="Affichage", state="disabled")
+        m.add_checkbutton(label="Thème sombre", variable=self.theme_var,
+                          command=lambda: self.set_theme("dark" if self.theme_var.get() else "light"))
+        m.add_checkbutton(label="Panneau latéral réduit (F9)", variable=self.sidebar_var,
+                          command=lambda: self.toggle_sidebar(self.sidebar_var.get()))
+        m.add_checkbutton(label="Barre d'outils", variable=self.toolbar_var, command=self.toggle_toolbar)
+        m.add_checkbutton(label="Légende des pastilles des vignettes", variable=self.legend_var,
+                          command=lambda: self.show_tile_legend(self.legend_var.get()))
+        m.add_separator()
+        m.add_command(label="Grille", state="disabled")
+        m.add_checkbutton(label="En-têtes de mois (grille triée par date)", variable=self.sections_var,
+                          command=self.toggle_grid_sections)
+        m.add_checkbutton(label="Défilement continu (sans pagination)", variable=self.continuous_var,
+                          command=self.toggle_continuous)
+        m.add_checkbutton(label="Surveiller le dossier ouvert (toutes les 30 s)", variable=self.watch_var,
+                          command=self.toggle_folder_watch)
+        m.add_separator()
+        m.add_command(label="Cache", state="disabled")
+        m.add_checkbutton(label="Conserver les vignettes de toute la bibliothèque (hors ligne)",
+                          variable=self.offline_var, command=self.toggle_offline_thumbs)
+        m.add_command(label="Informations sur le cache", command=self.show_cache_info)
+        m.add_separator()
+        m.add_command(label="Raccourcis clavier", command=self.show_shortcuts)
+        m.add_command(label="Diagnostic", command=self.show_diagnostic)
+        self._popup_under(m, widget)
 
     # Barre d'outils : (groupe, [(clé, libellé, icône, commande, info-bulle)])
     def _toolbar_spec(self) -> list:
+        """V3 : quatre groupes (Consultation, Organisation, Analyse, Partage) ; clés inchangées depuis 2.4."""
         return [
-            ("Explorer", [
+            ("Consultation", [
                 ("search", "Recherche avancée|Recherche", "search", self.open_advanced_search,
                  "Recherche multicritère : dates, appareil, tags, notes, lieux… (Ctrl+Maj+F)"),
                 ("timeline", "Chronologie", "event", lambda: self._select_tree_entry("timeline"),
                  "Parcourir les photos par année, mois et jour"),
                 ("map", "Carte", "pin", self.open_map, "Carte des photos géolocalisées (fond OpenStreetMap). "
                  "Astuce : touche M sur une vignette ou dans la visionneuse → ses photos proches sur la carte"),
-                ("stats", "Statistiques|Stats", "chart", self.open_stats, "Répartitions par date, appareil, format…"),
+                ("slideshow", "Diaporama", "play", self.start_slideshow,
+                 "Diaporama de la sélection ou de la vue courante"),
             ]),
-            ("Analyser", [
+            ("Organisation", [
+                ("valbum", "Album virtuel|Album", "album_add", self.new_valbum,
+                 "Créer un album virtuel (références, sans copie)"),
+                ("basket", "Panier", "basket", self.toolbar_basket,
+                 "Ajouter la sélection au panier d'export, ou ouvrir le panier (B)"),
+                ("apple", "Infos Apple", "person", self.import_apple_terms,
+                 "Importer mots-clés, personnes et lieux de la bibliothèque Apple"),
+            ]),
+            ("Analyse", [
+                ("stats", "Statistiques|Stats", "chart", self.open_stats, "Répartitions par date, appareil, format…"),
                 ("audit", "Audit ▾|Audit", "scan", lambda: self._post_audit_menu(self.toolbar_buttons["audit"]),
                  "Doublons, comparaison, analyse des métadonnées, fichiers introuvables"),
             ]),
-            ("Partager", [
-                ("slideshow", "Diaporama", "play", self.start_slideshow,
-                 "Diaporama de la sélection ou de la vue courante"),
+            ("Partage", [
                 ("export", "Exporter", "export", lambda: ExportDialog(self, self.root),
                  "Exporter les métadonnées (CSV, JSON) ou une galerie HTML"),
-                ("basket", "Panier", "basket", self.toolbar_basket,
-                 "Ajouter la sélection au panier d'export, ou ouvrir le panier (B)"),
-            ]),
-            ("Organiser", [
-                ("valbum", "Album virtuel|Album", "album_add", self.new_valbum,
-                 "Créer un album virtuel (références, sans copie)"),
-                ("apple", "Infos Apple", "person", self.import_apple_terms,
-                 "Importer mots-clés, personnes et lieux de la bibliothèque Apple"),
             ]),
         ]
 
@@ -10841,26 +11128,97 @@ class MainWindow:
         self.toolbar = bar
         self.toolbar_sep = ttk.Separator(root, orient="horizontal")
         self.toolbar_buttons: dict[str, ttk.Button] = {}
+        self._toolbar_groups: list = []          # V3 : [(séparateur ou None, [clés])] pour la disposition contextuelle
         for gi, (group, items) in enumerate(self._toolbar_spec()):
-            if gi:
-                ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=SPACE_S, pady=3)
+            sep = ttk.Separator(bar, orient="vertical") if gi else None
+            keys = []
             for key, label, icon, cmd, tip in items:
                 label, short = (label.split("|") + [label])[:2]
                 b = ttk.Button(bar, text=label, image=(ic.get(icon, 20), "disabled", ic.get(icon, 20, "faint")),
                                compound="top", style="Tool.TButton", command=cmd, takefocus=False)
-                b.pack(side="left", padx=(0, 1))
                 Tooltip(b, f"{group} · {label} — {tip}")
                 b._labels = (label, short)
                 self.toolbar_buttons[key] = b
+                keys.append(key)
+            self._toolbar_groups.append((sep, keys))
         about = ttk.Button(bar, text="À propos", image=ic.get("info", 20), compound="top", style="Tool.TButton",
                            command=self.about_library, takefocus=False)
         about.pack(side="right")
         Tooltip(about, "À propos de la photothèque : contenu, période, appareils, format")
         about._labels = ("À propos", "À propos")
         self.toolbar_buttons["about"] = about
+        self.btn_more = ttk.Button(bar, text="Plus", image=ic.get("more", 20), compound="top", style="Tool.TButton",
+                                   takefocus=False, command=lambda: self._post_more_menu(self.btn_more))
+        self.btn_more._labels = ("Plus", "Plus")
+        self.btn_more.pack(side="right")
+        Tooltip(self.btn_more, "Autres commandes : nuages de mots, itinéraire, doublons précédents, analyse…")
+        self._toolbar_visible: tuple = ()
+        self._pack_toolbar()
         if self.settings.toolbar:
             bar.pack(side="top", fill="x")
             self.toolbar_sep.pack(side="top", fill="x")
+
+    def _toolbar_shown_keys(self) -> set:
+        """V3 : commandes utiles dans le mode courant (les autres sont masquées, et inactives)."""
+        hidden = set()
+        if self.mode != MODE_LIBRARY:
+            hidden.add("apple")
+        if self.mode == MODE_COLLECTIONS:
+            hidden |= {"timeline", "map"}
+        return {k for k in self.toolbar_buttons if k not in hidden}
+
+    def _pack_toolbar(self) -> None:
+        shown = self._toolbar_shown_keys()
+        order = tuple(k for _s, keys in self._toolbar_groups for k in keys if k in shown)
+        if order == self._toolbar_visible:
+            return
+        self._toolbar_visible = order
+        for sep, keys in self._toolbar_groups:
+            if sep is not None:
+                sep.pack_forget()
+            for k in keys:
+                self.toolbar_buttons[k].pack_forget()
+        first = True
+        for sep, keys in self._toolbar_groups:
+            vis = [k for k in keys if k in shown]
+            if not vis:
+                continue
+            if sep is not None and not first:
+                sep.pack(side="left", fill="y", padx=SPACE_S, pady=3)
+            first = False
+            for k in vis:
+                self.toolbar_buttons[k].pack(side="left", padx=(0, 1))
+        self._toolbar_width = -999
+        if self.root.winfo_width() > 1:
+            self._layout_toolbar(self.root.winfo_width())
+
+    def _post_more_menu(self, widget) -> None:
+        lib = self.mode == MODE_LIBRARY
+        coll = self.mode == MODE_COLLECTIONS
+        m = tk.Menu(widget, tearoff=False)
+        m.add_command(label="  Nuages de mots-clés et de commentaires…", accelerator="Ctrl+K",
+                      command=self.open_clouds, image=self.icons.get("tag", 16), compound="left")
+        m.add_command(label="  Vue affichée sur la carte", command=self.map_of_view,
+                      image=self.icons.get("pin", 16), compound="left", state="disabled" if coll else "normal")
+        m.add_command(label="  Itinéraire de la vue affichée", command=lambda: self.map_of_view(route=True),
+                      image=self.icons.get("route", 16), compound="left", state="disabled" if coll else "normal")
+        m.add_separator()
+        m.add_command(label="  Derniers résultats de doublons", command=self.open_last_duplicates,
+                      image=self.icons.get("duplicate", 16), compound="left")
+        m.add_command(label="  Analyser les métadonnées (EXIF, GPS)…", command=self.analyze_metadata,
+                      image=self.icons.get("scan", 16), compound="left", state="disabled" if coll else "normal")
+        m.add_command(label="  Importer mots-clés, personnes et lieux Apple…", command=self.import_apple_terms,
+                      image=self.icons.get("person", 16), compound="left", state="normal" if lib else "disabled")
+        m.add_separator()
+        m.add_command(label="  Historique des bibliothèques", accelerator="Ctrl+H", command=lambda: self.open_history(),
+                      image=self.icons.get("event", 16), compound="left")
+        m.add_command(label="  Historique des dossiers", accelerator="Ctrl+Maj+H",
+                      command=lambda: self.open_history(kind="dir"), image=self.icons.get("folder_open", 16),
+                      compound="left")
+        m.add_separator()
+        m.add_command(label="  Raccourcis clavier", command=self.show_shortcuts,
+                      image=self.icons.get("info", 16), compound="left")
+        self._popup_under(m, widget)
 
     def toggle_toolbar(self) -> None:
         self.settings.toolbar = bool(self.toolbar_var.get())
@@ -10931,6 +11289,8 @@ class MainWindow:
         except (sqlite3.Error, AttributeError):
             n = 0
         b._labels = (f"Panier · {format_count(n)}", f"Panier {format_count(n)}") if n else ("Panier", "Panier")
+        if hasattr(self, "basket_status"):
+            self.basket_status.configure(text=f"Panier : {format_count(n)}" if n else "")
         lvl = getattr(self, "_toolbar_level", 0)
         b.configure(text=b._labels[0] if lvl == 0 else b._labels[1])
 
@@ -10938,13 +11298,7 @@ class MainWindow:
         if self.selection:
             self.add_to_basket()
             return
-        bid = self.basket_id()
-        if self.mode != MODE_COLLECTIONS:
-            self.mode_var.set(MODE_COLLECTIONS)
-            self.set_mode(MODE_COLLECTIONS)
-        if bid is not None and self.ctree.exists(f"va:{bid}"):
-            self.ctree.selection_set(f"va:{bid}")
-            self.ctree.see(f"va:{bid}")
+        self.open_basket()
 
     def _update_toolbar(self) -> None:
         """Active les boutons utiles dans le mode courant."""
@@ -10954,6 +11308,7 @@ class MainWindow:
         state = {"apple": lib, "timeline": self.mode != MODE_COLLECTIONS, "map": self.mode != MODE_COLLECTIONS}
         for key, b in self.toolbar_buttons.items():
             b.state(["!disabled"] if state.get(key, True) else ["disabled"])
+        self._pack_toolbar()
         self._update_basket_count()
         self._update_ro_label()
         self._update_missing_bar()
@@ -10978,7 +11333,7 @@ class MainWindow:
         if lvl == getattr(self, "_toolbar_level", None):
             return
         self._toolbar_level = lvl
-        for b in self.toolbar_buttons.values():
+        for b in list(self.toolbar_buttons.values()) + [self.btn_more]:
             b.configure(text=b._labels[0] if lvl == 0 else b._labels[1],
                         compound="top" if lvl < 2 else "image",
                         style="Tool.TButton" if lvl < 2 else "ToolIcon.TButton")
@@ -11001,7 +11356,9 @@ class MainWindow:
         self.brand_label.pack_forget() if level == 2 else self.brand_label.pack(side="left", padx=(SPACE_S, 0))
         self.search_entry.configure(width={0: 28, 1: 22, 2: 10}[level]
                                     + (6 if self.mode == MODE_FOLDER else 0))
-        self.scope.configure(width=19 if level < 2 else 12)
+        self.scope.configure(text=("Album ▾" if self.scope_var.get() == "Album sélectionné" else "Partout ▾")
+                             if level < 2 else "▾")
+        self._update_source_indicator()
         self.btn_search.configure(compound="none" if level < 2 else "image",
                                   style="Accent.TButton" if level < 2 else "AccentIcon.TButton")
         for b in getattr(self, "_selbar_buttons", []):
@@ -11079,7 +11436,90 @@ class MainWindow:
         return self.root.focus_get() is self.search_entry
 
     # -- choix de la bibliothèque -----------------------------------------------
+    def dot_image(self, role: str):
+        """V3 : pastille ronde de couleur (état d'une source), regénérée au changement de thème."""
+        def build():
+            k = 4
+            d = px(8)
+            img = Image.new("RGBA", (d * k, d * k), (0, 0, 0, 0))
+            ImageDraw.Draw(img).ellipse([0, 0, d * k - 1, d * k - 1], fill=COLORS[role])
+            return img.resize((d, d), Image.LANCZOS)
+        return self._custom(f"dot:{role}", build)
+
+    def _source_state(self) -> tuple:
+        """(nom court, chemin, disponible ?, genre) de la source affichée."""
+        if self.mode == MODE_FOLDER:
+            root = self.folder.root
+            return (os.path.basename(root.rstrip("/")) or root, root,
+                    bool(root) and os.path.isdir(root), "Dossier")
+        if self.mode == MODE_COLLECTIONS:
+            return ("Collections", "", True, "Collections")
+        root = self.library.root
+        name = re.sub(r"\.(photo(s)?library|photolibrary)$", "", os.path.basename(root.rstrip("/")) or root)
+        ok = bool(root) and (self._disk_ok if self._disk_ok is not None else self.library.is_available())
+        return name, root, ok, "Bibliothèque"
+
+    def _update_source_indicator(self) -> None:
+        """V3 : nom de la source, branchée (accent secondaire) ou débranchée (alerte), en haut et en bas."""
+        ind = getattr(self, "source_ind", None)
+        if ind is None:
+            return
+        name, root, ok, kind = self._source_state()
+        if not root and kind != "Collections":
+            ind.configure(text="Aucune source", image=self.dot_image("faint"))
+            self.source_tip.text = "Ouvrez une bibliothèque ou un dossier (Ouvrir ▾)"
+            self.source_status.configure(text="", image="")
+            return
+        role = "accent2" if ok else "warning"
+        state = "branchée" if ok else "débranchée"
+        level = getattr(self, "_compact_level", 0)
+        short = name if len(name) <= 24 else name[:23] + "…"
+        if kind == "Collections":
+            text, tip = "Collections · locales", "Albums virtuels, panier et historiques (fichiers d'iphotor)"
+        else:
+            text = f"{short} · {state}" if level < 2 else ""
+            tip = (f"{kind} : {safe_text(root)}\n" + ("Source accessible" if ok else
+                   "Source inaccessible : disque débranché ou dossier déplacé ; l'index reste consultable")
+                   + "\nCliquez pour le détail (lecture seule).")
+        ind.configure(text=text, image=self.dot_image(role))
+        self.source_tip.text = tip
+        self.source_status.configure(text="Source accessible" if ok else "Source débranchée",
+                                     image=self.dot_image(role),
+                                     style="Status.TLabel" if ok else "StatusWarn.TLabel")
+
+    def _update_status_counts(self) -> None:
+        """V3 : nombre de photos de la vue, page, panier (barre d'état)."""
+        lab = getattr(self, "count_status", None)
+        if lab is None:
+            return
+        text = ""
+        if self.page_photos or self.total:
+            text = plural(self.total, "photo")
+            pc = self.page_count()
+            if pc > 1:
+                text += f" · page {self.page_no + 1}/{pc}"
+        if self._building:
+            text = "Indexation en cours…"
+        lab.configure(text=text)
+        try:
+            bk = next((a for a in self.collections.albums("basket")), None)
+            n = bk.count if bk is not None else 0
+        except (sqlite3.Error, AttributeError, OSError, RuntimeError):
+            n = 0
+        self.basket_status.configure(text=f"Panier : {format_count(n)}" if n else "")
+
+    def open_basket(self) -> None:
+        """Affiche le panier d'export (mode Collections)."""
+        bid = self.basket_id()
+        if self.mode != MODE_COLLECTIONS:
+            self.mode_var.set(MODE_COLLECTIONS)
+            self.set_mode(MODE_COLLECTIONS)
+        if bid is not None and self.ctree.exists(f"va:{bid}"):
+            self.ctree.selection_set(f"va:{bid}")
+            self.ctree.see(f"va:{bid}")
+
     def _update_title(self) -> None:
+        self._update_source_indicator()
         if self.home_visible:
             return
         name = os.path.basename(self.library.root) or self.library.root
@@ -11273,7 +11713,7 @@ class MainWindow:
         else:
             self.tree_frame.pack(fill="both", expand=True)
             self.folder_opts.pack_forget()
-            self.scope.pack(side="left", padx=(SPACE_S, 0), before=self.btn_search)
+            self.scope.pack(side="left", before=self.btn_clear)
             self.search_entry.configure(width={0: 28, 1: 22, 2: 10}[level])
         self._update_title()
 
@@ -11487,8 +11927,11 @@ class MainWindow:
                 t.insert("err", "end", iid=f"err:{i}", text=safe_text(rel), tags=("error",))
         if self.mode == MODE_FOLDER:
             self._refresh_annotations_tree()
+        self._regroup_sidebar(t)
 
     def _on_ftree_select(self, _event=None) -> None:
+        if self._skip_special_row(self.ftree):
+            return
         if (self.mode != MODE_FOLDER or not self.folder.root or getattr(self, "_ftree_silent", False)
                 or self._tree_silent):
             return
@@ -11816,6 +12259,7 @@ class MainWindow:
             t.insert(node_iids[key[:-1]], "end", iid=iid, text=" " + safe_text(key[-1]),
                      values=(format_count(totals[key]),), tags=("folder",), image=ic.get("folder", 16))
         self._refresh_annotations_tree()
+        self._regroup_sidebar(t)
 
     def _read_disk_dirs(self) -> dict:
         """{chemin du dossier (morceaux) : identifiants des photos}, d'après l'index seul (aucun accès disque).
@@ -11974,6 +12418,8 @@ class MainWindow:
         t.see(iid)
 
     def _on_tree_select(self, _event=None) -> None:
+        if self._skip_special_row(self.tree):
+            return
         if self.photos is None or self._tree_silent or self.mode != MODE_LIBRARY:
             return
         sel = self.tree.selection()
@@ -12121,8 +12567,7 @@ class MainWindow:
         if pill is None:
             pill = self.scroll_pill = tk.Label(self.grid_frame, bg=COLORS["overlay"], fg=COLORS["on_overlay"], font=self.fonts["small_bold"],
                                                padx=px(10), pady=px(3))
-        cols = self._columns()
-        i = min(len(self.page_photos) - 1, max(0, int(self.canvas.canvasy(0) // max(1, self.tile_h)) * cols))
+        i = self._index_near_y(self.canvas.canvasy(0))
         p = self.page_photos[i]
         when = ""
         if p is not None and p.date is not None:
@@ -12154,15 +12599,18 @@ class MainWindow:
         except sqlite3.Error:
             return
         self.page_photos.extend(more)
-        if self._caption_mode() != self._cap_hide:          # la légende commune ne l'est plus : tout redessiner
+        n_sec = len(self._sec_first)
+        chrono = self._extend_sections(start) if self._sec_first else True
+        if self._caption_mode() != self._cap_hide or not chrono:   # légende commune ou ordre : tout redessiner
             y = self.canvas.yview()[0]
             self._layout()
             self.canvas.yview_moveto(y)
         else:
+            if len(self._sec_first) > n_sec:
+                self._draw_section_headers(n_sec)
             for i in range(start, len(self.page_photos)):
                 self._draw_tile(i, self.page_photos[i])
-        rows = (len(self.page_photos) + self._columns() - 1) // self._columns()
-        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), rows * self.tile_h + 16))
+        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), self._content_height()))
         self._update_nav()
         self._request_visible()
 
@@ -12174,8 +12622,8 @@ class MainWindow:
         cols = self._columns()
         y0 = self.canvas.canvasy(0)
         h = max(1, self.canvas.winfo_height())
-        first = max(0, int((y0 - 2 * h) // self.tile_h) * cols)
-        last = min(len(self.page_photos), int((y0 + 3 * h) // self.tile_h + 1) * cols)
+        first = self._index_near_y(y0 - 2 * h)
+        last = min(len(self.page_photos), self._index_near_y(y0 + 3 * h) + 2 * cols)
         gen = self.generation
         for i in range(first, last):
             if i not in self.tile_images and i not in self._requested and self.page_photos[i] is not None:
@@ -12205,6 +12653,7 @@ class MainWindow:
             self.load_page()
 
     def _update_nav(self) -> None:
+        self._update_status_counts()
         pc = self.page_count()
         if self._continuous() and self.total:
             self.page_label.config(text=f"{format_count(len(self.page_photos))} / {format_count(self.total)}")
@@ -12222,6 +12671,7 @@ class MainWindow:
         self.canvas.delete("all")
         self.tile_images.clear()    # libère les images de la page précédente
         self.page_photos = []
+        self._reset_sections()
         self.hover_index = None
         self._hot = {}
         if hasattr(self, "common_label"):
@@ -12281,11 +12731,134 @@ class MainWindow:
     def _columns(self) -> int:
         return max(1, (self.canvas.winfo_width() - 10) // self.tile_w)
 
+    def _grid_margin(self, cols: int) -> int:
+        return max(5, (self.canvas.winfo_width() - cols * self.tile_w) // 2)
+
     def _tile_origin(self, index: int) -> tuple[int, int]:
         cols = self._columns()
-        width = self.canvas.winfo_width()
-        margin = max(5, (width - cols * self.tile_w) // 2)
-        return margin + (index % cols) * self.tile_w, 4 + (index // cols) * self.tile_h
+        margin = self._grid_margin(cols)
+        if not self._sec_first:
+            return margin + (index % cols) * self.tile_w, 4 + (index // cols) * self.tile_h
+        tops = self._sec_tops(cols)
+        s = bisect.bisect_right(self._sec_first, index) - 1
+        k = index - self._sec_first[s]
+        return margin + (k % cols) * self.tile_w, 4 + tops[s] + self._sec_h + (k // cols) * self.tile_h
+
+    # -- V3 : en-têtes de période dans la grille ------------------------------------------------
+    # Quand les photos de la page se suivent dans l'ordre chronologique (croissant ou décroissant), la
+    # grille est coupée en groupes « mois année » (ou « année » si les mois sont trop épars). Chaque groupe
+    # commence une nouvelle rangée, sous un en-tête. Sinon (ordre manuel d'un album, tri par nom…), rien
+    # ne change.
+    _sec_first: list = []
+    _sec_label: list = []
+
+    def _reset_sections(self) -> None:
+        self._sec_first, self._sec_label = [], []
+        self._sec_state = None
+        self._sec_geom = None
+
+    def _compute_sections(self) -> None:
+        self._reset_sections()
+        if (not self.settings.grid_sections or self.view.kind == "timeline" or not self.page_photos
+                or len(self.page_photos) < 2):
+            return
+        self._sec_state = {"gran": "month", "dir": 0, "last": None, "key": "∅"}
+        if not self._extend_sections(0):
+            self._reset_sections()
+            return
+        n = len(self.page_photos)
+        if len(self._sec_first) > 4 and n / len(self._sec_first) < 3:      # mois trop épars : par année
+            self._reset_sections()
+            self._sec_state = {"gran": "year", "dir": 0, "last": None, "key": "∅"}
+            self._extend_sections(0)
+        if len(self._sec_first) <= 1 and self._sec_label and self._sec_label[0] == "Date inconnue":
+            self._reset_sections()
+
+    def _extend_sections(self, start: int) -> bool:
+        """Ajoute les groupes des photos à partir de `start` ; False si l'ordre n'est pas chronologique."""
+        st = self._sec_state
+        if st is None:
+            return True
+        for i in range(start, len(self.page_photos)):
+            p = self.page_photos[i]
+            if p is None:
+                continue
+            dt = timer_interval_to_datetime(p.date) if p.date is not None else None
+            if dt is not None:
+                if st["last"] is not None and p.date != st["last"]:
+                    d = 1 if p.date > st["last"] else -1
+                    if st["dir"] == 0:
+                        st["dir"] = d
+                    elif d != st["dir"]:
+                        return False
+                st["last"] = p.date
+                key = (dt.year,) if st["gran"] == "year" else (dt.year, dt.month)
+                label = (str(dt.year) if st["gran"] == "year"
+                         else f"{tl.MONTHS_FR[dt.month - 1].capitalize()} {dt.year}")
+            else:
+                key, label = None, "Date inconnue"
+            if key != st["key"]:
+                st["key"] = key
+                self._sec_first.append(i)
+                self._sec_label.append(label)
+        self._sec_geom = None
+        return True
+
+    @property
+    def _sec_h(self) -> int:
+        return px(44)
+
+    def _sec_tops(self, cols: int) -> list:
+        """Ordonnée (sans la marge du haut) de chaque groupe, pour `cols` colonnes."""
+        key = (cols, self.tile_h, len(self._sec_first))
+        if self._sec_geom is not None and self._sec_geom[0] == key:
+            return self._sec_geom[1]
+        tops, y = [], 0
+        for s, first in enumerate(self._sec_first):
+            tops.append(y)
+            end = self._sec_first[s + 1] if s + 1 < len(self._sec_first) else len(self.page_photos)
+            y += self._sec_h + ((end - first + cols - 1) // cols) * self.tile_h
+        self._sec_geom = (key, tops)
+        return tops
+
+    def _content_height(self) -> int:
+        cols = self._columns()
+        if not self._sec_first:
+            return ((len(self.page_photos) + cols - 1) // cols) * self.tile_h + 16
+        tops = self._sec_tops(cols)
+        last = len(self.page_photos) - self._sec_first[-1]
+        return 4 + tops[-1] + self._sec_h + ((last + cols - 1) // cols) * self.tile_h + 16
+
+    def _index_near_y(self, y: float) -> int:
+        """Première photo de la rangée située à l'ordonnée `y` du canevas (bornée à la page)."""
+        n = len(self.page_photos)
+        if n == 0:
+            return 0
+        cols = self._columns()
+        if not self._sec_first:
+            return min(n - 1, max(0, int(y // max(1, self.tile_h)) * cols))
+        tops = self._sec_tops(cols)
+        s = max(0, bisect.bisect_right(tops, y - 4) - 1)
+        first = self._sec_first[s]
+        end = self._sec_first[s + 1] if s + 1 < len(self._sec_first) else n
+        row = int(max(0, y - 4 - tops[s] - self._sec_h) // max(1, self.tile_h))
+        return min(end - 1, first + row * cols)
+
+    def _draw_section_headers(self, start: int = 0) -> None:
+        cols = self._columns()
+        tops = self._sec_tops(cols)
+        x = self._grid_margin(cols) + px(8)
+        for s in range(start, len(self._sec_first)):
+            self.canvas.create_text(x, 4 + tops[s] + px(16), text=self._sec_label[s], anchor="nw",
+                                    font=self.fonts["h2"], fill=COLORS["text"], tags=("sechead",))
+
+    def toggle_grid_sections(self) -> None:
+        self.settings.grid_sections = bool(self.sections_var.get())
+        self.settings.save()
+        if self.page_photos and self.view.kind != "timeline":
+            y = self.canvas.yview()[0]
+            self._layout()
+            self.canvas.yview_moveto(y)
 
     def _layout(self) -> None:
         """Dessine (ou redessine) toutes les vignettes de la page."""
@@ -12297,15 +12870,17 @@ class MainWindow:
         self._cap_hide = self._caption_mode()
         self.tile_h = self.thumb + 12 + self._caption_height(self._cap_hide)
         self._update_common_label()
+        self._compute_sections()
         if not self.page_photos:
             return
+        if self._sec_first:
+            self._draw_section_headers()
         for i, p in enumerate(self.page_photos):
             if self.view.kind == "timeline":
                 self._draw_period(i, self.periods[i])
             else:
                 self._draw_tile(i, p)
-        rows = (len(self.page_photos) + self._columns() - 1) // self._columns()
-        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), rows * self.tile_h + 16))
+        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), self._content_height()))
         if self._continuous():
             self.root.after_idle(self._request_visible)
 
@@ -12515,11 +13090,23 @@ class MainWindow:
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
         cols = self._columns()
-        width = self.canvas.winfo_width()
-        margin = max(5, (width - cols * self.tile_w) // 2)
+        margin = self._grid_margin(cols)
         col = int((x - margin) // self.tile_w)
+        if col < 0 or col >= cols:
+            return None
+        if self._sec_first:                     # V3 : grille coupée par des en-têtes de période
+            tops = self._sec_tops(cols)
+            s = bisect.bisect_right(tops, y - 4) - 1
+            if s < 0:
+                return None
+            r = y - 4 - tops[s] - self._sec_h
+            if r < 0:
+                return None
+            end = self._sec_first[s + 1] if s + 1 < len(self._sec_first) else len(self.page_photos)
+            i = self._sec_first[s] + int(r // self.tile_h) * cols + col
+            return i if i < end else None
         row = int((y - 4) // self.tile_h)
-        if col < 0 or col >= cols or row < 0:
+        if row < 0:
             return None
         i = row * cols + col
         return i if i < len(self.page_photos) else None
@@ -12852,13 +13439,11 @@ class MainWindow:
             for idx in (old, absolute_index):
                 if idx is not None and idx < len(self.page_photos):
                     self._redraw_tile(idx)
-            rows = (len(self.page_photos) + self._columns() - 1) // self._columns()
-            row = absolute_index // self._columns()
-            if rows:
-                y = row * self.tile_h
+            if self.page_photos and absolute_index < len(self.page_photos):
+                y = self._tile_origin(absolute_index)[1]
                 top, height = self.canvas.canvasy(0), self.canvas.winfo_height()
                 if y < top or y + self.tile_h > top + height:
-                    self.canvas.yview_moveto(max(0.0, (y - height / 3) / (rows * self.tile_h + 16)))
+                    self.canvas.yview_moveto(max(0.0, (y - height / 3) / self._content_height()))
                     self._request_visible()
             return
         if page != self.page_no and 0 <= page < self.page_count():
@@ -12931,6 +13516,7 @@ class MainWindow:
                      image=self.icons.get(kind, 16))
         self._set_status(f"Recherche « {q} » : {plural(n_photos, 'photo')}, "
                          f"{plural(len(found), 'album ou événement', 'albums ou événements')} trouvés.")
+        self._regroup_sidebar(t)
         t.see("search")
         t.selection_set("search")   # déclenche set_view via _on_tree_select
 
@@ -12944,6 +13530,7 @@ class MainWindow:
             return
         if self.tree.exists("search"):
             self.tree.delete("search")
+            self._regroup_sidebar(self.tree)
             if self.tree.exists("all"):
                 self.tree.selection_set("all")
 
@@ -13107,6 +13694,7 @@ class MainWindow:
         elif sel and t.exists(sel[0]) and sel[0] != "sec:tags" and not sel[0].startswith("tag:"):
             target = sel[0]
         self.refresh_smart_entries()
+        self._regroup_sidebar(t)
         if target and t.exists(target):
             self._select_silently(t, target)
 
@@ -13581,6 +14169,7 @@ class MainWindow:
     def _selection_changed(self) -> None:
         n = len(self.selection)
         self.sel_label.config(text=plural(n, "photo sélectionnée", "photos sélectionnées") if n else "")
+        self._update_status_counts()
         if n:
             self.selbar_count.config(text=plural(n, "photo sélectionnée", "photos sélectionnées"))
             self.btn_sel_compare.state(["!disabled"] if n == 2 else ["disabled"])
@@ -14098,6 +14687,7 @@ class MainWindow:
             tree.delete(iid)
         tree.insert("", 0, iid=iid, text=f" {label}", values=(format_count(n),), tags=("section",),
                     image=self.icons.get("search", 16, "accent"))
+        self._regroup_sidebar(tree)
         self._select_silently(tree, iid)
 
     def show_keys_in_grid(self, keys: set, title: str) -> None:
@@ -14641,6 +15231,7 @@ class MainWindow:
             for sid, name, _c in saved:
                 t.insert("sec:saved", "end", iid=f"saved:{sid}", text=" " + name, values=("",),
                          image=self.icons.get("search", 16))
+        self._regroup_sidebar(t)
 
     def open_smart(self, album_id: int) -> None:
         a = self.collections.get(album_id)
@@ -14852,10 +15443,13 @@ class MainWindow:
         if not albums:
             t.insert("sec:valbums", "end", iid="va:none", text="Aucun album : sélectionnez des photos puis "
                      "« Album virtuel… »", tags=("empty",))
+        self._regroup_sidebar(t)
         if sel and t.exists(sel[0]):
             self._select_silently(t, sel[0])
 
     def _on_ctree_select(self, _event=None) -> None:
+        if self._skip_special_row(self.ctree):
+            return
         if self.mode != MODE_COLLECTIONS or self._tree_silent:
             return
         sel = self.ctree.selection()
@@ -15984,6 +16578,7 @@ class MainWindow:
         if avail == self._disk_ok:
             return
         self._disk_ok = avail
+        self._update_source_indicator()
         if not avail:
             self.loader.cancel_pending()
             self.stop_offline_thumbs()
@@ -16129,7 +16724,7 @@ class MainWindow:
             "Raccourcis clavier",
             "Fenêtre principale :\n"
             "  Ctrl+O : ouvrir une autre bibliothèque\n  Ctrl+Maj+O : ouvrir un dossier\n"
-            "  Ctrl+F : rechercher\n  F5 : recharger\n  Page préc. / Page suiv. : changer de page\n"
+            "  Ctrl+F : rechercher\n  F5 : recharger\n  F9 : réduire ou déplier le panneau latéral\n  Page préc. / Page suiv. : changer de page\n"
             "  Ctrl+Maj+S : copier l'album, l'événement ou le dossier sélectionné\n  Ctrl+Q : quitter\n\n"
             "Sur la vignette survolée (ou dans la visionneuse) :\n"
             "  Ctrl+C : copier l'image dans le presse-papiers\n  Ctrl+Maj+C : copier le chemin du fichier\n"

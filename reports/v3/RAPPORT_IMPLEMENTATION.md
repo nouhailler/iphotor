@@ -14,8 +14,10 @@ référence avant toute modification, un commit par étape sur accord.
 
 ### 1. Références « avant »
 
-- 42 captures réelles de la 2.17.0 (`captures/avant/`) : 7 écrans × 2 thèmes × 3 tailles d'écran,
-  par le nouvel outil `reports/v3/outils/capturer_v3.py`.
+- 42 captures réelles de la 2.17.0 (`captures/avant/`) : 7 écrans × 2 thèmes × 3 tailles annoncées,
+  par le nouvel outil `reports/v3/outils/capturer_v3.py`. **Correction (étape 3)** : seules celles en
+  1366 × 768 avaient la bonne taille ; les deux autres séries (1536 × 928 en réalité) ont été refaites
+  (voir `CAPTURES_AVANT_APRES.md`).
 - Suite de tests complète sur la 2.17.0 : `tests/suite-2.17.0-avant.log` (bilan dans
   `RAPPORT_TESTS.md`).
 
@@ -67,3 +69,71 @@ référence avant toute modification, un commit par étape sur accord.
 La disposition de l'écran principal, la grille, l'accueil, la visionneuse et les fenêtres
 secondaires gardent leur organisation : ce sont les étapes 3 à 6. Le thème sombre change peu en
 apparence (la palette 2.x était proche) ; le changement visible viendra de l'étape 3.
+
+## Étape 3 — Écran principal (24/12/2026)
+
+Toutes les fonctions existantes restent à leur place et sous leur nom : attributs, iid du panneau,
+clés de la barre d'outils (`toolbar_buttons`), raccourcis et menus sont inchangés. Seuls changent la
+disposition et l'apparence, plus quelques commandes ajoutées.
+
+### 1. Barre supérieure
+
+| Élément | Changement |
+|---|---|
+| **Indicateur de source** (nouveau) | à droite d'*Ouvrir ▾* : pastille verte (`accent2`) « *nom* · branchée » ou orange (`warning`) « · débranchée » ; « Collections · locales » ; info-bulle avec le chemin ; clic : détail de la lecture seule (`explain_read_only`). Mis à jour au changement de mode ou de source et par la veille du disque (`_watch_disk`). |
+| Recherche | la portée n'est plus une liste à côté du champ mais un petit menu **dans** le champ (« Partout ▾ » / « Album ▾ ») ; même variable `scope_var`, mêmes valeurs, même recherche |
+| **⚙ Réglages** (nouveau) | menu : thème, panneau réduit, barre d'outils, légende des pastilles, en-têtes de mois, défilement continu, surveillance du dossier, vignettes hors ligne, informations sur le cache, raccourcis, diagnostic (mêmes variables que le menu *Affichage* : les deux restent synchrones). La fenêtre *Réglages* complète est prévue à l'étape 6. |
+
+### 2. Panneau latéral
+
+| Élément | Changement |
+|---|---|
+| **Groupes** | intitulés EXPLORER, ORGANISATION, EMPLACEMENTS, COLLECTIONS, ANALYSE, CARTOGRAPHIE, insérés **au même niveau** que les rubriques (`grp:…`), sans enfants : la hiérarchie, les iid et l'accordéon sont inchangés. `_regroup_sidebar` range les rubriques de premier niveau sous leur groupe après chaque changement du panneau (chargement, recherche, favoris et tags, albums intelligents, recherches enregistrées, résultats de recherche avancée). Collections : HISTORIQUES et COLLECTIONS. |
+| **Lanceurs** | lignes `run:…` qui appellent les fonctions existantes : *Albums virtuels et panier*, *Statistiques*, *Doublons*, *Comparaison*, *Carte*, *Itinéraire de la vue*. Ni les intitulés ni les lanceurs ne prennent la sélection : un clic sur un lanceur lance la fonction, et au clavier (↑ ↓) la sélection saute à la rubrique voisine. |
+| Rubrique active | fond `accent_soft` et **barre d'accent** à gauche (élément ttk `Iph.Sidebar.mark`, style `Sidebar.Treeview.Row`) ; rubriques en graisse normale (les intitulés de groupe portent la hiérarchie) |
+| **Repli** (nouveau) | bouton en haut du panneau, menu *Affichage › Panneau latéral réduit*, menu ⚙, touche **F9** : le panneau devient une colonne d'icônes (toutes les photos, chronologie, favoris, albums, dossiers, statistiques, doublons, carte, collections). Choix enregistré (`sidebar_collapsed`). |
+
+### 3. Barre d'outils
+
+- Quatre groupes : **Consultation** (Recherche avancée, Chronologie, Carte, Diaporama),
+  **Organisation** (Album virtuel, Panier, Infos Apple), **Analyse** (Statistiques, Audit ▾),
+  **Partage** (Exporter) ; *À propos* à droite.
+- **Contextuelle** : les commandes sans objet dans le mode courant sont masquées (et restent inactives,
+  comme avant) : *Infos Apple* hors bibliothèque, *Chronologie* et *Carte* en mode Collections.
+- Nouveau bouton **Plus (⋯)** : nuages de mots, vue et itinéraire sur la carte, derniers doublons,
+  analyse des métadonnées, import Apple, historiques, raccourcis.
+- Les trois dispositions selon la largeur (icône + libellé, libellé court, icône seule) sont conservées.
+
+### 4. Grille
+
+- **En-têtes de période** : quand les photos affichées se suivent dans l'ordre chronologique (croissant
+  ou décroissant), la grille est coupée en groupes « Février 2009 » ; chaque groupe commence une
+  rangée. Si les mois sont trop épars (moins de 3 photos par groupe en moyenne), groupes par année.
+  Rien ne change pour un ordre non chronologique (ordre d'un album, tri par nom), pour la chronologie
+  et pour des photos sans date. Réglage `grid_sections` (*Affichage › En-têtes de mois dans la grille*).
+  Géométrie : `_tile_origin`, `_index_at`, `_index_near_y`, `_content_height` tiennent compte des
+  en-têtes ; défilement continu (groupes prolongés au chargement), pagination, zones cliquables des
+  pastilles, bulle, Ctrl+clic, Maj+clic et position de défilement en dépendent sans autre changement.
+- Vignettes **sans cadre** au repos ; contour au survol ; contour d'accent et coche à la sélection
+  (inchangés).
+
+### 5. Barre d'état
+
+De gauche à droite : message, **disponibilité de la source** (pastille ; clic : détail), **nombre de
+photos de la vue** (et page en pagination ; « Indexation en cours… » pendant l'indexation), **panier**
+(clic : ouvre le panier), **sélection** (en clair), taille des vignettes, *Lecture seule*.
+
+### 6. HiDPI (anomalie A7, en partie)
+
+Les icônes (`Icons`) sont maintenant dessinées à `px(taille)` : sur un écran HiDPI, icônes de la barre
+d'outils, du panneau, des menus et des boutons suivent l'échelle ; flèches du panneau aussi. Les quatre
+appels qui passaient déjà `px()` ont été corrigés pour éviter un double agrandissement. Restent à
+l'échelle 1 : pastilles dessinées sur les vignettes, tuiles de la carte (étape 6).
+
+### 7. Autres
+
+- Nouvelles icônes : `gear`, `more`, `sidebar`, `route`.
+- `toolbar_basket` et le panier de la barre d'état passent par la nouvelle `open_basket`.
+- Aide *Raccourcis clavier* : F9 ajoutée.
+- Outil de captures : vérifie la taille réelle de l'écran virtuel (voir `CAPTURES_AVANT_APRES.md`) ;
+  écrans 08 (Collections), 09 (sélection), 10 (panneau réduit) ajoutés.

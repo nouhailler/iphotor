@@ -1,0 +1,75 @@
+== Compilation
+== Tests unitaires
+Ran 25 tests in 2.728s
+
+FAILED (errors=1)
+Ran 6 tests in 0.464s
+OK
+Ran 13 tests in 0.013s
+OK (skipped=1)
+Ran 8 tests in 0.012s
+OK
+== Bibliothèques Photos 5 à 10
+Ran 8 tests in 1.282s
+OK
+== Non-régression (interface 1.x)
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba8a5db70>
+[vignettes hors ligne] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba734ca90>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba8aa0180>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba73327a0>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba73322f0>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba74160c0>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba734c900>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f3ba4326430>
+ÉCHEC 100 photos par page, 2 pages  (148 / 1)
+ÉCHEC vignettes chargées en arrière-plan  (38)
+ÉCHEC page suivante
+ÉCHEC visionneuse : changement de page synchronisé
+RÉSULTAT : 45/49 vérifications réussies
+== Parcours utilisateurs V2
+ÉCHEC exception pendant les parcours  (Traceback (most recent call last):
+FAILED (failures=1)
+RÉSULTAT : 38/39 vérifications réussies
+== Améliorations 2.1
+ÉCHEC barre d'outils : 13 boutons visibles  (['search', 'timeline', 'map', 'slideshow', 'valbum', 'basket', 'apple', 'stats', 'audit', 'export', 'about'])
+ÉCHEC barre d'outils étroite : icônes seules
+ÉCHEC Photos 5+ : albums et favoris  (['Voyages', 'Favoris', 'Portraits'])
+ÉCHEC exception pendant les parcours  (Traceback (most recent call last):
+FAILED (failures=1)
+RÉSULTAT : 37/41 vérifications réussies
+== Page d'accueil (2.5)
+OK    accueil : bouton de la barre supérieure
+OK    accueil : explorateur et barre d'outils masqués
+OK    accueil : aucun mode en surbrillance
+OK    accueil : l'explorateur n'est pas rechargé
+OK    accueil : version issue de APP_VERSION
+OK    accueil : chaque action du contenu est reliée à une méthode réelle
+OK    accueil : liens dessinés = actions réelles
+OK    accueil 900x560 : aucun élément ne déborde
+OK    accueil 1280x800 : aucun élément ne déborde
+OK    accueil 1920x1080 : aucun élément ne déborde
+OK    accueil : « Découvrir les fonctionnalités » fait défiler
+OK    thème sombre : accueil redessiné
+OK    thème clair : accueil redessiné
+OK    bouton « Ouvrir une photothèque » : LibraryDialog ouvert
+OK    dialogue annulé : l'accueil reste affiché
+OK    bibliothèque ouverte : retour à l'explorateur
+OK    dernière bibliothèque mémorisée
+OK    bouton « Explorer un dossier » : mode dossier ouvert
+OK    mode Bibliothèque depuis l'accueil
+OK    mode Collections depuis l'accueil
+OK    mode Dossier depuis l'accueil (état conservé)
+OK    second clic sur Accueil : retour à l'explorateur
+OK    barre d'outils non réaffichée par-dessus l'accueil
+OK    lien « Chronologie » : explorateur, chronologie sélectionnée
+OK    réglage « afficher au démarrage » enregistré
+OK    premier lancement détecté seulement sans historique
+OK    raccourcis clavier inchangés
+OK    premier lancement : accueil affiché sans ouvrir le dialogue
+OK    LECTURE SEULE : sources inchangées
+OK    aucune erreur Tk
+Ran 5 tests in 21.214s
+OK
+RÉSULTAT : 31/31 vérifications réussies
+== Cohérence de l'index (démo)
+Résultat : cohérent ✔

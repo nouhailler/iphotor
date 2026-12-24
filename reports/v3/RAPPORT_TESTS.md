@@ -1,7 +1,10 @@
 # Rapport de tests — iphotor V3
 
 Environnement : Debian 13, Python 3.13.5, Pillow 12.2.0, Tk 8.6 ; suites d'interface lancées sur
-un écran virtuel Xwayland 1600x1000 (aucune fenêtre sur le bureau de l'auteur). Lanceur :
+un écran virtuel Xwayland 1600x1000. **Correction (étape 3)** : ce Xwayland est « rootful » et
+s'affiche comme une fenêtre sur le bureau de l'auteur pendant l'exécution ; l'affirmation précédente
+(« aucune fenêtre sur le bureau ») était fausse. Les tests n'écrivent rien en dehors de leur profil
+temporaire ; seule la fenêtre est visible. Lanceur :
 `tests/run_tests.sh`. Journaux complets dans `reports/v3/tests/`.
 
 ## 1. Référence : 2.17.0 avant la V3 (24/12/2026)
@@ -54,6 +57,49 @@ est recolorée et que le réglage est enregistré. Après adaptation : 45/49, co
 
 **Conclusion** : l'étape 2 n'introduit aucune régression mesurable par la suite existante.
 
+## 2 bis. Après l'étape 3 (écran principal)
+
+Journal : `tests/suite-etape3.log`.
+
+| Suite | Référence 2.17.0 | Étape 3 | Écart |
+|---|---|---|---|
+| `test_lib.py` | 24/25 | 24/25 | aucun (A1) |
+| `test_core.py`, `test_osutil.py`, `test_photos_versions.py`, `test_design.py` | 6/6, 13/13, 8/8, — | 6/6, 13/13, 8/8, 8/8 | aucun |
+| `regression_gui.py` | 45/49 | 45/49 | aucun (A12) |
+| `test_gui_v2.py` | 38/39 exécutées | 38/39 exécutées | aucun (même arrêt A13, `KeyError: 'cameras'`) |
+| `test_gui_21.py` | 37/41 exécutées | 37/41 exécutées | aucun (mêmes échecs A3, A4, mêmes 13 boutons attendus, même arrêt A14) |
+| `test_accueil.py` | 31/31 | 31/31 | aucun |
+| `--verifier` | cohérent | cohérent | aucun |
+
+**Sondes sur les parties non exécutées.** Les arrêts A13 et A14 empêchent ≈ 30 vérifications
+d'interface de tourner, justement dans la zone modifiée par l'étape 3. Pour les exécuter sans toucher
+aux tests du dépôt, deux **copies hors dépôt** ont été lancées (dossier temporaire de la session), où
+seule la cause de l'arrêt est neutralisée : la clé `cameras` de l'ancien format des statistiques
+(`test_gui_v2`) et l'espion d'`open_map` qui refusait l'argument `focus` (`test_gui_21`). Aucune
+vérification n'y est retirée ni assouplie.
+
+| Sonde | Résultat | Échecs |
+|---|---|---|
+| copie de `test_gui_v2.py` | **67/67** | aucun — dont « LECTURE SEULE : sources inchangées » (empreintes SHA-256 des sources avant / après) |
+| copie de `test_gui_21.py` | **41/44** | les trois attentes périmées déjà connues (13 boutons, barre étroite à 900 px, niveau d'« Italie ») |
+
+« Barre étroite : icônes seules » (A3) : le test réduit la barre à 900 px et attend les icônes seules ;
+depuis que la barre compte 11 commandes (2.15), les libellés courts tiennent dans 900 px et la barre
+les garde, ce qui est le comportement voulu. Le test est à adapter à l'étape 7 (largeur plus faible),
+pas le programme.
+
+**Conclusion** : l'étape 3 n'introduit aucune régression mesurée, y compris dans les parcours que la
+suite officielle n'exécutait plus.
+
+Incident : `RuntimeError: main thread is not in main loop` à la fermeture de l'application de test,
+après les captures, vu deux fois sur le code de l'étape 3 à une échelle différente de 1 (2 et 1,5),
+pas sur la 2.17.0 à l'échelle 1,5, et pas à chaque passage. Cause non établie (un fil qui touche Tk
+pendant la fermeture ?) : noté A19, à examiner. La recherche de la trace complète a été interrompue à
+la demande de l'auteur (fin de session).
+
+**Non fait à l'étape 3, à la demande de l'auteur (arrêt des tests)** : mesure du temps de dessin de la
+grille avant / après (critère ≤ 50 ms ; script prêt mais non lancé) et trace complète de A19.
+
 ## 3. Tests ajoutés par la V3
 
 | Fichier | Tests | Résultat |
@@ -62,6 +108,6 @@ est recolorée et que le réglage est enregistré. Après adaptation : 45/49, co
 
 ## 4. Tests graphiques demandés par le cahier des charges
 
-Captures réelles à 1366x768, 1920x1080 et 2560x1600 (HiDPI simulé par `IPHOTOR_SCALE=2`) :
-`CAPTURES_AVANT_APRES.md`. L'écran HiDPI réel de l'auteur (3072x1920, `Xft.dpi` 192) reste à
+Captures réelles à 1366x768, 1920x1080 et 1920x1080 à l'échelle 1,5 (HiDPI simulé par
+`IPHOTOR_SCALE=1.5` ; 2560x1600 irréalisable ici) : `CAPTURES_AVANT_APRES.md`. L'écran HiDPI réel de l'auteur (3072x1920, `Xft.dpi` 192) reste à
 vérifier par l'auteur lui-même.
