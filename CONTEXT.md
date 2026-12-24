@@ -73,6 +73,7 @@ essai) ont ajouté, dans l'ordre :
   retrouvables, lecture seule expliquée, légende des pastilles, menus qui se referment.
 - **2.16** : historique de toutes les bibliothèques déjà ouvertes (essayé par l'auteur : « tout
   marche »). **2.17** : historique des dossiers déjà ouverts.
+- **3.0** : V3 « Photo Library Studio » (refonte graphique sombre, § 8.9).
 Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
 est au § 8.1, la liste d'ensemble au § 8.0.
 
@@ -110,6 +111,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 2.15.1 | 23/12/2026 | `271024c` | légende des pastilles, aide au survol des pastilles, menus qui se referment au clic extérieur ; release GitHub avec le `.deb` |
 | 2.16.0 | 23/12/2026 | `00633a6` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
 | 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
+| 3.0.0 | 24/12/2026 | voir `git log` | V3 « Photo Library Studio » : thème sombre, écran principal, accueil en tableau de bord, visionneuse, Réglages, boîtes thémées (§ 8.9, `reports/v3/`) ; release GitHub avec le `.deb` |
 | — | 23/12/2026 | `b5fd1c4` et suivant | documentation : README (historiques, raccourcis clavier, cache, nouveautés regroupées), CONTEXT (récit 2.7 à 2.17, vue d'ensemble du reste à faire, demandes non faites), CHANGELOG ; état « essayé » des versions aligné entre README et CONTEXT |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
@@ -506,7 +508,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 23 décembre 2026, après la 2.17.0)
+## 8. Reste à faire (état au 24 décembre 2026, après la 3.0.0)
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -536,7 +538,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
-| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 7 faites (1 à 6 commitées) ; tests d'interface faits par l'auteur avec le paquet ; non publiée | § 8.9 |
+| 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 

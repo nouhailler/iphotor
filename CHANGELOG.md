@@ -4,12 +4,14 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [3.0.0] — 2026-12-24
 
-### V3 « Photo Library Studio » — étapes 1 à 7 (non publiées)
+### V3 « Photo Library Studio »
 
-Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties). Détail dans
-`reports/v3/`.
+Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties), en 7 étapes
+validées une à une sur des paquets d'essai. Toutes les fonctions de la 2.17.0 sont conservées ;
+aucune écriture dans les sources, aucune suppression de photo, aucun nouvel accès Internet. Détail
+dans `reports/v3/` (matrice des fonctionnalités : `MATRICE_FONCTIONNALITES.md`).
 
 #### Ajouté
 - **Audit** (`reports/v3/ETAT_INITIAL.md`, `AUDIT_FONCTIONNEL.md`, `AUDIT_DESIGN.md`), **cahier des
@@ -91,6 +93,15 @@ Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 part
   le fil principal (correctif non confirmé : à surveiller).
 - Accueil en thème sombre affiché aux couleurs du thème clair (titre illisible, capture absente)
   quand le thème avait changé pendant qu'il était caché.
+
+#### Problèmes connus
+- Tests d'interface faits par l'auteur sur les paquets d'essai des étapes 3 à 7 ; les suites
+  d'interface automatiques n'ont pas été relancées après la réparation des tests périmés.
+- Captures « après » et mesure du temps de dessin de la grille non faites ; erreur intermittente à
+  la fermeture (A19) : correctif non confirmé.
+- Carte : tuiles de 256 px à toutes les échelles (petites en HiDPI).
+- Disposition des statistiques, doublons, recherche avancée et chronologie non retravaillée.
+- Pas d'archive Windows (fabrication en échec depuis la 2.5.0).
 
 ### Documentation (après la 2.17.0, aucun changement du programme)
 - **README** : nouveautés regroupées par version (2.16–2.17, 2.15, 2.13–2.14, 2.9–2.12), tableau

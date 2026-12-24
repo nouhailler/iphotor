@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 2.17.0" src="https://img.shields.io/badge/version-2.17.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-3978D5"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -34,10 +34,10 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 📋 **Partage** : les photos peuvent être copiées dans le presse-papiers ou vers un dossier.
 - ⭐ **Organisation** : favoris, tags et notes personnelles, sans toucher aux photos.
 - 🔎 **Analyse** : recherche avancée, chronologie, doublons, statistiques, carte et EXIF.
-- 🌓 **Thèmes** : clair (par défaut) et sombre.
+- 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 
 > [!NOTE]
-> Version actuelle : **2.17.0**. Les nouveautés en détail sont dans le
+> Version actuelle : **3.0.0** (V3 « Photo Library Studio »). Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -62,6 +62,21 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 <a id="nouveautes"></a>
 
 ## ✨ Nouveautés
+
+### 🎨 Version 3.0 — Photo Library Studio
+
+- 🌑 **Thème sombre professionnel** (par défaut au premier lancement ; le thème déjà choisi est
+  gardé), typographie et espacements revus, icônes nettes sur les écrans HiDPI.
+- 🧭 **Écran principal** : source active toujours visible, panneau latéral par groupes (Explorer,
+  Organisation, Emplacements, Collections, Analyse, Cartographie) repliable en colonne d'icônes
+  (<kbd>F9</kbd>), barre d'outils en quatre groupes, **en-têtes de mois** dans la grille.
+- 🏠 **Accueil en tableau de bord** : photo du jour, chiffres, accès rapides, photos et sources
+  récentes.
+- 🖼 **Visionneuse sombre** : barre discrète qui s'efface, **panneau d'informations** (<kbd>I</kbd>),
+  diaporama et rotation en un clic.
+- ⚙ **Fenêtre Réglages** (<kbd>Ctrl</kbd>+<kbd>,</kbd>) et boîtes de message aux couleurs du thème.
+- 🔒 Mêmes fonctions et même lecture seule que la 2.17 : rien n'est écrit dans les photothèques ni
+  dans les dossiers explorés. Suivi complet dans [reports/v3/](reports/v3/).
 
 ### 🆕 Versions 2.16 et 2.17 — historiques
 
@@ -254,10 +269,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_2.17.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_3.0.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_2.17.0_all.deb
+sudo apt install ./iphotor_3.0.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -293,7 +308,7 @@ fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est né
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 2.17.0. En attendant,
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 3.0.0. En attendant,
 > la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
@@ -799,11 +814,11 @@ nécessitent un affichage. Résultats et performances mesurées :
 [docs/rapport-tests.md](docs/rapport-tests.md).
 
 > [!CAUTION]
-> État au 23 décembre 2026 (2.17.0) : la suite n'a pas été relancée depuis le panneau en accordéon
-> (2.6.0). Vérifications en échec ou qui le seront probablement : débordement de l'accueil en
-> 900x560, barre d'outils étroite, albums Photos 5+ désormais rangés dans leur dossier, et
-> `test_stats` (ancien format des statistiques, à réécrire depuis la 2.10). Les fonctions 2.7 à
-> 2.17 n'ont pas encore de tests. Détail dans [CONTEXT.md](CONTEXT.md), section « Reste à faire ».
+> État au 24 décembre 2026 (3.0.0) : les tests sans interface réussissent tous. Les tests
+> d'interface périmés (barre d'outils, albums Photos 5+, statistiques, pagination) ont été réparés
+> sans retirer de vérification, mais les suites d'interface n'ont pas été relancées depuis ; l'auteur
+> a essayé l'interface sur les paquets d'essai. Les fonctions 2.7 à 2.17 n'ont pas encore de tests.
+> Détail dans [reports/v3/RAPPORT_TESTS.md](reports/v3/RAPPORT_TESTS.md).
 
 <a id="video"></a>
 
@@ -835,7 +850,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 2.17.0 | ✅ publié dans la [release v2.17.0](../../releases) |
+| 🐧 Paquet Debian 3.0.0 | ✅ publié dans la [release v3.0.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -851,9 +866,9 @@ python3 video/capture/capturer.py
 | 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1, utilisé par l'auteur sans remarque, **pas vérifié point par point** |
 | 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
 | 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, installé par l'auteur, **pas encore essayé** |
-| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | ✅ développée (7 étapes : audit, design system, écran principal, accueil en tableau de bord, visionneuse, boîtes thémées et fenêtre Réglages, consolidation) ; en essai, **non publiée** ; suivi dans [reports/v3/](reports/v3/) |
-| 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 23/12/2026 (2.17.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |
-| 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface et `test_stats` à corriger ; tests 2.7 à 2.17 à écrire |
+| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | ✅ publiée en **3.0.0** (7 étapes, chacune essayée par l'auteur sur un paquet d'essai) ; suivi dans [reports/v3/](reports/v3/) |
+| 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 24/12/2026 (3.0.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |
+| 🧪 Suite de tests | ⚠ tests sans interface réussis ; tests d'interface réparés, à relancer ; tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 
