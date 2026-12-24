@@ -1,5 +1,6 @@
 """Ouverture d'une grande bibliothèque dans la vraie interface : temps jusqu'à la première page
-(index déjà construit), temps de chargement des 100 vignettes, mémoire. python3 tests/perf_gui.py 50000"""
+(index déjà construit), temps de chargement des 100 vignettes, temps de dessin de la grille (V4, A22),
+mémoire. python3 tests/perf_gui.py 50000"""
 import os
 import resource
 import sys
@@ -40,12 +41,30 @@ def main():
             root.update()
             time.sleep(0.005)
         t_next = time.perf_counter() - t1
+        # V4 (A22) : dessin de la grille seul (partie synchrone de load_page : tuiles, légendes, en-têtes),
+        # médiane de 5 dessins de la même page, puis redessin complet après un changement de taille.
+        draws = []
+        for _k in range(5):
+            root.update()
+            td = time.perf_counter()
+            app.load_page()
+            root.update_idletasks()
+            draws.append(time.perf_counter() - td)
+        draws.sort()
+        t_draw = draws[2]
+        tr = time.perf_counter()
+        root.geometry("1100x860")
+        root.update()
+        app.load_page()
+        root.update_idletasks()
+        t_resize = time.perf_counter() - tr
         t2 = time.perf_counter()
         app.tree.selection_set("timeline")
         root.update()
         t_tl = time.perf_counter() - t2
         r = {"photos": n, "premiere_page_s": round(t_page, 2), "vignettes_page1_s": round(t_thumbs, 2),
-             "page_suivante_avec_vignettes_s": round(t_next, 2), "chronologie_s": round(t_tl, 2),
+             "page_suivante_avec_vignettes_s": round(t_next, 2), "dessin_grille_ms": round(t_draw * 1000),
+             "redimension_ms": round(t_resize * 1000), "chronologie_s": round(t_tl, 2),
              "rss_mo": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)}
         print(r, flush=True)
         out.append(r)

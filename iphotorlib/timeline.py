@@ -144,6 +144,28 @@ class Timeline:
             out.append(Period("day", year=y, month=m, day=d, count=c, first_id=fid, start=s, end=e, top=True))
         return out
 
+    # -- V4 : lecture et navigation ------------------------------------------------------------
+    def active_days(self, year: int, month: Optional[int] = None) -> int:
+        """Nombre de jours de prise de vue (jours ayant au moins une photo) d'une année ou d'un mois."""
+        cache = self.__dict__.setdefault("_active", None)
+        if cache is None:
+            cache = {}
+            for (y, m, _d) in self.days:
+                cache[y] = cache.get(y, 0) + 1
+                cache[(y, m)] = cache.get((y, m), 0) + 1
+            self.__dict__["_active"] = cache
+        return cache.get(year if month is None else (year, month), 0)
+
+    def adjacent(self, year: int, month: Optional[int] = None, step: int = 1) -> Optional[tuple]:
+        """Période voisine NON VIDE de même niveau : (année,) ou (année, mois), ou None.
+        Les mois passent d'une année à l'autre (décembre 2019 → janvier 2020 s'il a des photos)."""
+        if month is None:
+            cand = [y for y in self.years if (y > year if step > 0 else y < year)]
+            return ((min(cand) if step > 0 else max(cand)),) if cand else None
+        here = (year, month)
+        cand = [k for k in self.months if (k > here if step > 0 else k < here)]
+        return (min(cand) if step > 0 else max(cand)) if cand else None
+
     @staticmethod
     def _top(table: dict, n: int) -> set:
         """Périodes « les plus riches » : au plus n, et seulement si elles se distinguent vraiment

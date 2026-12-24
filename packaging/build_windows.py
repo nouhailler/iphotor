@@ -66,6 +66,9 @@ def make_icon(path: str) -> None:
     import importlib.util
     spec = importlib.util.spec_from_file_location("iphotor_app", os.path.join(ROOT, "iphotor.py"))
     mod = importlib.util.module_from_spec(spec)
+    # V4 (A5) : inscrit AVANT l'exécution, comme le ferait un import normal ; sinon dataclasses
+    # (Python 3.12+) ne retrouve pas le module de ses classes et la fabrication s'arrête.
+    sys.modules["iphotor_app"] = mod
     spec.loader.exec_module(mod)
     img = mod.draw_logo(256, mod.PALETTES["light"]["accent_fill"])
     img.save(path, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])

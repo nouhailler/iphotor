@@ -36,18 +36,31 @@ jobs:
       - name: Tests de portabilité (garde-fou de lecture seule, chemins Windows)
         run: python tests/test_osutil.py
 
+      # V4 (A25) : chaque suite est lancée, et l'étape échoue si l'une d'elles échoue (PowerShell ne
+      # retenait que le code de retour de la dernière commande).
       - name: Tests unitaires
+        shell: pwsh
         run: |
-          python -m unittest discover -s tests -p "test_lib.py"
-          python -m unittest discover -s tests -p "test_core.py"
-          python -m unittest discover -s tests -p "test_photos_versions.py"
+          $echecs = @()
+          foreach ($t in "test_lib.py", "test_core.py", "test_photos_versions.py", "test_design.py") {
+            python -m unittest discover -s tests -p $t
+            if ($LASTEXITCODE -ne 0) { $echecs += $t }
+          }
+          if ($echecs) { throw "Suites en échec : $($echecs -join ', ')" }
 
       - name: Tests de l'interface
+        shell: pwsh
         run: |
+          $echecs = @()
           python tests/regression_gui.py
-          python -m unittest discover -s tests -p "test_gui_v2.py"
-          python -m unittest discover -s tests -p "test_gui_21.py"
-          python -m unittest discover -s tests -p "test_accueil.py"
+          if ($LASTEXITCODE -ne 0) { $echecs += "regression_gui.py" }
+          foreach ($t in "test_gui_v2.py", "test_gui_21.py", "test_accueil.py") {
+            python -m unittest discover -s tests -p $t
+            if ($LASTEXITCODE -ne 0) { $echecs += $t }
+          }
+          python tests/fermeture_gui.py 3
+          if ($LASTEXITCODE -ne 0) { $echecs += "fermeture_gui.py" }
+          if ($echecs) { throw "Suites en échec : $($echecs -join ', ')" }
 
       - name: Fabrication de l'exécutable
         run: python packaging/build_windows.py

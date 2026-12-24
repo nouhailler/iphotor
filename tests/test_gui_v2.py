@@ -368,8 +368,21 @@ def run_all(h: Harness) -> None:
     h.check("D3 déconnexion détectée", "déconnectée" in app.status_var.get(), app.status_var.get())
     h.check("D3 index toujours consultable", app.total == 148 and app.photos is not None)
     app.open_viewer(0)
-    h.wait(2, lambda: app.viewer.canvas.find_all())
-    h.check("D3 visionneuse : message clair au lieu d'une erreur", app.viewer.pil is None)
+    v = app.viewer
+
+    def canvas_texts():
+        return " ".join(str(v.canvas.itemcget(i, "text")) for i in v.canvas.find_all()
+                        if v.canvas.type(i) == "text")
+    # V4 (A23) : depuis la 2.7, la visionneuse montre la vignette conservée par iphotor (avec le dernier
+    # emplacement connu) quand l'original est inaccessible ; sinon un message. Test écrit avant la 2.7
+    # (il exigeait l'absence d'image) et jamais exécuté depuis la 2.10 (arrêt sur A13). On attend la fin
+    # du chargement (le message « Chargement… » satisfaisait l'ancienne attente) et on vérifie les deux cas.
+    h.wait(3, lambda: v.pil is not None or (canvas_texts() and "Chargement" not in canvas_texts()))
+    thumb_ok = (v.pil is not None and "vignette conservée" in (getattr(v, "note", "") or "")
+                and v.info_where.cget("text").startswith("Fichier introuvable"))
+    msg_ok = v.pil is None and "pas connecté" in canvas_texts()
+    h.check("D3 visionneuse : message clair au lieu d'une erreur", thumb_ok or msg_ok,
+            (v.pil is not None, getattr(v, "note", ""), canvas_texts()[:80]))
     app.viewer.close()
     os.rename(unplugged, disk)
     app._watch_disk()
@@ -393,7 +406,11 @@ def run_all(h: Harness) -> None:
     c.close()
     before_disk = snapshot(disk)
     app.import_apple_terms()
-    h.wait(5, lambda: bool(h.toplevels("Informations Apple")))
+    # V4 (A24) : la fenêtre de progression porte le même titre que celle du résultat ; l'attente sur le
+    # titre la fermait avant la fin de l'import (échec sous Windows, plus lent). On attend la fin réelle :
+    # la barre d'état reçoit le résumé de l'import dans le rappel de fin.
+    h.wait(20, lambda: app.status_var.get().startswith("Informations Apple :"))
+    h.wait(0.3)
     for w in h.toplevels("Informations Apple"):
         w.destroy()
     app.run_advanced_search({"rules": [{"field": "keyword", "op": "equals", "value": "sommet"}]})

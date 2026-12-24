@@ -61,6 +61,47 @@ def fit_zoom(lat0: float, lat1: float, lon0: float, lon1: float, w: int, h: int,
     return MIN_ZOOM
 
 
+def child_tiles(z: int, x: int, y: int) -> list[tuple[int, int, int]]:
+    """V4 : les quatre tuiles du zoom z+1 qui couvrent la tuile (z, x, y), dans l'ordre
+    haut-gauche, haut-droite, bas-gauche, bas-droite. Assemblées (512 px), elles donnent une tuile nette
+    pour les écrans haute densité au lieu d'une tuile 256 px agrandie."""
+    return [(z + 1, 2 * x + i, 2 * y + j) for j in (0, 1) for i in (0, 1)]
+
+
+def cache_usage(cache_dir: str) -> tuple[int, int]:
+    """(nombre de tuiles, octets) du cache des tuiles."""
+    n = size = 0
+    for root, _dirs, files in os.walk(cache_dir):
+        for name in files:
+            if name.endswith(".png"):
+                try:
+                    size += os.path.getsize(os.path.join(root, name))
+                    n += 1
+                except OSError:
+                    pass
+    return n, size
+
+
+def clear_cache(cache_dir: str) -> int:
+    """Vide le cache des tuiles À LA DEMANDE de l'utilisateur (jamais automatiquement) ; renvoie le nombre
+    de tuiles supprimées. Ne touche qu'aux fichiers .png sous cache_dir (le cache d'iphotor)."""
+    removed = 0
+    for root, _dirs, files in os.walk(cache_dir, topdown=False):
+        for name in files:
+            if name.endswith((".png", ".part")):
+                try:
+                    os.remove(os.path.join(root, name))
+                    removed += name.endswith(".png")
+                except OSError:
+                    pass
+        if root != cache_dir:
+            try:
+                os.rmdir(root)
+            except OSError:
+                pass
+    return removed
+
+
 # -- cache et téléchargement ------------------------------------------------------------------------
 
 class TileStore:

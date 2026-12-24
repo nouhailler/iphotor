@@ -1247,6 +1247,8 @@ class Settings:
         self.map_days: int = 7               # 2.11 : écart de dates (jours, 0 = toutes les années)
         self.map_year_colors: bool = False   # 2.11 : couleur des groupes selon l'année
         self.map_tiles_muted: bool = True    # 2.14 : fond de carte désaturé (les tracés ressortent mieux)
+        self.map_tiles_sharp: bool = False   # V4 : écrans haute densité : tuiles nettes (zoom suivant assemblé)
+        self.window_sizes: dict = {}         # V4 : taille des fenêtres secondaires (pixels logiques)
         self.load()
 
     def load(self) -> None:
@@ -1291,6 +1293,11 @@ class Settings:
             self.map_days = int(data.get("map_days", 7) or 0)
             self.map_year_colors = bool(data.get("map_year_colors", False))
             self.map_tiles_muted = bool(data.get("map_tiles_muted", True))
+            self.map_tiles_sharp = bool(data.get("map_tiles_sharp", False))
+            # V4 : taille de chaque fenêtre secondaire (pixels logiques), retrouvée à la réouverture
+            sizes = data.get("window_sizes")
+            self.window_sizes = {str(k): (int(v[0]), int(v[1])) for k, v in sizes.items()
+                                 if isinstance(v, (list, tuple)) and len(v) == 2} if isinstance(sizes, dict) else {}
             try:
                 self.copy_max_side = max(0, int(data.get("copy_max_side", 0)))
                 self.thumb_size = max(100, min(400, int(data.get("thumb_size", THUMB_SIZE))))
@@ -1318,7 +1325,9 @@ class Settings:
                            "grid_sections": self.grid_sections, "viewer_panel": self.viewer_panel,
                            "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles,
                            "map_radius_km": self.map_radius_km, "map_days": self.map_days,
-                           "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted},
+                           "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted,
+                           "map_tiles_sharp": self.map_tiles_sharp,
+                           "window_sizes": {k: list(v) for k, v in getattr(self, "window_sizes", {}).items()}},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except OSError as exc:
@@ -4142,6 +4151,120 @@ def grow_to_content(win, w: int = 0, h: int = 0) -> None:
         pass
 
 
+class StudioWindow:
+    """V4 : gabarit commun des fenêtres secondaires Photo Library Studio.
+
+    - en-tête : icône, titre, sous-titre qui se replie selon la largeur réelle, zone d'actions à droite
+      (créée AVANT le texte : un libellé long ne peut plus couper les commandes, cf. A16) ;
+    - corps (`body`), sur le fond de l'application ;
+    - pied facultatif (`footer()`) : aide à gauche, actions à droite, l'action principale la plus à droite ;
+    - taille mémorisée par fenêtre (`Settings.window_sizes`, en pixels logiques : la même fenêtre garde sa
+      taille apparente sur un écran d'une autre échelle) ; Échap ferme.
+
+    Les actions s'ajoutent de la droite vers la gauche : la première ajoutée est la plus à droite.
+    """
+
+    def __init__(self, app: "MainWindow", key: str, title: str, heading: str, icon: str,
+                 size: tuple = (900, 600), minsize: tuple = (0, 0), subtitle: str = "", parent=None):
+        self.app, self.key = app, key
+        self.win = tk.Toplevel(parent or app.root)
+        self.win.title(f"{title} — iphotor")
+        self.win.configure(bg=COLORS["panel"])
+        st = getattr(app, "settings", None)
+        w, h = (getattr(st, "window_sizes", {}) or {}).get(key, size)
+        fit_window(self.win, max(w, minsize[0]), max(h, minsize[1]), *minsize)
+        self.head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_L))
+        self.head.pack(fill="x")
+        self.icon_label = ttk.Label(self.head, image=app.icons.get(icon, 28, "accent"), style="Panel.TLabel")
+        self.icon_label.pack(side="left", padx=(0, SPACE_M), anchor="n")
+        self.actions = ttk.Frame(self.head, style="Panel.TFrame")
+        self.actions.pack(side="right", anchor="center")
+        txt = ttk.Frame(self.head, style="Panel.TFrame")
+        txt.pack(side="left", fill="x", expand=True)
+        self.title_label = ttk.Label(txt, text=heading, style="Title.TLabel")
+        self.title_label.pack(anchor="w")
+        self.sub = ttk.Label(txt, text=subtitle, style="Muted.TLabel", justify="left", wraplength=px(700))
+        self.sub.pack(anchor="w", fill="x")
+        txt.bind("<Configure>", lambda e: self.sub.configure(wraplength=max(px(200), e.width - px(4))))
+        self.sep = ttk.Separator(self.win, orient="horizontal")
+        self.sep.pack(fill="x")
+        self._foot = None
+        self.body = ttk.Frame(self.win, style="Bg.TFrame")
+        self.body.pack(fill="both", expand=True)
+        self.win.bind("<Escape>", lambda e: self.close())
+        self.win.bind("<Destroy>", self._remember, add="+")
+
+    # -- en-tête ------------------------------------------------------------------------------
+    def set_subtitle(self, text: str) -> None:
+        self.sub.configure(text=text)
+
+    def action(self, text: str, command: Callable, icon: Optional[str] = None, primary: bool = False,
+               tip: str = "", parent=None):
+        """Bouton d'action (en-tête par défaut, ou `parent`), ajouté à gauche des précédents."""
+        img = ""
+        if icon:
+            img = self.app.icons.get(icon, 16, "white") if primary else self.app.icons.get(icon, 16)
+        b = ttk.Button(parent or self.actions, text=text, command=command,
+                       style="Accent.TButton" if primary else "TButton", image=img,
+                       compound="left" if icon else "none")
+        b.pack(side="right", padx=(SPACE_S, 0))
+        b.tip = Tooltip(b, tip) if tip else None
+        return b
+
+    def label(self, text: str, parent=None, style: str = "Muted.TLabel"):
+        """Libellé dans la zone d'actions (« Portée », « Trier par »…), à gauche des précédents."""
+        lab = ttk.Label(parent or self.actions, text=text, style=style)
+        lab.pack(side="right", padx=(SPACE_L, SPACE_S))
+        return lab
+
+    def place(self, widget, padx=(SPACE_S, 0)) -> None:
+        """Range un élément construit par l'appelant (parent : `actions`), à gauche des précédents."""
+        widget.pack(side="right", padx=padx)
+
+    # -- pied ---------------------------------------------------------------------------------
+    def footer(self, hint: str = "", close: bool = True):
+        """Pied de fenêtre (créé une fois) : aide à gauche, actions à droite, Fermer le plus à droite."""
+        if self._foot is None:
+            self._foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
+            self._foot.pack(side="bottom", fill="x", before=self.body)
+            ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x", before=self.body)
+            self.foot_actions = ttk.Frame(self._foot, style="Footer.TFrame")
+            self.foot_actions.pack(side="right")
+            self.hint = ttk.Label(self._foot, text=hint, style="Footer.TLabel", justify="left")
+            self.hint.pack(side="left", fill="x", expand=True)
+            self._foot.bind("<Configure>", lambda e: self.hint.configure(
+                wraplength=max(px(200), e.width - self.foot_actions.winfo_width() - px(40))))
+            if close:
+                self.action("Fermer", self.close, parent=self.foot_actions)
+        elif hint:
+            self.hint.configure(text=hint)
+        return self._foot
+
+    def foot_action(self, text: str, command: Callable, icon: Optional[str] = None, primary: bool = False,
+                    tip: str = ""):
+        self.footer()
+        return self.action(text, command, icon, primary, tip, parent=self.foot_actions)
+
+    # -- fermeture ----------------------------------------------------------------------------
+    def _remember(self, event) -> None:
+        if event.widget is not self.win:
+            return
+        try:
+            w, h = self.win.winfo_width(), self.win.winfo_height()
+            st = self.app.settings
+            if w > 50 and h > 50 and isinstance(getattr(st, "window_sizes", None), dict):
+                st.window_sizes[self.key] = (round(w / UI_SCALE), round(h / UI_SCALE))
+                st.save()
+        except (tk.TclError, AttributeError):
+            pass
+
+    def close(self) -> None:
+        try:
+            self.win.destroy()
+        except tk.TclError:
+            pass
+
+
 def widen_window(win, min_w: int) -> None:
     """Élargit une fenêtre dimensionnée par son contenu à au moins `min_w` (mis à l'échelle)."""
     try:
@@ -5557,37 +5680,23 @@ class ExifDialog:
         self.photo = photo
         self.data = data
         self.path = path
-        self.win = tk.Toplevel(parent)
-        self.win.title(f"Informations — {photo.filename or photo.label}")
-        self.win.configure(bg=COLORS["panel"])
-        fit_window(self.win, 680, 640, 440, 320)
-        top = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
-        top.pack(side="top", fill="x")
-        ttk.Label(top, image=app.icons.get("info", 28, "accent"), style="Panel.TLabel").pack(
-            side="left", padx=(0, SPACE_M), anchor="n")
-        txt = ttk.Frame(top, style="Panel.TFrame")
-        txt.pack(side="left", fill="x", expand=True)
-        ttk.Label(txt, text=safe_text(photo.filename or photo.label), style="Title.TLabel").pack(anchor="w")
         try:
             size = format_size(os.path.getsize(path))
         except OSError:
             size = "?"
-        ttk.Label(txt, text=f"{safe_text(path)}   ·   {size}", style="Muted.TLabel",
-                  wraplength=px(560), justify="left").pack(anchor="w")
-
-        btns = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
-        btns.pack(side="bottom", fill="x")
-        ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
-        ttk.Button(btns, text="Fermer", style="Accent.TButton", command=self.win.destroy).pack(side="right")
-        ttk.Button(btns, text="Copier le texte", image=app.icons.get("copy", 16), compound="left",
-                   command=self.copy_text).pack(side="right", padx=(0, SPACE_S))
+        # V4 : gabarit commun
+        name = safe_text(photo.filename or photo.label)
+        self.sw = st = StudioWindow(app, "exif", f"Informations — {name}", name, "info", (680, 640), (440, 320),
+                                    subtitle=f"{safe_text(path)}   ·   {size}", parent=parent)
+        self.win = st.win
+        st.footer("Lecture seule : ces informations sont lues dans le fichier, jamais modifiées.", close=False)
+        st.foot_action("Fermer", st.close, primary=True)
+        st.foot_action("Copier le texte", self.copy_text, icon="copy")
         if data.get("gps"):
-            ttk.Button(btns, text="Photos proches sur la carte", image=app.icons.get("pin", 16), compound="left",
-                       command=lambda: app.map_around(photo, self.win)).pack(side="left")
-            ttk.Button(btns, text="OpenStreetMap…", image=app.icons.get("external", 16), compound="left",
-                       command=self.open_map).pack(side="left", padx=(SPACE_S, 0))
+            st.foot_action("OpenStreetMap…", self.open_map, icon="external")
+            st.foot_action("Photos proches sur la carte", lambda: app.map_around(photo, self.win), icon="pin")
 
-        frame = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_L, 0, SPACE_L, SPACE_S))
+        frame = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_L, SPACE_M, SPACE_L, SPACE_S))
         frame.pack(side="top", fill="both", expand=True)
         self.tree = ttk.Treeview(frame, columns=("v",), show="tree", selectmode="browse", style="Item.Treeview")
         self.tree.column("#0", width=px(230), stretch=False)
@@ -6078,42 +6187,33 @@ class AdvancedSearchDialog:
         self.app = app
         self.smart_id = smart_id
         self.dialect = app.search_dialect()
-        self.win = tk.Toplevel(app.root)
-        self.win.title("Recherche avancée — iphotor")
-        self.win.configure(bg=COLORS["panel"])
-        fit_window(self.win, 900, 560, 720, 380)
-        self.win.transient(app.root)
         self.rows: list[dict] = []
         self.fields = [f for f in advsearch.FIELDS if f.expr(self.dialect) is not None]
         self.unavailable = [f for f in advsearch.FIELDS if f.expr(self.dialect) is None]
         self.labels = [f"{f.group} · {f.label}" for f in self.fields]
-        head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_S))
-        head.pack(fill="x")
-        ttk.Label(head, image=app.icons.get("search", 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M), anchor="n")
-        txt = ttk.Frame(head, style="Panel.TFrame")
-        txt.pack(side="left", fill="x", expand=True)
-        ttk.Label(txt, text="Modifier l'album intelligent" if smart_id else "Recherche avancée",
-                  style="Title.TLabel").pack(anchor="w")
-        self.coverage = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(640), justify="left")
-        self.coverage.pack(anchor="w")
-        self.btn_analyze = ttk.Button(head, text="Analyser les métadonnées…", image=app.icons.get("refresh", 16),
-                                      compound="left", command=self._analyze)
-        self.btn_analyze.pack(side="right", anchor="n")
+        # V4 : gabarit commun
+        self.sw = sw = StudioWindow(app, "advsearch", "Recherche avancée",
+                                    "Modifier l'album intelligent" if smart_id else "Recherche avancée", "search",
+                                    (900, 560), (720, 380))
+        self.win = sw.win
+        self.win.transient(app.root)
+        self.coverage = sw.sub
+        self.btn_analyze = sw.action("Analyser les métadonnées…", self._analyze, icon="refresh")
+        sw.sep.pack_forget()            # la ligne « Afficher les photos qui… » prolonge l'en-tête
         # combinaison
-        mrow = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_S))
-        mrow.pack(fill="x")
+        mrow = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_M))
+        mrow.pack(fill="x", before=sw.body)
+        ttk.Separator(self.win, orient="horizontal").pack(fill="x", before=sw.body)
         ttk.Label(mrow, text="Afficher les photos qui remplissent", style="Panel.TLabel").pack(side="left")
         self.match = tk.StringVar(value="all")
         ttk.Radiobutton(mrow, text="tous les critères (ET)", value="all", variable=self.match).pack(side="left", padx=(SPACE_M, 0))
         ttk.Radiobutton(mrow, text="au moins un critère (OU)", value="any", variable=self.match).pack(side="left", padx=(SPACE_M, 0))
-        foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
-        foot.pack(side="bottom", fill="x")
-        ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
-        self.result_label = ttk.Label(foot, text="", style="Footer.TLabel")
-        self.result_label.pack(side="left")
-        ttk.Button(foot, text="Rechercher" if not smart_id else "Enregistrer", style="Accent.TButton",
-                   command=self.apply if not smart_id else self.save_smart).pack(side="right")
-        ttk.Button(foot, text="Fermer", command=self.win.destroy).pack(side="right", padx=(0, SPACE_S))
+        sw.footer(close=False)
+        foot = sw.foot_actions
+        self.result_label = sw.hint
+        sw.foot_action("Rechercher" if not smart_id else "Enregistrer", self.apply if not smart_id else self.save_smart,
+                       icon="search" if not smart_id else None, primary=True)
+        sw.foot_action("Fermer", sw.close)
         if not smart_id:
             mb = ttk.Menubutton(foot, text="Enregistrer…", style="TButton")
             m = tk.Menu(mb, tearoff=False)
@@ -6127,7 +6227,7 @@ class AdvancedSearchDialog:
             self.saved_mb.pack(side="right", padx=(0, SPACE_S))
         ttk.Button(foot, text="Réinitialiser", command=self.reset).pack(side="right", padx=(0, SPACE_S))
         # critères (zone défilante)
-        outer = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_L, SPACE_S))
+        outer = ttk.Frame(sw.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_M, SPACE_L, SPACE_S))
         outer.pack(fill="both", expand=True)
         self.canvas = tk.Canvas(outer, bg=COLORS["panel"], highlightthickness=0)
         sb = ttk.Scrollbar(outer, orient="vertical", command=self.canvas.yview)
@@ -6594,26 +6694,13 @@ class NuagesWindow:
         self.terms: dict = {}
         self.comments: list = []
         self.store = ""
-        self.win = tk.Toplevel(app.root)
-        self.win.title("Nuages — iphotor")
-        self.win.configure(bg=COLORS["panel"])
-        fit_window(self.win, 1200, 820, 760, 480)
-        head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
-        head.pack(fill="x")
-        ttk.Label(head, image=app.icons.get("hash", 28, "accent"), style="Panel.TLabel").pack(side="left",
-                                                                                         padx=(0, SPACE_M))
-        txt = ttk.Frame(head, style="Panel.TFrame")
-        txt.pack(side="left", fill="x", expand=True)
-        ttk.Label(txt, text="Nuages de mots-clés et de commentaires", style="Title.TLabel").pack(anchor="w")
-        self.sub = ttk.Label(txt, text="Préparation des nuages…", style="Muted.TLabel", wraplength=px(900),
-                             justify="left")
-        self.sub.pack(anchor="w")
-        ttk.Separator(self.win, orient="horizontal").pack(fill="x")
-        self.hint = ttk.Label(self.win, text="Cliquez sur un mot ou un commentaire pour afficher ses photos.",
-                             style="Small.TLabel", padding=(SPACE_XL, SPACE_S), wraplength=px(1100), justify="left")
-        self.hint.pack(side="bottom", fill="x")
-        ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
-        nb = ttk.Notebook(self.win)
+        # V4 : gabarit commun
+        self.sw = sw = StudioWindow(app, "nuages", "Nuages", "Nuages de mots-clés et de commentaires", "hash",
+                                    (1200, 820), (760, 480), subtitle="Préparation des nuages…")
+        self.win, self.sub = sw.win, sw.sub
+        sw.footer("Cliquez sur un mot ou un commentaire pour afficher ses photos.")
+        self.hint = sw.hint
+        nb = ttk.Notebook(sw.body)
         nb.pack(fill="both", expand=True, padx=SPACE_L, pady=(SPACE_M, 0))
         self.tabs = {}
         for key, label in (("terms", "Mots-clés et tags"), ("comments", "Commentaires")):
@@ -6780,40 +6867,42 @@ class StatsWindow:
         self.filters: list = []                # (facette, valeur, libellé)
         self._hits: dict = {}
         self._render_job = None
-        self.win = tk.Toplevel(app.root)
-        self.win.title("Statistiques — iphotor")
-        self.win.configure(bg=COLORS["panel"])
-        fit_window(self.win, 1400, 900, 760, 480)
-        head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_L))
-        head.pack(fill="x")
-        ttk.Label(head, image=app.icons.get("chart", 28, "accent"), style="Panel.TLabel").pack(side="left",
-                                                                                           padx=(0, SPACE_M))
-        txt = ttk.Frame(head, style="Panel.TFrame")
-        txt.pack(side="left", fill="x", expand=True)
-        ttk.Label(txt, text="Statistiques", style="Title.TLabel").pack(anchor="w")
-        self.sub = ttk.Label(txt, text="", style="Muted.TLabel", wraplength=px(700), justify="left")
-        self.sub.pack(anchor="w")
+        # V4 : gabarit commun (en-tête, actions, taille mémorisée)
+        self.sw = sw = StudioWindow(app, "stats", "Statistiques", "Statistiques", "chart", (1400, 900), (760, 480))
+        self.win, self.sub, head = sw.win, sw.sub, sw.actions
         self.scope = tk.StringVar(value="source")
         box = ttk.Combobox(head, state="readonly", width=22,
                            values=[lbl for code, lbl in SCOPE_LABELS if app.scope_count(code)])
         box.set("Toute la source")
-        box.pack(side="right")
+        sw.place(box, padx=(0, 0))
         box.bind("<<ComboboxSelected>>", lambda e: (box.selection_clear(), self.compute(
             next(c for c, l in SCOPE_LABELS if l == box.get()))))
-        ttk.Label(head, text="Portée", style="Muted.TLabel").pack(side="right", padx=(SPACE_L, SPACE_S))
-        self.analyse_btn = ttk.Button(head, text="Analyser…", image=app.icons.get("refresh", 16), compound="left",
-                                      command=self.analyse)
-        self.analyse_btn.pack(side="right", padx=(SPACE_S, 0))
-        self.analyse_tip = Tooltip(self.analyse_btn, "Analyser les métadonnées (EXIF, GPS, dimensions) des photos "
-                                                     "qui ne le sont pas encore")
-        ttk.Button(head, text="Exporter…", image=app.icons.get("file", 16), compound="left",
-                   command=self.export).pack(side="right", padx=(SPACE_S, 0))
+        sw.label("Portée")
+        self.analyse_btn = sw.action("Analyser…", self.analyse, icon="refresh",
+                                     tip="Analyser les métadonnées (EXIF, GPS, dimensions) des photos "
+                                         "qui ne le sont pas encore")
+        self.analyse_tip = self.analyse_btn.tip
+        sw.action("Exporter…", self.export, icon="file")
         self.log_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(head, text="Échelle logarithmique", variable=self.log_var,
-                        command=lambda: self.stats and self.render(self.stats)).pack(side="right", padx=(0, SPACE_L))
-        ttk.Separator(self.win, orient="horizontal").pack(fill="x")
-        frame = ttk.Frame(self.win, style="Bg.TFrame")
-        frame.pack(fill="both", expand=True)
+        sw.place(ttk.Checkbutton(head, text="Échelle logarithmique", variable=self.log_var,
+                                 command=lambda: self.stats and self.render(self.stats)), padx=(0, SPACE_L))
+        # V4 : filtres visibles (période, appareil, format, lieu), en plus du clic sur les graphiques ;
+        # ils alimentent les mêmes filtres que les clics (puces en haut de l'écran).
+        self.fbar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_M))
+        self.fbar.pack(fill="x", before=sw.sep)
+        self._fboxes: dict = {}
+        for i, (key, label, width) in enumerate((("year", "Année", 8), ("camera", "Appareil", 24),
+                                                 ("ext", "Format", 9), ("place", "Lieu", 22))):
+            ttk.Label(self.fbar, text=label, style="Muted.TLabel").pack(side="left",
+                                                                        padx=(0 if i == 0 else SPACE_L, SPACE_S))
+            cb = ttk.Combobox(self.fbar, state="disabled", width=width, values=())
+            cb.pack(side="left")
+            cb.bind("<<ComboboxSelected>>", lambda e, k=key, cb=cb: (cb.selection_clear(), self._pick_filter(k, cb)))
+            self._fboxes[key] = (cb, {})
+        self.btn_all = ttk.Button(self.fbar, text="Tout afficher", style="Ghost.TButton",
+                                  command=lambda: self._remove_filter(None))
+        self.btn_all.pack(side="left", padx=(SPACE_L, 0))
+        frame = sw.body
         self.canvas = tk.Canvas(frame, bg=COLORS["bg"], highlightthickness=0)
         sb = ttk.Scrollbar(frame, orient="vertical", command=self.canvas.yview, style="Grid.Vertical.TScrollbar")
         self.canvas.configure(yscrollcommand=sb.set, yscrollincrement=px(20))
@@ -6850,6 +6939,7 @@ class StatsWindow:
                 self._message(f"Calcul impossible : {error}", error=True)
                 return
             self.base = self.stats = result
+            self._fill_filter_bar(result)
             self.sub.config(text=f"{dict(SCOPE_LABELS)[scope]} — calculées en {time.time() - t0:.1f} s à partir de "
                                  "l'index local (aucun fichier relu). Cliquez sur une barre, une case ou un "
                                  "indicateur pour filtrer tout l'écran.")
@@ -7033,6 +7123,48 @@ class StatsWindow:
             return name
         return f"{name} : {v}"
 
+    ALL = "Toutes"
+
+    def _fill_filter_bar(self, base: dict) -> None:
+        """Valeurs des listes de filtres, tirées des statistiques de toute la portée."""
+        ch = base["charts"]
+        sources = {"year": [r for r in ch["years"] if r["value"]], "camera": ch["cameras"],
+                   "ext": ch["ext_photos"] + ch["ext_videos"], "place": ch["places"]}
+        for key, rows in sources.items():
+            cb, mapping = self._fboxes[key]
+            mapping.clear()
+            for r in rows:
+                if r.get("flt"):
+                    mapping[r["label"]] = r["flt"][0][1]
+            if mapping:
+                cb.configure(values=[self.ALL] + list(mapping), state="readonly")
+                cb.set(self.ALL)
+            else:
+                cb.configure(values=(), state="disabled")
+                cb.set("aucun" if key == "place" else "—")
+
+    def _pick_filter(self, k: str, cb) -> None:
+        label = cb.get()
+        mapping = self._fboxes[k][1]
+        if label not in mapping:
+            self._remove_filter(k)
+            return
+        v = mapping[label]
+        self.filters = [f for f in self.filters if f[0] != k] + [(k, v, self._chip_label(k, v))]
+        self.canvas.yview_moveto(0)
+        self._message("Filtrage…")
+        self._apply_filters()
+
+    def _sync_filter_bar(self) -> None:
+        current = {k: v for k, v, _l in self.filters}
+        for key, (cb, mapping) in self._fboxes.items():
+            if not mapping:
+                continue
+            v = current.get(key)
+            label = next((lbl for lbl, val in mapping.items() if val == v), None) if key in current else None
+            cb.set(label or self.ALL)
+        self.btn_all.state(["!disabled"] if self.filters else ["disabled"])
+
     def _remove_filter(self, k: Optional[str]) -> None:
         self.filters = [] if k is None else [f for f in self.filters if f[0] != k]
         self._apply_filters()
@@ -7064,6 +7196,7 @@ class StatsWindow:
         c = self.canvas
         c.delete("all")
         self._hits = {}
+        self._sync_filter_bar()
         f = self.app.fonts
         self.ls = f["small"].metrics("linespace")
         self.row_h = self.ls + px(8)
@@ -7110,6 +7243,16 @@ class StatsWindow:
             y += f["title"].metrics("linespace") + px(10)
 
         hb = lambda rows, color, unit="count", tot=None: ("hbar", rows, color, unit, tot)
+        an = s["analysed"]
+
+        def known(rows=(), n=None, before=""):
+            """V4 : part des photos pour lesquelles la donnée est réellement renseignée (jamais estimée)."""
+            n = sum(r["value"] for r in rows) if n is None else n
+            if not an:
+                return (before + " " if before else "") + "Aucune photo analysée : Analyser…"
+            pct = round(100 * n / an)
+            return ((before + " " if before else "")
+                    + f"Renseigné pour {format_count(n)} des {format_count(an)} photos analysées ({pct} %).")
         section("Dans le temps")
         geo_note = ("Barre bleue : toutes les photos ; partie foncée : photos géolocalisées. "
                     + (f"Années isolées écartées de l'axe (dates à vérifier) : "
@@ -7130,20 +7273,22 @@ class StatsWindow:
         pair(("Appareils les plus utilisés", "Nombre de photos.", hb(ch["cameras"], acc, "count", total)),
              ("Appareils par volume", "Place occupée sur le disque.", hb(ch["camera_bytes"], sec, "bytes", size_total)))
         main_rows = [dict(r, text=f"{format_count(r['value'])} · {round(r['share'] * 100)} %") for r in ch["main_camera"]]
-        pair(("Objectifs les plus utilisés", "", hb(ch["lenses"], acc, "count", total)),
+        pair(("Objectifs les plus utilisés", known(n=s["with_lens"]), hb(ch["lenses"], acc, "count", total)),
              ("Appareil principal de chaque année", "Part des photos de l'année prises avec cet appareil.",
               hb(main_rows, sec)))
         mx = s["matrix"]
         if mx["rows"] and mx["cols"]:
             full(("Boîtier × objectif", "Photos par couple appareil / objectif (les plus fréquents).", ("matrix", mx)))
-        pair(("Sensibilité ISO", "", hb(ch["iso"], acc, "count", total)),
-             ("Focales (équivalent 24×36 si connu)", "Tranches dans l'ordre croissant.", hb(ch["focal"], sec, "count", total)))
-        pair(("Ouvertures", "", hb(ch["aperture"], acc, "count", total)),
-             ("Vitesses d'obturation", "En dessous de 1/60 s à main levée, risque de flou de bougé.",
+        pair(("Sensibilité ISO", known(ch["iso"]), hb(ch["iso"], acc, "count", total)),
+             ("Focales (équivalent 24×36 si connu)", known(ch["focal"], before="Tranches dans l'ordre croissant."),
+              hb(ch["focal"], sec, "count", total)))
+        pair(("Ouvertures", known(ch["aperture"]), hb(ch["aperture"], acc, "count", total)),
+             ("Vitesses d'obturation", known(ch["exposure"],
+                                             before="En dessous de 1/60 s à main levée, risque de flou de bougé."),
               hb(ch["exposure"], sec, "count", total)))
         pair(("Orientation", "", hb(ch["orientation"], acc, "count", total)),
              ("Format (rapport largeur / hauteur)", "", hb(ch["ratio"], sec, "count", total)))
-        pair(("Dimensions les plus fréquentes", "", hb(ch["dimensions"], acc, "count", total)),
+        pair(("Dimensions les plus fréquentes", known(n=s["with_dims"]), hb(ch["dimensions"], acc, "count", total)),
              ("Extensions des photos", "Cochez « Échelle logarithmique » pour voir les petites valeurs.",
               hb(ch["ext_photos"], sec, "count", total)))
         section("Stockage")
@@ -7493,40 +7638,34 @@ class DuplicatesWindow:
     def __init__(self, app: "MainWindow", report: "dupes.Report", saved_at: Optional[float] = None):
         self.app = app
         self.report = report
-        self.win = tk.Toplevel(app.root)
-        self.win.title("Doublons — iphotor")
-        self.win.configure(bg=COLORS["panel"])
-        fit_window(self.win, 1180, 700, 820, 420)
         self._thumb = None
         self._thumb_req = 0
         self._res: "queue.Queue[tuple]" = queue.Queue()
         counts = report.counts()
-        head = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_M))
-        head.pack(fill="x")
-        ttk.Label(head, image=app.icons.get("copy", 28, "accent"), style="Panel.TLabel").pack(side="left", padx=(0, SPACE_M))
-        txt = ttk.Frame(head, style="Panel.TFrame")
-        txt.pack(side="left", fill="x", expand=True)
-        ttk.Label(txt, text="Doublons et photos proches", style="Title.TLabel").pack(anchor="w")
         when = f" — résultats du {_dt.datetime.fromtimestamp(saved_at).strftime('%d/%m/%Y à %H:%M')}" if saved_at else ""
-        ttk.Label(txt, text=f"{format_count(report.analysed)} fichiers analysés : {counts[dupes.IDENTICAL]} groupe(s) "
-                            f"identiques, {counts[dupes.NEAR]} quasi-identiques, {counts[dupes.SIMILAR]} proches"
-                            f"{when}. Aucun fichier n'est jamais supprimé.",
-                  style="Muted.TLabel", wraplength=px(900), justify="left").pack(anchor="w")
-        foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
-        foot.pack(side="bottom", fill="x")
-        ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
-        ttk.Button(foot, text="Fermer", style="Accent.TButton", command=self.win.destroy).pack(side="right")
-        self.btn_copy = ttk.Button(foot, text="Copier la sélection vers…", image=app.icons.get("folder_arrow", 16),
-                                   compound="left", command=self.copy_selected)
-        self.btn_copy.pack(side="right", padx=(0, SPACE_S))
-        self.btn_cmp = ttk.Button(foot, text="Comparer", image=app.icons.get("library", 16), compound="left",
-                                  command=self.compare)
-        self.btn_cmp.pack(side="right", padx=(0, SPACE_S))
-        self.btn_grid = ttk.Button(foot, text="Afficher le groupe dans la grille", command=self.show_in_grid)
-        self.btn_grid.pack(side="left")
-        ttk.Label(foot, text="Ctrl+clic : sélectionner plusieurs fichiers.", style="Footer.TLabel").pack(
-            side="left", padx=(SPACE_M, 0))
-        body = tk.PanedWindow(self.win, orient="horizontal", sashwidth=5, bg=COLORS["panel"], bd=0)
+        # V4 : gabarit commun ; actions dans le pied (Comparer, principale, à droite de Copier)
+        self.sw = sw = StudioWindow(
+            app, "duplicates", "Doublons", "Doublons et photos proches", "duplicate", (1180, 700), (820, 420),
+            subtitle=f"{format_count(report.analysed)} fichiers analysés : {counts[dupes.IDENTICAL]} groupe(s) "
+                     f"identiques, {counts[dupes.NEAR]} quasi-identiques, {counts[dupes.SIMILAR]} proches{when}.")
+        self.win = sw.win
+        sw.footer("Ctrl+clic : sélectionner plusieurs fichiers.  ·  iphotor ne supprime jamais de fichier : "
+                  "copiez les versions retenues vers un dossier, puis faites le tri vous-même.")
+        self.btn_cmp = sw.foot_action("Comparer", self.compare, icon="compare", primary=True,
+                                      tip="Comparer côte à côte les deux fichiers sélectionnés (ou les deux "
+                                          "premiers du groupe)")
+        self.btn_copy = sw.foot_action("Copier la sélection vers…", self.copy_selected, icon="folder_arrow")
+        self.btn_grid = sw.foot_action("Afficher le groupe dans la grille", self.show_in_grid, icon="photos")
+        # V4 : filtre par niveau (les doublons exacts ne se confondent plus avec de simples ressemblances)
+        self.level_var = tk.StringVar(value="Tous les groupes")
+        self.LEVELS = {"Tous les groupes": None, "Contenu identique": dupes.IDENTICAL,
+                       "Quasi-identiques": dupes.NEAR, "Photos proches": dupes.SIMILAR}
+        lv = ttk.Combobox(sw.actions, state="readonly", width=20, textvariable=self.level_var,
+                          values=list(self.LEVELS))
+        sw.place(lv, padx=(0, 0))
+        lv.bind("<<ComboboxSelected>>", lambda e: (lv.selection_clear(), self._fill()))
+        sw.label("Afficher")
+        body = tk.PanedWindow(sw.body, orient="horizontal", sashwidth=5, bg=COLORS["bg"], bd=0)
         body.pack(fill="both", expand=True, padx=SPACE_L, pady=SPACE_S)
         left = ttk.Frame(body, style="Panel.TFrame")
         cols = ("loc", "dims", "date", "size", "sim")
@@ -7549,12 +7688,27 @@ class DuplicatesWindow:
         self.info.pack(anchor="w", pady=(SPACE_S, 0))
         body.add(right, minsize=240)
         self.entries: dict[str, tuple] = {}
+        self.tree.bind("<<TreeviewSelect>>", self._on_select)
+        self._fill()
+        self._update_buttons()
+        self._poll()
+
+    def _fill(self) -> None:
+        """(Re)remplit la liste selon le niveau choisi ; les numéros de groupe restent ceux du rapport."""
+        app, report = self.app, self.report
+        self.tree.delete(*self.tree.get_children())
+        self.entries = {}
+        want = self.LEVELS.get(self.level_var.get())
         icon = {dupes.IDENTICAL: "copy", dupes.NEAR: "image_off", dupes.SIMILAR: "photos"}
+        shown = 0
         for gi, g in enumerate(report.groups):
+            if want is not None and g.level != want:
+                continue
+            shown += 1
             title = {dupes.IDENTICAL: "Contenu identique", dupes.NEAR: "Quasi-identiques (redimensionnée, recompressée…)",
                      dupes.SIMILAR: "Photos proches — même série possible, pas forcément des doublons"}[g.level]
             gid = self.tree.insert("", "end", iid=f"g{gi}", text=f" {title} · {len(g.entries)} fichiers",
-                                   values=("", "", "", "", g.similarity), tags=("group",), open=gi < 30,
+                                   values=("", "", "", "", g.similarity), tags=("group",), open=shown <= 30,
                                    image=app.icons.get(icon[g.level], 16, "accent"))
             for ei, e in enumerate(g.entries):
                 iid = f"g{gi}e{ei}"
@@ -7568,38 +7722,74 @@ class DuplicatesWindow:
                                          else f"{dupes.distance(e.phash, g.entries[0].phash)} bit(s) d'écart"),
                                  tags=() if exists else ("missing",))
                 self.entries[iid] = (gi, e)
-        if not report.groups:
-            self.tree.insert("", "end", text="Aucun doublon ni photo proche trouvé.")
-        self.tree.bind("<<TreeviewSelect>>", self._on_select)
-        self.win.bind("<Escape>", lambda e: self.win.destroy())
+        if not shown:
+            self.tree.insert("", "end", text="Aucun doublon ni photo proche trouvé." if not report.groups
+                             else "Aucun groupe de ce niveau.")
         self._update_buttons()
-        self._poll()
 
     def _selected_entries(self) -> list:
         return [self.entries[i][1] for i in self.tree.selection() if i in self.entries]
 
+    def _group_of_selection(self) -> Optional[int]:
+        for iid in self.tree.selection():
+            if iid in self.entries:
+                return self.entries[iid][0]
+            if iid.startswith("g") and iid[1:].isdigit():
+                return int(iid[1:])
+        return None
+
+    def _compare_pair(self) -> list:
+        """Les deux fichiers sélectionnés ; sinon les deux premiers du groupe de la sélection (V4)."""
+        sel = self._selected_entries()
+        if len(sel) == 2:
+            return sel
+        gi = self._group_of_selection()
+        if gi is not None and len(self.report.groups[gi].entries) >= 2 and len(sel) <= 1:
+            return list(self.report.groups[gi].entries[:2])
+        return []
+
     def _update_buttons(self) -> None:
         sel = self._selected_entries()
-        self.btn_cmp.state(["!disabled"] if len(sel) == 2 else ["disabled"])
+        self.btn_cmp.state(["!disabled"] if self._compare_pair() else ["disabled"])
         self.btn_copy.state(["!disabled"] if sel else ["disabled"])
+        self.btn_grid.state(["!disabled"] if self._group_of_selection() is not None else ["disabled"])
 
     def _on_select(self, _e=None) -> None:
         self._update_buttons()
         sel = self.tree.selection()
-        if not sel or sel[-1] not in self.entries:
+        if not sel:
             return
-        e = self.entries[sel[-1]][1]
-        self.info.config(text=f"{safe_text(e.path)}\n{format_size(e.size) if e.size else ''}"
-                              + (f"\nSHA-256 : {e.sha256[:16]}…" if e.sha256 else ""))
+        w, h = max(200, self.preview.winfo_width()), max(200, self.preview.winfo_height())
+        if sel[-1] in self.entries:
+            e = self.entries[sel[-1]][1]
+            self.info.config(text=f"{safe_text(e.path)}\n{format_size(e.size) if e.size else ''}"
+                                  + (f"\nSHA-256 : {e.sha256[:16]}…" if e.sha256 else ""))
+            paths, cols = [e.path], 1
+        else:
+            # V4 : groupe sélectionné → planche des fichiers du groupe, pour les comparer d'un coup d'œil
+            gi = self._group_of_selection()
+            if gi is None:
+                return
+            g = self.report.groups[gi]
+            paths = [e.path for e in g.entries[:6]]
+            cols = 1 if len(paths) == 1 else (2 if len(paths) <= 4 else 3)
+            more = len(g.entries) - len(paths)
+            self.info.config(text=f"Groupe {gi + 1} · {plural(len(g.entries), 'fichier')}"
+                                  + (f" (les {len(paths)} premiers ci-dessus, {more} de plus)" if more else "")
+                                  + ". Sélectionnez un fichier pour son chemin complet.")
+        rows = -(-len(paths) // cols)
+        cw, ch = (w - 16) // cols - px(6), (h - 16) // rows - px(6)
         self._thumb_req += 1
         no = self._thumb_req
-        w, h = max(200, self.preview.winfo_width()), max(200, self.preview.winfo_height())
 
         def work():
-            try:
-                self._res.put((no, load_pil_image(e.path, w - 16, h - 16), None))
-            except Exception as exc:
-                self._res.put((no, None, str(exc)))
+            imgs = []
+            for path in paths:
+                try:
+                    imgs.append(load_pil_image(path, max(40, cw), max(40, ch)))
+                except Exception as exc:
+                    imgs.append(str(exc))
+            self._res.put((no, imgs, cols))
         threading.Thread(target=work, daemon=True).start()
 
     def _poll(self) -> None:
@@ -7607,25 +7797,35 @@ class DuplicatesWindow:
             return
         try:
             while True:
-                no, img, err = self._res.get_nowait()
+                no, imgs, cols = self._res.get_nowait()
                 if no != self._thumb_req:
                     continue
                 self.preview.delete("all")
                 w, h = self.preview.winfo_width(), self.preview.winfo_height()
-                if img is None:
-                    self.preview.create_text(w // 2, h // 2, text=f"Aperçu impossible\n{err}", fill=COLORS["muted"],
-                                             justify="center", width=w - 20)
-                else:
-                    self._thumb = ImageTk.PhotoImage(img)
-                    self.preview.create_image(w // 2, h // 2, image=self._thumb)
+                rows = -(-len(imgs) // cols)
+                cw, ch = w // cols, h // rows
+                self._thumb = []
+                for k, img in enumerate(imgs):
+                    x, y = (k % cols) * cw + cw // 2, (k // cols) * ch + ch // 2
+                    if isinstance(img, str):
+                        self.preview.create_text(x, y, text=f"Aperçu impossible\n{img}", fill=COLORS["muted"],
+                                                 justify="center", width=cw - 20)
+                    else:
+                        tkimg = ImageTk.PhotoImage(img)
+                        self._thumb.append(tkimg)
+                        self.preview.create_image(x, y, image=tkimg)
+                        if cols > 1:
+                            self.preview.create_text(x - img.width // 2 + px(6), y - img.height // 2 + px(6),
+                                                     text=str(k + 1), anchor="nw", fill=COLORS["on_overlay"],
+                                                     font=self.app.font_badge)
         except queue.Empty:
             pass
         self.win.after(80, self._poll)
 
     def compare(self) -> None:
-        sel = self._selected_entries()
-        if len(sel) == 2:
-            CompareWindow(self.app, [(os.path.basename(e.path), e.path, e.key) for e in sel])
+        pair = self._compare_pair()
+        if pair:
+            CompareWindow(self.app, [(os.path.basename(e.path), e.path, e.key) for e in pair])
 
     def copy_selected(self) -> None:
         sel = self._selected_entries()
@@ -7636,10 +7836,9 @@ class DuplicatesWindow:
                              plural(len(photos), "fichier"), "", parent=self.win)
 
     def show_in_grid(self) -> None:
-        sel = self.tree.selection()
-        if not sel:
+        gi = self._group_of_selection()
+        if gi is None:
             return
-        gi = int(sel[0][1:].split("e")[0])
         keys = {e.key for e in self.report.groups[gi].entries}
         self.app.show_keys_in_grid(keys, f"Doublons : groupe {gi + 1}")
 
@@ -7665,30 +7864,30 @@ class CompareWindow:
         self._drag = None
         self._job = None
         self.res: "queue.Queue[tuple]" = queue.Queue()
-        self.win = tk.Toplevel(app.root)
-        self.win.title("Comparer — iphotor")
-        self.win.configure(bg=COLORS["panel"])
-        sw, sh = app.root.winfo_screenwidth(), app.root.winfo_screenheight()
-        self.win.geometry(f"{int(sw * 0.8)}x{int(sh * 0.82)}")
-        self.win.minsize(min(px(700), sw // 2), min(px(480), sh // 2))
-        bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_M, SPACE_S))
-        bar.pack(fill="x")
-        ttk.Radiobutton(bar, text="Côte à côte", value="side", variable=self.mode, style="Segment.Toolbutton",
+        # V4 : gabarit commun ; modes et zoom dans l'en-tête, aide dans le pied
+        sw0, sh0 = app.root.winfo_screenwidth(), app.root.winfo_screenheight()
+        self.sw = st = StudioWindow(app, "compare", "Comparer", "Comparer deux photos", "compare",
+                                    (round(sw0 * 0.8 / UI_SCALE), round(sh0 * 0.82 / UI_SCALE)), (700, 480),
+                                    subtitle="  ↔  ".join(safe_text(lbl) for lbl, _p, _k in self.items))
+        self.win = st.win
+        bar = st.actions
+        for text, cmd in (("Inverser", self.swap), ("100 %", self.actual), ("Ajuster", self.fit)):
+            st.place(ttk.Button(bar, text=text, style="Ghost.TButton", command=cmd), padx=(2, 0))
+        seg = ttk.Frame(bar, style="Panel.TFrame")
+        ttk.Radiobutton(seg, text="Côte à côte", value="side", variable=self.mode, style="Segment.Toolbutton",
                         command=self.render).pack(side="left")
-        ttk.Radiobutton(bar, text="Rideau", value="curtain", variable=self.mode, style="Segment.Toolbutton",
+        ttk.Radiobutton(seg, text="Rideau", value="curtain", variable=self.mode, style="Segment.Toolbutton",
                         command=self.render).pack(side="left", padx=(2, 0))
-        ttk.Button(bar, text="Ajuster", style="Ghost.TButton", command=self.fit).pack(side="left", padx=(SPACE_M, 0))
-        ttk.Button(bar, text="100 %", style="Ghost.TButton", command=self.actual).pack(side="left")
-        ttk.Button(bar, text="Inverser", style="Ghost.TButton", command=self.swap).pack(side="left")
-        ttk.Label(bar, text="Molette : zoom synchronisé · glisser : déplacer · rideau : glisser la séparation",
-                  style="Muted.TLabel").pack(side="right")
-        ttk.Separator(self.win, orient="horizontal").pack(fill="x")
-        self.table = ttk.Treeview(self.win, columns=("a", "b"), show="tree headings", height=12, style="Item.Treeview")
+        st.place(seg, padx=(0, SPACE_M))
+        st.footer("Molette : zoom synchronisé  ·  glisser : déplacer  ·  rideau : glisser la séparation  ·  "
+                  "en couleur : ce qui diffère entre les deux photos")
+        self.table = ttk.Treeview(st.body, columns=("a", "b"), show="tree headings", height=12,
+                                  style="Item.Treeview")
         self.table.heading("#0", text="", anchor="w")
         self.table.column("#0", width=px(170), stretch=False)
         self.table.pack(side="bottom", fill="x", padx=SPACE_L, pady=SPACE_S)
         self.table.tag_configure("diff", foreground=COLORS["accent"], font=app.font_bold)
-        self.area = ttk.Frame(self.win, style="Panel.TFrame")
+        self.area = ttk.Frame(st.body, style="Panel.TFrame")
         self.area.pack(fill="both", expand=True)
         self.canvases = [tk.Canvas(self.area, bg=COLORS["viewer_bg"], highlightthickness=0) for _ in range(2)]
         for cv in self.canvases:
@@ -8012,6 +8211,9 @@ class GeoWindow:
         self.sel_name = ""
         self.k = min(2.0, max(1.0, UI_SCALE))          # agrandissement des tuiles (écrans HiDPI)
         self.ts = int(round(tilelib.TILE_SIZE * self.k))
+        # V4 : sur écran haute densité, tuiles nettes au choix (les 4 tuiles du zoom suivant assemblées puis
+        # ramenées à la taille d'affichage, au lieu d'une tuile 256 px agrandie) ; texte des cartes plus petit.
+        self.sharp = self.k >= 1.5 and bool(getattr(app.settings, "map_tiles_sharp", False))
         self.z = 3
         self.cx = self.cy = 0.0                         # centre de la vue, en pixels « monde » au zoom z
         self._tile_imgs: "dict[tuple, object]" = {}
@@ -8283,19 +8485,54 @@ class GeoWindow:
         self._tile_imgs.clear()
         self.redraw()
 
+    def set_sharp(self, on: bool) -> None:
+        """V4 : tuiles nettes (écrans haute densité), appliqué à la carte ouverte."""
+        self.sharp = self.k >= 1.5 and bool(on)
+        self._tile_imgs.clear()
+        self.store.forget_pending()
+        self.redraw()
+
+    def _sharp_tile(self, z: int, x: int, y: int):
+        """V4 : tuile assemblée à partir des 4 tuiles du zoom z+1 (512 px), ou None si l'une manque
+        (elles sont alors demandées ; la tuile agrandie sert en attendant, si elle est en cache)."""
+        parts = tilelib.child_tiles(z, x, y)
+        paths = [self.store.cached(*k) for k in parts]
+        if not all(paths):
+            for k, pth in zip(parts, paths):
+                if not pth:
+                    self.store.request(*k)
+            return None
+        try:
+            ts0 = tilelib.TILE_SIZE
+            pil = Image.new("RGB", (2 * ts0, 2 * ts0))
+            for n, pth in enumerate(paths):
+                with Image.open(pth) as im:
+                    pil.paste(im.convert("RGB"), ((n % 2) * ts0, (n // 2) * ts0))
+            return pil.resize((self.ts, self.ts), Image.LANCZOS) if self.ts != 2 * ts0 else pil
+        except Exception:
+            return None
+
     def _tile_image(self, z: int, x: int, y: int):
-        key = (z, x, y)
+        sharp = self.sharp and z < tilelib.MAX_ZOOM
+        key = ("s", z, x, y) if sharp else (z, x, y)
         img = self._tile_imgs.get(key)
         if img is not None:
             return img
-        path = self.store.cached(z, x, y)
-        if not path:
+        pil = self._sharp_tile(z, x, y) if sharp else None
+        if pil is None and sharp:
+            key = (z, x, y)                     # en attendant les tuiles du zoom suivant
+            img = self._tile_imgs.get(key)
+            if img is not None:
+                return img
+        path = None if pil is not None else self.store.cached(z, x, y)
+        if pil is None and not path:
             return None
         try:
-            with Image.open(path) as im:
-                pil = im.convert("RGB")
-            if self.ts != tilelib.TILE_SIZE:
-                pil = pil.resize((self.ts, self.ts), Image.LANCZOS)
+            if pil is None:
+                with Image.open(path) as im:
+                    pil = im.convert("RGB")
+                if self.ts != tilelib.TILE_SIZE:
+                    pil = pil.resize((self.ts, self.ts), Image.LANCZOS)
             if self.muted_var.get():               # fond désaturé et éclairci : les tracés ressortent
                 pil = ImageEnhance.Brightness(ImageEnhance.Color(pil).enhance(0.3)).enhance(1.06)
             img = ImageTk.PhotoImage(pil, master=self.map)
@@ -8329,7 +8566,8 @@ class GeoWindow:
                     else:
                         m.create_rectangle(sx, sy, sx + ts, sy + ts, fill=COLORS["well"], outline=COLORS["card_border"],
                                            tags=("tile",))
-                        self.store.request(z, tx % n, ty)
+                        if not (self.sharp and z < tilelib.MAX_ZOOM):   # mode net : tuiles z+1 déjà demandées
+                            self.store.request(z, tx % n, ty)
         else:
             self._draw_graticule(w, h)
         self._draw_focus()
@@ -9111,7 +9349,7 @@ class GeoWindow:
         try:
             while True:
                 z, _x, _y = self.store.done.get_nowait()
-                got = got or z == self.z
+                got = got or z == self.z or (self.sharp and z == self.z + 1)
         except queue.Empty:
             pass
         if got and self._drag is None:
@@ -10790,6 +11028,26 @@ class SettingsWindow:
         self.check("Fond de carte atténué (les tracés ressortent mieux)", self.muted_var, lambda: self._map("muted"))
         ttk.Label(body, text="Sans fond de carte, iphotor ne se connecte jamais à Internet.", style="Small.TLabel",
                   wraplength=px(560), justify="left").pack(anchor="w", padx=(px(26), 0))
+        # V4 : netteté des tuiles sur écran haute densité, gestion du cache des tuiles
+        self.sharp_var = tk.BooleanVar(value=st.map_tiles_sharp)
+        hidpi = UI_SCALE >= 1.5
+        cb = ttk.Checkbutton(body, text="Tuiles nettes sur écran haute densité (texte des cartes plus petit)",
+                             variable=self.sharp_var, command=self._map_sharp)
+        cb.pack(anchor="w", pady=px(3))
+        if not hidpi:
+            cb.state(["disabled"])
+        ttk.Label(body, text=("Assemble les tuiles du zoom suivant au lieu d'agrandir les tuiles : image nette, "
+                              "quatre fois plus de tuiles téléchargées pour une même zone."
+                              if hidpi else "Sans effet sur cet écran (échelle d'affichage inférieure à 150 %)."),
+                  style="Small.TLabel", wraplength=px(560), justify="left").pack(anchor="w", padx=(px(26), 0))
+        row = self.row()
+        self.tiles_info = ttk.Label(row, text="Cache des tuiles : calcul…", style="Muted.TLabel")
+        self.tiles_info.pack(side="left")
+        ttk.Button(row, text="Vider le cache des tuiles…", command=self._clear_tiles).pack(side="right")
+        ttk.Label(body, text="Les tuiles ne sont jamais effacées automatiquement : les zones déjà vues restent "
+                             "consultables hors ligne. Vider le cache les fera télécharger de nouveau.",
+                  style="Small.TLabel", wraplength=px(560), justify="left").pack(anchor="w")
+        self._tiles_usage()
 
         self.section("Cache")
         self.check("Conserver les vignettes de toute la bibliothèque (consultation hors ligne)", a.offline_var,
@@ -10859,6 +11117,35 @@ class SettingsWindow:
                 geo._toggle_muted()
             else:
                 self._set("map_tiles_muted", bool(self.muted_var.get()))
+
+    TILES_DIR = os.path.join(CACHE_DIR, "tuiles")
+
+    def _tiles_usage(self) -> None:
+        def done(res, error):
+            if self.win.winfo_exists():
+                n, size = res if error is None else (0, 0)
+                self.tiles_info.config(text=f"Cache des tuiles : {format_count(n)} tuiles, {format_size(size)}")
+        self.app._run_background(lambda: tilelib.cache_usage(self.TILES_DIR), done)
+
+    def _clear_tiles(self) -> None:
+        if not messagebox.askyesno("Cache des tuiles",
+                                   "Vider le cache des tuiles de carte ?\n\nLes zones déjà vues ne seront plus "
+                                   "consultables hors ligne avant d'avoir été téléchargées de nouveau. Aucune photo "
+                                   "n'est concernée.", parent=self.win):
+            return
+        d = self.TILES_DIR
+        if os.path.basename(d) != "tuiles" or not storage.is_inside(d, CACHE_DIR):
+            return                               # garde-fou : seulement le dossier des tuiles d'iphotor
+        geo = getattr(self.app, "_map_win", None)
+        if geo is not None and geo.win.winfo_exists():
+            geo._tile_imgs.clear()
+        self.app._run_background(lambda: tilelib.clear_cache(d), lambda _r, _e: self._tiles_usage())
+
+    def _map_sharp(self) -> None:
+        self._set("map_tiles_sharp", bool(self.sharp_var.get()))
+        geo = getattr(self.app, "_map_win", None)
+        if geo is not None and geo.win.winfo_exists():
+            geo.set_sharp(bool(self.sharp_var.get()))
 
     def close(self) -> None:
         self.win.destroy()
@@ -11669,6 +11956,20 @@ class MainWindow:
         self.btn_back = ttk.Button(header, text="Retour", compound="left", style="TButton",
                                    image=ic.get("chev_left", 16, "text"), command=self.timeline_back)
         Tooltip(self.btn_back, "Revenir au niveau précédent de la chronologie")
+        # V4 : navigation dans la chronologie (période voisine, photos de la période affichée)
+        self.tl_nav = ttk.Frame(header, style="Header.TFrame")
+        self.btn_tl_prev = ttk.Button(self.tl_nav, text="‹", style="TButton", width=3,
+                                      command=lambda: self.timeline_step(-1))
+        self.btn_tl_prev.pack(side="left")
+        self.btn_tl_next = ttk.Button(self.tl_nav, text="›", style="TButton", width=3,
+                                      command=lambda: self.timeline_step(1))
+        self.btn_tl_next.pack(side="left", padx=(2, 0))
+        self.btn_tl_photos = ttk.Button(self.tl_nav, text="Voir les photos", style="TButton", compound="left",
+                                        image=ic.get("photos", 16), command=self.timeline_photos)
+        self.btn_tl_photos.pack(side="left", padx=(SPACE_S, 0))
+        self.tl_prev_tip = Tooltip(self.btn_tl_prev, "")
+        self.tl_next_tip = Tooltip(self.btn_tl_next, "")
+        Tooltip(self.btn_tl_photos, "Afficher toutes les photos de la période dans la grille")
         left = ttk.Frame(header, style="Header.TFrame")
         left.pack(side="left", fill="x", expand=True)
         self.header_left = left
@@ -16275,6 +16576,8 @@ class MainWindow:
             saved = self.collections.searches()
         except (sqlite3.Error, OSError, RuntimeError):
             return
+        # V4 (A6) : l'état ouvert / fermé survit à la reconstruction des deux rubriques
+        was_open = {iid: bool(t.item(iid, "open")) for iid in ("sec:smart", "sec:saved") if t.exists(iid)}
         for iid in ("sec:smart", "sec:saved"):
             if t.exists(iid):
                 t.delete(iid)
@@ -16282,14 +16585,15 @@ class MainWindow:
         pos = t.index(anchor) + 1 if t.exists(anchor) else 1
         if smart:
             t.insert("", pos, iid="sec:smart", text=" Albums intelligents", values=(format_count(len(smart)),),
-                     tags=("section",), image=self.icons.get("smart", 16, "accent"), open=True)
+                     tags=("section",), image=self.icons.get("smart", 16, "accent"), open=was_open.get("sec:smart", True))
             for a in smart:
                 t.insert("sec:smart", "end", iid=f"smart:{a.id}", text=" " + a.name, values=("",),
                          image=self.icons.get("smart", 16))
             pos += 1
         if saved:
             t.insert("", pos, iid="sec:saved", text=" Recherches enregistrées", values=(format_count(len(saved)),),
-                     tags=("section",), image=self.icons.get("search", 16, "accent"), open=False)
+                     tags=("section",), image=self.icons.get("search", 16, "accent"),
+                     open=was_open.get("sec:saved", False))
             for sid, name, _c in saved:
                 t.insert("sec:saved", "end", iid=f"saved:{sid}", text=" " + name, values=("",),
                          image=self.icons.get("search", 16))
@@ -16382,22 +16686,59 @@ class MainWindow:
             self.show_timeline("days", per.year, per.month)
         elif per.level == "day":
             self._tl_stack.append(v)
-            start, end = storage.unix_to_apple(per.start), storage.unix_to_apple(per.end)
-            title = f"Photos du {per.label}"
-            if self.mode == MODE_LIBRARY:
-                self.set_view(View("date", start=start, end=end, title=title))
-            else:
-                f = self.folder
-                f.only, f.subdir = None, None
-                f.date_range = (start, end)
-                f.range_title = title
-                f.refresh()
-                self.photos = f
-                self.set_view(self._folder_view())
+            self._open_range(per.start, per.end, f"Photos du {per.label}")
         elif per.level == "unknown":
             self._tl_stack.append(v)
             self.show_ids(self._tl_unknown, "Photos sans date exploitable", tree_iid="timeline")
         self._update_back()
+
+    def _open_range(self, start_unix: float, end_unix: float, title: str) -> None:
+        """Photos prises dans [start, end[ (bornes Unix), dans la grille."""
+        start, end = storage.unix_to_apple(start_unix), storage.unix_to_apple(end_unix)
+        if self.mode == MODE_LIBRARY:
+            self.set_view(View("date", start=start, end=end, title=title))
+        else:
+            f = self.folder
+            f.only, f.subdir = None, None
+            f.date_range = (start, end)
+            f.range_title = title
+            f.refresh()
+            self.photos = f
+            self.set_view(self._folder_view())
+
+    def timeline_step(self, step: int) -> None:
+        """V4 : année ou mois voisin ayant des photos, au même niveau de la chronologie."""
+        v = self.view
+        if v.kind != "timeline" or v.level == "years":
+            return
+        t = self._timeline_data()
+        if v.level == "months":
+            k = t.adjacent(v.year, step=step)
+            if k:
+                self.show_timeline("months", k[0], push=False)
+        else:
+            k = t.adjacent(v.year, v.month, step)
+            if k:
+                self.show_timeline("days", k[0], k[1], push=False)
+        self._update_back()
+
+    def timeline_photos(self) -> None:
+        """V4 : toutes les photos de l'année ou du mois affiché, sans descendre jusqu'au jour."""
+        v = self.view
+        if v.kind != "timeline" or v.level == "years":
+            return
+        month = v.month if v.level == "days" else None
+        start, end = tl._bounds(v.year, month)
+        title = (f"Photos de {v.year}" if month is None
+                 else f"Photos de {tl.MONTHS_FR[month - 1]} {v.year}")
+        self._tl_stack.append(v)
+        self._open_range(start, end, title)
+        self._update_back()
+
+    def _period_name(self, key: Optional[tuple]) -> str:
+        if not key:
+            return ""
+        return str(key[0]) if len(key) == 1 else f"{tl.MONTHS_FR[key[1] - 1].capitalize()} {key[0]}"
 
     def timeline_back(self) -> None:
         if not self._tl_stack:
@@ -16416,6 +16757,25 @@ class MainWindow:
             self.btn_back.pack(side="left", padx=(0, SPACE_M), anchor="n", before=self.header_left)
         elif not show and self.btn_back.winfo_ismapped():
             self.btn_back.pack_forget()
+        # V4 : navigation latérale et « Voir les photos » aux niveaux mois et jours
+        v = self.view
+        nav = v.kind == "timeline" and v.level in ("months", "days") and self.photos is not None
+        if nav:
+            t = self._timeline_data()
+            month = v.month if v.level == "days" else None
+            prev, nxt = t.adjacent(v.year, month, -1), t.adjacent(v.year, month, 1)
+            self.btn_tl_prev.state(["!disabled"] if prev else ["disabled"])
+            self.btn_tl_next.state(["!disabled"] if nxt else ["disabled"])
+            self.tl_prev_tip.text = f"Période précédente : {self._period_name(prev)}" if prev else "Aucune période avant"
+            self.tl_next_tip.text = f"Période suivante : {self._period_name(nxt)}" if nxt else "Aucune période après"
+            n = t.months.get((v.year, month), [0])[0] if month else t.years.get(v.year, [0])[0]
+            self.btn_tl_photos.configure(text=f"Voir les {format_count(n)} photos" if n > 1 else "Voir la photo")
+            if not self.tl_nav.winfo_manager():
+                self.tl_nav.pack(side="left", padx=(0, SPACE_M), anchor="n", before=self.header_left)
+            if self.btn_back.winfo_manager():      # toujours dans l'ordre : Retour, ‹ ›, Voir les photos
+                self.btn_back.pack_configure(before=self.tl_nav)
+        elif self.tl_nav.winfo_manager():
+            self.tl_nav.pack_forget()
 
     def _tree_current(self) -> str:
         t = {MODE_LIBRARY: self.tree, MODE_FOLDER: self.ftree}.get(self.mode, getattr(self, "ctree", self.tree))
@@ -16451,6 +16811,9 @@ class MainWindow:
         c.create_text(x + 14, ty, text=self._truncate(per.label, self.font_bold, self.tile_w - 28), anchor="nw",
                       fill=COLORS["faint"] if empty else COLORS["text"], font=self.font_bold, tags=(tag,))
         sub = ("Période sans photo" if per.level == "gap" else plural(per.count, "photo"))
+        if per.count and per.level in ("year", "month"):     # V4 : jours de prise de vue de la période
+            days = self._timeline_data().active_days(per.year, per.month if per.level == "month" else None)
+            sub = self._truncate(f"{sub} · {plural(days, 'jour')}", self.font_small, self.tile_w - 28)
         c.create_text(x + 14, ty + self.font_bold.metrics("linespace") + px(2), text=sub, anchor="nw",
                       fill=COLORS["muted"], font=self.font_small, tags=(tag,))
 

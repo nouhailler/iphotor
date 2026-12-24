@@ -22,6 +22,8 @@ echo "== Améliorations 2.1"
 python3 tests/test_gui_21.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|FAILED"
 echo "== Page d'accueil (2.5)"
 python3 tests/test_accueil.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^Ran|^OK|FAILED"
+echo "== Fermetures (V4, A19)"
+python3 tests/fermeture_gui.py 3 2>&1 | grep -E "ÉCHEC|RÉSULTAT"
 echo "== Cohérence de l'index (démo)"
 TMP=$(mktemp -d)
 python3 tests/fixtures.py "$TMP/src" > /dev/null
