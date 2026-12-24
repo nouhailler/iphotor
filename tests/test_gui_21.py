@@ -27,7 +27,11 @@ def run_all(h: Harness) -> None:
 
     # --- barre d'outils (2.4)
     tb = app.toolbar_buttons
-    h.check("barre d'outils : 13 boutons visibles", len(tb) == 13 and app.toolbar.winfo_ismapped(), list(tb))
+    # V3 (A14) : 11 commandes depuis la 2.15 (*Audit ▾* regroupe trois anciennes) ; liste exacte vérifiée
+    expected = ["search", "timeline", "map", "slideshow", "valbum", "basket", "apple", "stats", "audit", "export",
+                "about"]
+    h.check("barre d'outils : 11 boutons, ceux attendus", sorted(tb) == sorted(expected)
+            and app.toolbar.winfo_ismapped(), list(tb))
     h.check("barre d'outils : Infos Apple actif en mode bibliothèque", "disabled" not in tb["apple"].state())
     tb["stats"].invoke()
     h.wait(1.5)
@@ -35,7 +39,7 @@ def run_all(h: Harness) -> None:
     for w in h.toplevels("Statistiques"):
         w.destroy()
     app._toolbar_width = -999
-    app._layout_toolbar(900)
+    app._layout_toolbar(600)   # V3 (A3) : à 900 px les libellés courts des 11 commandes tiennent désormais
     h.check("barre d'outils étroite : icônes seules", str(tb["map"].cget("compound")) == "image")
     app._toolbar_width = -999
     app._layout_toolbar(1700)
@@ -230,7 +234,11 @@ def run_all(h: Harness) -> None:
     h.check("Photos 5+ : bibliothèque ouverte (expérimental)", app.total == 23, app.total)
     app.tree.item("sec:folders", open=True)
     h.wait(0.3)
-    names = {app.tree.item(i, "text").strip().split("   (")[0]: i for i in app.tree.get_children("sec:albums")}
+    def descendants(iid):     # V3 (A4) : « Italie » est rangé dans le dossier d'albums « Voyages » (2.6)
+        for c in app.tree.get_children(iid):
+            yield c
+            yield from descendants(c)
+    names = {app.tree.item(i, "text").strip().split("   (")[0]: i for i in descendants("sec:albums")}
     h.check("Photos 5+ : albums et favoris", "Italie" in names and "Favoris" in names, list(names))
     app.tree.selection_set(names.get("Italie", "all"))
     h.wait(2, lambda: len(app.tile_images) >= 4)
@@ -252,9 +260,9 @@ def run_all(h: Harness) -> None:
     got = {}
     orig = ip.GeoWindow.__init__
 
-    def spy(self, a, points, missing, from_library=0):
+    def spy(self, a, points, missing, from_library=0, **kw):     # V3 (A14) : focus, restrict depuis la 2.11
         got.update(points=points, extra=from_library)
-        orig(self, a, points, missing, from_library)
+        orig(self, a, points, missing, from_library, **kw)
     ip.GeoWindow.__init__ = spy
     try:
         app.open_map()

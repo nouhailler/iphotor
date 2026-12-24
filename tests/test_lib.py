@@ -437,9 +437,10 @@ class StatsExportTests(TmpCase):
         self.assertEqual(s["analysed"], 8)
         self.assertEqual(s["without_exif"], 1)
         self.assertAlmostEqual(s["gps_pct"], 25.0)
-        self.assertEqual(s["cameras"][0], ("Canon EOS 450D", 8))
-        self.assertEqual(dict(s["iso"])["101–200"], 1)
-        self.assertEqual(sum(c for _y, c in s["years"]), 10)
+        ch = s["charts"]          # V3 (A1) : format des statistiques depuis la 2.10 ; mêmes valeurs attendues
+        self.assertEqual((ch["cameras"][0]["label"], ch["cameras"][0]["value"]), ("Canon EOS 450D", 8))
+        self.assertEqual({r["label"]: r["value"] for r in ch["iso"]}["101–200"], 1)
+        self.assertEqual(sum(r["value"] for r in ch["years"]), 10)
         self.assertEqual(stats.format_bytes(1536), "1,5 Ko")
 
     def test_export_csv_json(self):

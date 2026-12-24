@@ -226,7 +226,7 @@ def run_all(h: Harness) -> None:
     h.check("statistiques : fenêtre affichée", bool(stats_win))
     s = app._stats_cache.get("value")
     h.check("statistiques : indicateurs cohérents", s and s["total"] == 148 and s["videos"] == 1
-            and s["analysed"] == 145 and s["gps"] > 0 and s["cameras"], s and (s["total"], s["videos"], s["analysed"]))
+            and s["analysed"] == 145 and s["gps"] > 0 and s["charts"]["cameras"], s and (s["total"], s["videos"], s["analysed"]))
     for w in stats_win:
         w.destroy()
     app.open_map()

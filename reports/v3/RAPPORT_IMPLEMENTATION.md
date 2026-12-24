@@ -332,3 +332,19 @@ Statistiques, doublons, comparaison, recherche avancée, chronologie et historiq
 les styles et les rôles de couleur du design system (étape 2) ; ils profitent des boîtes thémées et
 des barres de défilement horizontales. Leur disposition n'a pas été retravaillée à cette étape
 (sections de la recherche avancée, filtres repliables de la carte) : noté pour l'auteur.
+
+## Étape 7 — Consolidation (24/12/2026)
+
+- **Correctif après essai de l'auteur (étape 6)** : sur son écran HiDPI, les pastilles rondes de la
+  légende (« Sur les vignettes : ») chevauchaient leur texte, la légende réservant 26 px fixes. Les
+  pastilles rondes ont désormais un diamètre commun `MainWindow.badge_size()` (22 px logiques, à la
+  hauteur des pastilles de texte) et la légende mesure leur largeur réelle (`img.width()`). Inclus
+  dans le commit de l'étape 6.
+- **Tests** : suite d'interface lancée puis arrêtée à la demande de l'auteur ; tests périmés réparés
+  sans retirer de vérification ; tests sans interface tous réussis. Détail : `RAPPORT_TESTS.md`
+  § 2 quater.
+- **Matrice des fonctionnalités** : `MATRICE_FONCTIONNALITES.md`.
+- **Non faits** : captures « après » (l'outil reste prêt), mesure A22, confirmation d'A19.
+- **Lecture seule** : la V3 n'ajoute ni écriture dans les sources, ni suppression, ni accès réseau
+  (relecture des étapes 3 à 6 ; contrôle « LECTURE SEULE » de `regression_gui` réussi sur le code
+  de l'étape 6).

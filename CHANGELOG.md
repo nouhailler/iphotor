@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
-### V3 « Photo Library Studio » — étapes 1 à 6 (en cours, non publiées)
+### V3 « Photo Library Studio » — étapes 1 à 7 (non publiées)
 
 Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties). Détail dans
 `reports/v3/`.
@@ -75,13 +75,20 @@ Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 part
   des boîtes du système : mêmes textes, mêmes réponses, modales.
 - Nouvelle fenêtre **Réglages** (⚙ › *Réglages…*, *Édition › Réglages…*, **Ctrl+,**) : apparence,
   grille, mode dossier, visionneuse, diaporama, carte, cache ; les menus gardent leurs cases.
-- HiDPI : pastilles des vignettes et boutons de la visionneuse à l'échelle de l'écran.
+- HiDPI : pastilles des vignettes et boutons de la visionneuse à l'échelle de l'écran ; légende des
+  pastilles sans chevauchement.
+
+#### Tests (étape 7)
+- Tests périmés depuis les versions 2.10 à 2.15 réparés, sans retirer de vérification : format des
+  statistiques (`test_lib`, `test_gui_v2`), barre d'outils à 11 commandes et espion de la carte
+  (`test_gui_21`), album dans un dossier d'albums, pagination choisie explicitement (`regression_gui`).
+- `reports/v3/MATRICE_FONCTIONNALITES.md` : chaque fonction, avant et après la V3, et sa vérification.
 
 #### Corrigé
 - Carte : barre de défilement horizontale claire en thème sombre (A15) ; case « Fond de carte »
   coupée à 1366 px (A16).
 - Erreur `main thread is not in main loop` possible à la fermeture (A19) : nettoyage mémoire fait par
-  le fil principal (correctif à confirmer par les tests de l'étape 7).
+  le fil principal (correctif non confirmé : à surveiller).
 - Accueil en thème sombre affiché aux couleurs du thème clair (titre illisible, capture absente)
   quand le thème avait changé pendant qu'il était caché.
 

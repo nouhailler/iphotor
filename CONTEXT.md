@@ -536,7 +536,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
-| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 6 faites (1 à 5 commitées), étape 7 (tests, captures, rapports finaux) à faire ; tests à la fin de l'étape 7 | § 8.9 |
+| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 7 faites (1 à 6 commitées) ; tests d'interface faits par l'auteur avec le paquet ; non publiée | § 8.9 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1160,9 +1160,15 @@ perte de fonction (cahier des charges en 13 parties, traduit dans
    enfants directs, reconnus par les bancs d'essai comme une `tk_messageBox`), fenêtre
    `SettingsWindow` (Ctrl+,, mêmes variables que les menus), A15 et A16 corrigées, A7 sauf les tuiles
    de la carte, A8 laissée (offline). Disposition des statistiques, doublons, recherche avancée,
-   chronologie non retravaillée. **Aucun test exécuté.**
-7. Consolidation : tests (anomalies A1, A3, A4, A12 à A14 à réparer sans affaiblir un test), captures
-   après, rapports finaux, README, CONTEXT, CHANGELOG.
+   chronologie non retravaillée. Légende des pastilles : largeur réelle des pastilles (22 px logiques,
+   `badge_size`), retour HiDPI de l'auteur. Commité (`615860c`).
+7. ✅ Consolidation (24/12) : suite d'interface lancée puis **arrêtée à la demande de l'auteur** (il
+   fait lui-même les tests d'interface avec le paquet) ; avant l'arrêt, mêmes résultats que la 2.17.0
+   (`regression_gui` 45/49 dont la lecture seule, `test_gui_v2` 38/39, `test_gui_21` 37/41, échecs
+   tous dus aux tests périmés) et boîtes thémées validées par les bancs d'essai. Tests périmés réparés
+   sans retirer de vérification (A1, A3, A4, A12, A13, A14) ; tests sans interface : tous OK
+   (`test_lib` 25/25). `reports/v3/MATRICE_FONCTIONNALITES.md` écrite. Non faits : captures
+   « après », mesure A22, confirmation d'A19, suites d'interface après réparation.
 
 Décisions de l'auteur (24/12) : thème sombre par défaut au premier lancement ; groupes du panneau en
 intitulés au même niveau ; captures et tests de référence au début de l'étape 2 ; un commit par étape,

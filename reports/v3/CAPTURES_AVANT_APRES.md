@@ -33,7 +33,7 @@ Chaque écran existe en thème clair et sombre (`_clair`, `_sombre`).
 | **Avant** | `captures/avant/` | 2.17.0 | `1366x768` (pris le 24/12 avant toute modification) ; `1920x1080` et `1920x1080-echelle150` (`IPHOTOR_SCALE=1.5`), refaits à l'étape 3 depuis une copie de travail temporaire de l'étiquette `v2.17.0` |
 | Étape 2 | `captures/etape2/` | design system branché | 1366x768 |
 | Étape 3 | `captures/etape3/` | écran principal | 1366x768, 1920x1080, 1920x1080-echelle150 |
-| Après | `captures/apres/` | à faire à l'étape 7 | mêmes tailles |
+| Après | `captures/apres/` | **non faites** : l'auteur a arrêté les tests d'interface à l'étape 7 et vérifie lui-même l'interface avec le paquet ; l'outil `outils/capturer_v3.py` reste prêt (`python3 reports/v3/outils/capturer_v3.py <série> <taille>`) | — |
 
 **Correction (étape 3).** Les séries « avant » annoncées à l'étape 2 en `1920x1080` et
 `2560x1600-hidpi` faisaient en réalité **1536 × 928 px** : l'écran virtuel Xwayland ne dépasse pas la

@@ -1,0 +1,17 @@
+== Compilation
+OK
+== Tests unitaires
+Ran 25 tests in 2.711s
+
+OK
+Ran 6 tests in 0.472s
+OK
+Ran 13 tests in 0.014s
+OK (skipped=1)
+Ran 8 tests in 0.013s
+OK
+== Bibliothèques Photos 5 à 10
+Ran 8 tests in 1.297s
+OK
+== Cohérence de l'index (démo)
+Résultat : cohérent ✔

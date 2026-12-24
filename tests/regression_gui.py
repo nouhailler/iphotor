@@ -50,7 +50,8 @@ sys.modules["iphotor_app"] = ip
 spec.loader.exec_module(ip)
 settings = ip.Settings()
 settings.copy_dest = DEST
-settings.save()
+settings.continuous = False   # V3 (A12) : ce parcours vérifie la pagination par 100 ; le défilement continu
+settings.save()               # est le réglage par défaut depuis la 2.15 (testé ailleurs)
 library = ip.LibraryManager(LIB)
 cache = ip.CacheManager(library)
 cache.ensure_dirs()

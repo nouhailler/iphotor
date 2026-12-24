@@ -111,6 +111,58 @@ de la palette de la visionneuse (calcul). Étape 4, vérifié seulement : compil
 `iphotorlib/accueil.py` et `tests/test_accueil.py`, et absence de nom inconnu dans le code ajouté.
 Vérifications ajoutées à `test_accueil.py` (5), **non lancées**.
 
+## 2 quater. Étape 7 (consolidation, 24/12/2026)
+
+### Suite d'interface lancée puis arrêtée
+
+La suite complète a été lancée sur le code des étapes 1 à 6 (écran virtuel Xwayland 1536 × 928),
+puis **arrêtée à la demande de l'auteur**, qui fait lui-même les tests d'interface avec le paquet. Avant
+l'arrêt (`tests/suite-etape7.log`, interrompu pendant `test_accueil`) :
+
+| Suite | 2.17.0 | Étapes 1 à 6 | Échecs |
+|---|---|---|---|
+| `regression_gui` | 45/49 | **45/49** | les 4 de A12 (pagination), rien d'autre ; « LECTURE SEULE : bibliothèque et dossier strictement inchangés » réussi |
+| `test_gui_v2` | 38/39, arrêt | **38/39, arrêt** | A13 (`KeyError 'cameras'`) |
+| `test_gui_21` | 37/41, arrêt | **37/41, arrêt** | A14 (13 boutons, espion de la carte), A3, A4 |
+| `test_accueil` | 31/31 | non terminé | — |
+
+Aucune régression sur ce qui a été exécuté. Les **boîtes de message thémées** (étape 6) ont été
+reconnues et validées par les bancs d'essai (`regression_gui` valide les boîtes « Copie terminée »),
+comme les boîtes d'origine.
+
+### Tests périmés réparés (sans retirer de vérification)
+
+| Anomalie | Test | Réparation |
+|---|---|---|
+| A1 | `test_lib.test_stats` | lit le format des statistiques de la 2.10 (`charts`) ; mêmes valeurs attendues (Canon EOS 450D : 8, ISO 101–200 : 1, 10 photos datées) |
+| A13 | `test_gui_v2` | idem (`s["charts"]["cameras"]`) : l'arrêt disparaît, les ~29 vérifications suivantes s'exécuteront |
+| A14 | `test_gui_21` | l'espion de `GeoWindow` accepte `focus` et `restrict` (2.11) ; « 13 boutons » remplacé par la **liste exacte** des 11 commandes (vérification plus stricte qu'un nombre) |
+| A3 | `test_gui_21` | « barre étroite : icônes seules » vérifiée à 600 px au lieu de 900 (à 900 px les libellés courts tiennent désormais : la barre a raison de les garder) |
+| A4 | `test_gui_21` | « Italie » cherché dans tous les niveaux d'*Albums* (il est dans le dossier d'albums *Voyages*) |
+| A12 | `regression_gui` | ce parcours de la 1.x choisit explicitement la pagination par 100 (`settings.continuous = False`) ; le défilement continu reste le défaut, vérifié ailleurs |
+
+### Tests sans interface (après les réparations)
+
+`tests/suite-etape7-sans-interface.log` :
+
+| Test | Résultat |
+|---|---|
+| Compilation (`iphotor.py`, `iphotorlib`, `tests`) | OK |
+| `test_lib` | **25/25** (24/25 avant : A1 réparée) |
+| `test_core` | 6/6 |
+| `test_osutil` | 13/13 (1 ignoré : Windows) |
+| `test_design` | 8/8 |
+| `test_photos_versions` | 8/8 |
+| `--verifier` (démo) | cohérent |
+
+### Non exécuté à l'étape 7 (tests d'interface faits par l'auteur)
+
+- Suites d'interface après les réparations (`regression_gui`, `test_gui_v2`, `test_gui_21`,
+  `test_accueil` avec ses 5 vérifications du tableau de bord) : à lancer par l'auteur
+  (`./tests/run_tests.sh`).
+- Captures « après » et mesure du temps de dessin de la grille (A22).
+- Confirmation du correctif d'A19 (erreur intermittente à la fermeture).
+
 ## 3. Tests ajoutés par la V3
 
 | Fichier | Tests | Résultat |

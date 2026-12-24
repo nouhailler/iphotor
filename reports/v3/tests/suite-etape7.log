@@ -1,0 +1,40 @@
+== Compilation
+== Tests unitaires
+Ran 25 tests in 2.767s
+
+FAILED (errors=1)
+Ran 6 tests in 0.486s
+OK
+Ran 13 tests in 0.013s
+OK (skipped=1)
+Ran 8 tests in 0.014s
+OK
+== Bibliothèques Photos 5 à 10
+Ran 8 tests in 1.330s
+OK
+== Non-régression (interface 1.x)
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b21cfc90>
+[vignettes hors ligne] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b21cfab0>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b21f6340>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b21cd990>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b21f4680>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b21f6b10>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b00c6f70>
+[vignette] 33 : cannot identify image file <_io.BytesIO object at 0x7f02b00c6020>
+ÉCHEC 100 photos par page, 2 pages  (148 / 1)
+ÉCHEC vignettes chargées en arrière-plan  (38)
+ÉCHEC page suivante
+ÉCHEC visionneuse : changement de page synchronisé
+RÉSULTAT : 45/49 vérifications réussies
+== Parcours utilisateurs V2
+ÉCHEC exception pendant les parcours  (Traceback (most recent call last):
+FAILED (failures=1)
+RÉSULTAT : 38/39 vérifications réussies
+== Améliorations 2.1
+ÉCHEC barre d'outils : 13 boutons visibles  (['search', 'timeline', 'map', 'slideshow', 'valbum', 'basket', 'apple', 'stats', 'audit', 'export', 'about'])
+ÉCHEC barre d'outils étroite : icônes seules
+ÉCHEC Photos 5+ : albums et favoris  (['Voyages', 'Favoris', 'Portraits'])
+ÉCHEC exception pendant les parcours  (Traceback (most recent call last):
+FAILED (failures=1)
+RÉSULTAT : 37/41 vérifications réussies
+== Page d'accueil (2.5)
