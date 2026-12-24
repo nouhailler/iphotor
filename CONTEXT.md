@@ -176,6 +176,10 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
      Installation, Problèmes connus, SHA-256) ;
   5. l'auteur installe (`sudo apt install ./dist/iphotor_X.Y.Z_all.deb`) et essaie ; la ligne
      « Notification … `_apt` … Permission non accordée » d'apt est sans conséquence.
+- **V3 « Photo Library Studio »** (depuis le 24/12/2026) : règles propres, fixées par le cahier des
+  charges de l'auteur — **aucun commit, push, paquet Debian ni release sans son accord explicite** ;
+  une étape à la fois (7 étapes), avec bilan et accord avant la suivante ; refonte graphique sans
+  perte de fonction ; rapports dans `reports/v3/`. Captures réelles : `reports/v3/outils/capturer_v3.py`.
 - Le mot « essayé » est réservé à ce que l'auteur a lui-même vérifié dans l'application ;
   « publié pour essai » veut dire construit et publié, sans essai.
 
@@ -391,6 +395,7 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── nuages         (2.9) base des nuages (nuages.sqlite3), découpage en mots, mots outils
 ├── tiles          (2.9.2) tuiles OpenStreetMap : Web Mercator, TileStore (2 fils, cache, échecs mis de côté)
 ├── lieux          (2.12) GeoNames : téléchargement, lieux.sqlite3, Gazetteer (ville la plus proche), pays en français
+├── design         (V3) Photo Library Studio Design System : palettes, typographie, espacements, rayons, contraste
 ├── accueil          contenu de la page d'accueil (textes, familles, formats, garanties) ; assets/ : captures
 ```
 
@@ -531,6 +536,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
+| 1 | **V3 « Photo Library Studio »** | — | étapes 1 et 2 faites (non commitées), étapes 3 à 7 à faire | § 8.9 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1102,6 +1108,45 @@ Tout ce qui a été demandé ou envisagé pendant les versions 2.7 à 2.17 et la
 | Mise à l'échelle HiDPI des dessins du canevas | 2.9.2 | tuiles, icônes de la barre d'outils et des pastilles, autres dessins en pixels restent à l'échelle 1 |
 | Écart de fuseau horaire des dates EXIF | 2.13 | les dates EXIF sont l'heure locale de l'appareil ; l'itinéraire d'un voyage entre fuseaux peut être mal ordonné |
 | Trace GPS réelle | 2.13 | l'itinéraire relie les photos à vol d'oiseau ; importer un fichier GPX serait une autre fonction |
+
+### 8.9 V3 « Photo Library Studio » (priorité 1, en cours)
+
+Demande de l'auteur du 24/12/2026 : refonte graphique et ergonomique complète, ambiance sombre, sans
+perte de fonction (cahier des charges en 13 parties, traduit dans
+`reports/v3/CAHIER_DES_CHARGES_V3.md`). Tout le suivi est dans `reports/v3/` :
+
+| Document | Contenu |
+|---|---|
+| `ETAT_INITIAL.md` | version, dépôt, tests, dépendances, paquets, anomalies préexistantes |
+| `AUDIT_FONCTIONNEL.md` | chaque fonction classée (vérifiée / non vérifiée / partielle / simulée / absente) |
+| `AUDIT_DESIGN.md` | disposition, composants, couleurs, polices, contraintes Tkinter, conflits possibles |
+| `DESIGN_SYSTEM.md` | jetons et composants de *Photo Library Studio* |
+| `CAHIER_DES_CHARGES_V3.md` | étapes 2 à 7, nouvelles fonctions, critères, risques, décisions |
+| `RAPPORT_IMPLEMENTATION.md` | ce qui a été fait, étape par étape |
+| `RAPPORT_TESTS.md` | suite de référence (2.17.0) et suites après chaque étape |
+| `CAPTURES_AVANT_APRES.md` | captures réelles avant / pendant / après |
+| `ANOMALIES_RESTANTES.md` | A1 à A17, état et étape prévue |
+
+Étapes :
+1. ✅ Audit (24/12).
+2. ✅ Design system (24/12) : `iphotorlib/design.py`, thème sombre « Studio » par défaut au premier
+   lancement, échelle typographique sans 8 pt, marges HiDPI, 66 couleurs en dur remplacées, info-bulles,
+   correction de l'accueil sombre (A11), `tests/test_design.py`, `fonts-inter` recommandé.
+   **Non commité** (accord de l'auteur attendu).
+3. Écran principal : barre supérieure (indicateur de source, réglages), panneau gauche groupé
+   (EXPLORER, ORGANISATION, EMPLACEMENTS, COLLECTIONS, ANALYSE, CARTOGRAPHIE : intitulés au même
+   niveau, iid inchangés), repli du panneau, barre d'outils contextuelle, grille (en-têtes de période,
+   survol, sélection), barre d'état complète.
+4. Accueil en tableau de bord (photo réelle, compteurs, accès rapides, récentes, sources).
+5. Visionneuse immersive, panneau EXIF escamotable.
+6. Modules secondaires (statistiques, carte, doublons, comparaison, recherche avancée, chronologie,
+   historiques), dialogues thémés à la place des `messagebox`, fenêtre *Réglages*.
+7. Consolidation : tests (anomalies A1, A3, A4, A12 à A14 à réparer sans affaiblir un test), captures
+   après, rapports finaux, README, CONTEXT, CHANGELOG.
+
+Décisions de l'auteur (24/12) : thème sombre par défaut au premier lancement ; groupes du panneau en
+intitulés au même niveau ; captures et tests de référence au début de l'étape 2 ; un commit par étape,
+sur accord.
 
 ## 9. Pistes pour les versions suivantes
 

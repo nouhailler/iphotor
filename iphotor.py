@@ -137,6 +137,7 @@ try:
     from iphotorlib import nuages as nuageslib  # noqa: E402
     from iphotorlib import tiles as tilelib  # noqa: E402
     from iphotorlib import lieux as lieuxlib  # noqa: E402
+    from iphotorlib import design as ds  # noqa: E402   V3 : Photo Library Studio Design System
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
     sys.stderr.write("iphotor : le dossier « iphotorlib » est introuvable (il doit se trouver à côté de "
@@ -1217,7 +1218,7 @@ class Settings:
         self.copy_dest: str = ""
         self.copy_original: bool = False
         self.copy_open: bool = False
-        self.theme: str = "light"
+        self.theme: str = ds.DEFAULT_THEME     # V3 : thème sombre au premier lancement
         self.recent_folders: list[str] = []
         self.folder_favorites: list[str] = []
         self.folder_watch: bool = False
@@ -1257,7 +1258,7 @@ class Settings:
             self.copy_original = bool(data.get("copy_original", False))
             self.copy_open = bool(data.get("copy_open", False))
             theme = _as_str(data.get("theme"))
-            self.theme = theme if theme in ("light", "dark") else "light"
+            self.theme = theme if theme in ds.THEMES else ds.DEFAULT_THEME
             self.recent_folders = [_as_str(p) for p in data.get("recent_folders", []) if p][:12]
             self.folder_favorites = [_as_str(p) for p in data.get("folder_favorites", []) if p]
             self.folder_watch = bool(data.get("folder_watch", False))
@@ -3280,46 +3281,18 @@ class CopyTask:
 # (boutons, champs, cases à cocher, barres de défilement) sont dessinés localement
 # avec Pillow : aucune ressource externe, aucun accès réseau.
 
-PALETTES = {
-    "light": {
-        "bg": "#F5F6F8", "panel": "#FFFFFF", "footer": "#F8F9FB", "header": "#F5F6F8",
-        "card": "#FFFFFF", "card_border": "#E3E6EB", "card_hover_border": "#BCD0EE",
-        "well": "#EEF0F3", "placeholder": "#E2E5EA",
-        "text": "#202631", "muted": "#646F7F", "faint": "#A6AEBA",
-        "accent": "#3978D5", "accent_fill": "#3978D5", "accent_hover": "#2F6AC4",
-        "accent_pressed": "#2759A8", "accent_soft": "#E1EBFA", "accent_soft_text": "#1D54A3",
-        "on_accent": "#FFFFFF", "secondary": "#5D6D85",
-        "separator": "#E3E6EB", "field": "#F1F3F6", "field_border": "#DADEE5",
-        "button": "#FFFFFF", "button_border": "#D5DAE1", "button_hover": "#F2F4F7",
-        "button_pressed": "#E5E9EF", "ghost_hover": "#EDF0F4", "ghost_pressed": "#E1E6ED",
-        "scroll_thumb": "#CAD0D8", "scroll_thumb_hover": "#A8B0BC", "row_hover": "#F3F5F8",
-        "favorite": "#DE3F5C", "missing": "#CF3F3B", "video": "#D97F16", "star": "#F0AE1A",
-        "success": "#2B8F5A", "viewer_bg": "#1D2026", "viewer_text": "#C7CFDA", "shadow": "#22304A",
-    },
-    "dark": {
-        "bg": "#171A21", "panel": "#202530", "footer": "#1C2029", "header": "#171A21",
-        "card": "#272E3A", "card_border": "#2E3644", "card_hover_border": "#4A6A9C",
-        "well": "#1E232C", "placeholder": "#2C3340",
-        "text": "#EDF1F7", "muted": "#A0AABA", "faint": "#6C7789",
-        "accent": "#6AA6FF", "accent_fill": "#3370CF", "accent_hover": "#3D7BDA",
-        "accent_pressed": "#2D63B6", "accent_soft": "#253957", "accent_soft_text": "#D2E3FF",
-        "on_accent": "#FFFFFF", "secondary": "#93A3BC",
-        "separator": "#2D3440", "field": "#181C24", "field_border": "#353D4B",
-        "button": "#2A313D", "button_border": "#384150", "button_hover": "#323A48",
-        "button_pressed": "#3A4352", "ghost_hover": "#2B323E", "ghost_pressed": "#343C4A",
-        "scroll_thumb": "#3D4656", "scroll_thumb_hover": "#536074", "row_hover": "#262C38",
-        "favorite": "#FF6B86", "missing": "#F06A64", "video": "#F2A145", "star": "#F7C445",
-        "success": "#5BC48A", "viewer_bg": "#111318", "viewer_text": "#C7CFDA", "shadow": "#000000",
-    },
-}
-THEMES = ("light", "dark")
-COLORS: dict[str, str] = dict(PALETTES["light"])
+# V3 : les palettes viennent du Photo Library Studio Design System (iphotorlib/design.py). Les noms
+# de rôles 2.x sont conservés ; COLORS reste la palette courante, modifiée en place.
+PALETTES = {name: dict(pal) for name, pal in ds.PALETTES.items()}
+THEMES = ds.THEMES
+COLORS: dict[str, str] = dict(PALETTES[ds.DEFAULT_THEME])
 
 # Polices système courantes sous Debian, par ordre de préférence.
-FONT_FAMILIES = ("Inter", "Segoe UI", "Cantarell", "Noto Sans", "Ubuntu", "Open Sans", "DejaVu Sans", "Liberation Sans")
+FONT_FAMILIES = ds.FONT_FAMILIES
 
 # Espacements (px) : une seule échelle pour toute l'interface.
-SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL = 4, 8, 12, 16, 24
+# V3 : mises à l'échelle HiDPI par setup_fonts (px()), avant la construction de l'interface.
+SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL = (ds.SPACE[k] for k in ("xs", "s", "m", "l", "xl"))
 
 
 def _rgb(color: str) -> tuple[int, int, int]:
@@ -3862,55 +3835,55 @@ class Theme:
         }
         for name, (bg, fg, font) in labels.items():
             st.configure(name, background=c[bg], foreground=c[fg], font=f[font])
-        st.configure("Chip.TLabel", padding=(8, 2))
+        st.configure("Chip.TLabel", padding=(px(8), px(2)))
         for name in ("TButton", "Accent.TButton", "Ghost.TButton", "Icon.TButton"):
             st.configure(name, font=f["base"], anchor="center", relief="flat", borderwidth=0)
-        st.configure("TButton", foreground=c["text"], padding=(12, 3))
-        st.configure("Accent.TButton", foreground=c["on_accent"], padding=(14, 3), font=f["bold"])
+        st.configure("TButton", foreground=c["text"], padding=(px(12), px(3)))
+        st.configure("Accent.TButton", foreground=c["on_accent"], padding=(px(14), px(3)), font=f["bold"])
         st.map("Accent.TButton", foreground=[("disabled", mix(c["on_accent"], c["panel"], 0.25))])
-        st.configure("AccentIcon.TButton", padding=(8, 3), width=0)
+        st.configure("AccentIcon.TButton", padding=(px(8), px(3)), width=0)
         st.configure("TButton", width=-9)
         st.configure("Accent.TButton", width=-9)
-        st.configure("Ghost.TButton", foreground=c["text"], padding=(8, 4), width=0)
-        st.configure("Icon.TButton", foreground=c["text"], padding=(5, 4), width=0)
+        st.configure("Ghost.TButton", foreground=c["text"], padding=(px(8), px(4)), width=0)
+        st.configure("Icon.TButton", foreground=c["text"], padding=(px(5), px(4)), width=0)
         st.map("TButton", foreground=[("disabled", c["faint"])])
         st.map("Ghost.TButton", foreground=[("disabled", c["faint"])])
         st.map("Icon.TButton", foreground=[("disabled", c["faint"])])
-        st.configure("Tool.TButton", font=f["small"], foreground=c["secondary"], padding=(7, 3, 7, 2), width=0,
+        st.configure("Tool.TButton", font=f["small"], foreground=c["secondary"], padding=(px(7), px(3), px(7), px(2)), width=0,
                      relief="flat", borderwidth=0, anchor="center")
-        st.configure("ToolIcon.TButton", font=f["base"], foreground=c["text"], padding=(7, 5), width=0,
+        st.configure("ToolIcon.TButton", font=f["base"], foreground=c["text"], padding=(px(7), px(5)), width=0,
                      relief="flat", borderwidth=0)
         st.map("Tool.TButton", foreground=[("disabled", c["faint"]), ("active", c["text"])])
         st.map("ToolIcon.TButton", foreground=[("disabled", c["faint"])])
-        st.configure("Segment.TFrame", padding=3)
-        st.configure("Segment.Toolbutton", foreground=c["muted"], padding=(10, 2), font=f["base"], anchor="center",
+        st.configure("Segment.TFrame", padding=px(3))
+        st.configure("Segment.Toolbutton", foreground=c["muted"], padding=(px(10), px(2)), font=f["base"], anchor="center",
                      width=0)
         st.map("Segment.Toolbutton", foreground=[("selected", c["text"]), ("active", c["text"])],
                font=[("selected", f["bold"])])
-        st.configure("Search.TFrame", padding=(8, 1, 3, 1))
-        st.configure("SearchFocus.TFrame", padding=(8, 1, 3, 1))
-        st.configure("Search.TEntry", fieldbackground=c["field"], foreground=c["text"], padding=(4, 4),
+        st.configure("Search.TFrame", padding=(px(8), px(1), px(3), px(1)))
+        st.configure("SearchFocus.TFrame", padding=(px(8), px(1), px(3), px(1)))
+        st.configure("Search.TEntry", fieldbackground=c["field"], foreground=c["text"], padding=(px(4), px(4)),
                      insertcolor=c["text"], insertwidth=1, bordercolor=c["field"], lightcolor=c["field"],
                      darkcolor=c["field"])
         st.map("Search.TEntry", fieldbackground=[("focus", c["panel"])], bordercolor=[("focus", c["panel"])],
                lightcolor=[("focus", c["panel"])], darkcolor=[("focus", c["panel"])])
         st.configure("SearchIcon.TLabel", background=c["field"], foreground=c["muted"])
         st.configure("SearchIconFocus.TLabel", background=c["panel"], foreground=c["muted"])
-        st.configure("SearchClear.TButton", padding=(4, 3))
+        st.configure("SearchClear.TButton", padding=(px(4), px(3)))
         st.layout("SearchClear.TButton", [("Button.padding", {"sticky": "nsew", "children": [
             ("Button.label", {"sticky": "nsew"})]})])
         st.configure("SearchClear.TButton", background=c["field"])
         st.map("SearchClear.TButton", background=[("active", c["ghost_hover"])])
-        st.configure("SearchClearFocus.TButton", padding=(4, 3), background=c["panel"])
+        st.configure("SearchClearFocus.TButton", padding=(px(4), px(3)), background=c["panel"])
         st.layout("SearchClearFocus.TButton", st.layout("SearchClear.TButton"))
         st.map("SearchClearFocus.TButton", background=[("active", c["ghost_hover"])])
-        st.configure("TEntry", fieldbackground=c["panel"], foreground=c["text"], padding=(8, 5),
+        st.configure("TEntry", fieldbackground=c["panel"], foreground=c["text"], padding=(px(8), px(5)),
                      bordercolor=c["field_border"], lightcolor=c["field_border"], darkcolor=c["field_border"])
         st.map("TEntry", bordercolor=[("focus", c["accent"])], lightcolor=[("focus", c["accent"])],
                darkcolor=[("focus", c["accent"])])
         st.configure("TCombobox", fieldbackground=c["button"], background=c["button"], foreground=c["text"],
                      bordercolor=c["button_border"], lightcolor=c["button"], darkcolor=c["button"],
-                     arrowcolor=c["muted"], arrowsize=12, padding=(8, 4))
+                     arrowcolor=c["muted"], arrowsize=12, padding=(px(8), px(4)))
         st.map("TCombobox", fieldbackground=[("readonly", c["button"])], foreground=[("readonly", c["text"])],
                background=[("active", c["button_hover"]), ("readonly", c["button"])],
                bordercolor=[("focus", c["accent"])], selectbackground=[("readonly", c["button"])],
@@ -3922,17 +3895,17 @@ class Theme:
         self.root.option_add("*TCombobox*Listbox.font", f["base"])
         self.root.option_add("*TCombobox*Listbox.borderWidth", 0)
         for name in ("TCheckbutton", "TRadiobutton"):
-            st.configure(name, background=c["panel"], foreground=c["text"], padding=(0, 3), font=f["base"])
+            st.configure(name, background=c["panel"], foreground=c["text"], padding=(px(0), px(3)), font=f["base"])
             st.map(name, background=[("active", c["panel"])], foreground=[("disabled", c["faint"])])
         st.configure("Treeview", background=c["panel"], fieldbackground=c["panel"], foreground=c["text"],
                      rowheight=px(28), borderwidth=0, relief="flat", font=f["base"], indent=px(16))
         st.map("Treeview", background=[("selected", c["accent_soft"])],
                foreground=[("selected", c["accent_soft_text"])])
         st.configure("Treeview.Heading", background=c["footer"], foreground=c["muted"], relief="flat",
-                     borderwidth=0, font=f["small_bold"], padding=(8, 5))
+                     borderwidth=0, font=f["small_bold"], padding=(px(8), px(5)))
         st.map("Treeview.Heading", background=[("active", c["button_hover"])])
         st.configure("Sidebar.Treeview", background=c["panel"], fieldbackground=c["panel"], rowheight=px(30),
-                     indent=px(14), padding=(6, 4))
+                     indent=px(14), padding=(px(6), px(4)))
         st.configure("Item.Treeview", rowheight=px(26))
         st.layout("Sidebar.Treeview", [("Treeview.field", {"sticky": "nswe", "border": "0", "children": [
             ("Treeview.padding", {"sticky": "nswe", "children": [("Treeview.treearea", {"sticky": "nswe"})]})]})])
@@ -4105,25 +4078,23 @@ def apply_ui_scale(root) -> None:
 
 def setup_fonts(root) -> dict:
     """Polices de l'application : une seule famille système, hiérarchie par taille et graisse."""
-    global UI_SCALE
+    global UI_SCALE, SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL
     fam = pick_font_family(root)
     UI_SCALE = measure_ui_scale(root, fam)
     apply_ui_scale(root)
-    for name, size, weight in (("TkDefaultFont", 10, "normal"), ("TkTextFont", 10, "normal"),
-                               ("TkMenuFont", 10, "normal"), ("TkHeadingFont", 10, "bold"),
-                               ("TkCaptionFont", 11, "bold"), ("TkTooltipFont", 9, "normal"),
-                               ("TkSmallCaptionFont", 9, "normal"), ("TkIconFont", 10, "normal")):
+    # V3 : l'échelle d'espacement suit l'écran (les marges restaient en pixels bruts en HiDPI)
+    SPACE_XS, SPACE_S, SPACE_M, SPACE_L, SPACE_XL = (px(ds.SPACE[k]) for k in ("xs", "s", "m", "l", "xl"))
+    for name, size, weight in ds.TK_NAMED_FONTS:
         try:
             tkfont.nametofont(name).configure(family=fam, size=size, weight=weight)
         except tk.TclError:
             pass
     base = tkfont.nametofont("TkDefaultFont")
     mk = lambda size, weight="normal": tkfont.Font(root=root, family=fam, size=size, weight=weight)
-    return {
-        "family": fam, "base": base, "small": mk(9), "small_bold": mk(9, "bold"), "bold": mk(10, "bold"),
-        "caption": mk(8, "bold"), "title": mk(13, "bold"), "brand": mk(13, "bold"), "h1": mk(16, "bold"),
-        "big": mk(12), "badge": mk(8, "bold"),
-    }
+    fonts = {"family": fam, "base": base}
+    for key, (size, weight) in ds.TYPE_SCALE.items():      # V3 : échelle typographique du design system
+        fonts[key] = mk(size, weight)
+    return fonts
 
 
 class Tooltip:
@@ -4148,9 +4119,9 @@ class Tooltip:
         y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
         tip = tk.Toplevel(self.widget)
         tip.wm_overrideredirect(True)
-        tip.configure(bg=COLORS["text"])
-        tk.Label(tip, text=self.text, bg=COLORS["text"], fg=COLORS["panel"], padx=8, pady=3,
-                 font=tkfont.nametofont("TkTooltipFont")).pack()
+        tip.configure(bg=COLORS["border"])            # V3 : bulle sur surface, liseré
+        tk.Label(tip, text=self.text, bg=COLORS["surface"], fg=COLORS["text"], padx=px(8), pady=px(4),
+                 font=tkfont.nametofont("TkTooltipFont")).pack(padx=1, pady=1)
         tip.update_idletasks()
         tip.geometry(f"+{x - tip.winfo_width() // 2}+{y}")
         self._tip = tip
@@ -4512,7 +4483,7 @@ class PhotoViewer:
     def _message(self, text: str, color: Optional[str] = None, error: bool = False) -> None:
         self.canvas.delete("all")
         w, h = max(self.canvas.winfo_width(), 100), max(self.canvas.winfo_height(), 100)
-        icon = self.app.icons.get("image_off" if error else "photos", 48, "#6E7887")
+        icon = self.app.icons.get("image_off" if error else "photos", 48, COLORS["faint"])
         self.canvas.create_image(w // 2, h // 2 - 44, image=icon)
         self.canvas.create_text(w // 2, h // 2 + 14, text=text, fill=color or COLORS["viewer_text"],
                                 font=self.app.font_big, justify="center", width=w - 80, anchor="n")
@@ -4763,7 +4734,7 @@ class PhotoViewer:
             w = self.app.font_small.measure(label) + px(20)
             hz = max(px(24), self.app.font_small.metrics("linespace") + px(6))
             self.canvas.create_image(cw - pad, pad, image=self.app.pill_image(w, hz), anchor="ne")
-            self.canvas.create_text(cw - pad - w // 2, pad + hz // 2, text=label, fill="#FFFFFF",
+            self.canvas.create_text(cw - pad - w // 2, pad + hz // 2, text=label, fill=COLORS["on_overlay"],
                                     font=self.app.font_small)
         note = getattr(self, "note", "")
         if note:
@@ -4777,7 +4748,7 @@ class PhotoViewer:
                 self.canvas.create_image(x, ch - pad - hn // 2, image=self.app.icons.get("play", px(12), "white"),
                                          anchor="w")
                 x += px(16)
-            self.canvas.create_text(x, ch - pad - hn // 2, text=note, fill="#FFFFFF", anchor="w", font=font)
+            self.canvas.create_text(x, ch - pad - hn // 2, text=note, fill=COLORS["on_overlay"], anchor="w", font=font)
         self._draw_nav(cw, ch)
         if self.photo is not None and self.photo.is_video and not self.zoom:
             self.canvas.create_image(cw // 2, ch // 2, image=self.app.play_overlay(), tags=("play",))
@@ -7427,7 +7398,7 @@ class CompareWindow:
         else:
             self.tk[i] = ImageTk.PhotoImage(self._view(img, cv))
             cv.create_image(cw // 2, ch // 2, image=self.tk[i])
-        cv.create_text(12, 12, text=self.items[i][0], anchor="nw", fill="#FFFFFF", font=self.app.font_bold)
+        cv.create_text(12, 12, text=self.items[i][0], anchor="nw", fill=COLORS["on_overlay"], font=self.app.font_bold)
 
     def _draw_curtain(self, cv) -> None:
         cw, ch = cv.winfo_width(), cv.winfo_height()
@@ -7443,9 +7414,9 @@ class CompareWindow:
         self.tk[0] = ImageTk.PhotoImage(comp)
         x0 = (cw - a.width) // 2
         cv.create_image(cw // 2, ch // 2, image=self.tk[0])
-        cv.create_line(x0 + cut, 0, x0 + cut, ch, fill="#FFFFFF", width=2)
-        cv.create_text(x0 + cut - 10, 14, text=self.items[0][0], anchor="ne", fill="#FFFFFF", font=self.app.font_bold)
-        cv.create_text(x0 + cut + 10, 14, text=self.items[1][0], anchor="nw", fill="#FFFFFF", font=self.app.font_bold)
+        cv.create_line(x0 + cut, 0, x0 + cut, ch, fill=COLORS["on_overlay"], width=2)
+        cv.create_text(x0 + cut - 10, 14, text=self.items[0][0], anchor="ne", fill=COLORS["on_overlay"], font=self.app.font_bold)
+        cv.create_text(x0 + cut + 10, 14, text=self.items[1][0], anchor="nw", fill=COLORS["on_overlay"], font=self.app.font_bold)
 
 
 class ThumbFeeder:
@@ -7526,7 +7497,7 @@ class GeoWindow:
              (10.0, "10 km"), (25.0, "25 km"), (50.0, "50 km")]
     DAYS = [(1, "± 1 jour"), (3, "± 3 jours"), (7, "± 7 jours"), (15, "± 15 jours"), (31, "± 1 mois"),
             (92, "± 3 mois"), (366, "± 1 an"), (0, "toutes les années")]
-    YEAR_STOPS = ("#3B4CC0", "#2A9D8F", "#E9C46A", "#E76F51", "#9D0208")
+    YEAR_STOPS = ds.YEAR_STOPS
 
     def __init__(self, app: "MainWindow", points: list, missing: int, from_library: int = 0,
                  focus: Optional[dict] = None, restrict: Optional[tuple] = None):
@@ -7904,8 +7875,8 @@ class GeoWindow:
             text = tilelib.ATTRIBUTION
             tw = self.app.font_small.measure(text) + px(12)
             th = self.app.font_small.metrics("linespace") + px(4)
-            m.create_rectangle(w - tw, h - th, w, h, fill="#FFFFFF", outline="", stipple="gray75")
-            m.create_text(w - px(6), h - px(2), text=text, anchor="se", fill="#333333", font=self.app.font_small)
+            m.create_rectangle(w - tw, h - th, w, h, fill=COLORS["map_card"], outline="", stipple="gray75")
+            m.create_text(w - px(6), h - px(2), text=text, anchor="se", fill=COLORS["map_attrib_text"], font=self.app.font_small)
         if self.tiles_var.get() and not self.store.online:
             msg = "Fond de carte indisponible (pas de connexion) : seules les zones déjà vues s'affichent."
             m.create_text(px(10), px(10), text=msg, anchor="nw", fill=COLORS["missing"], font=self.app.font_small)
@@ -7930,8 +7901,7 @@ class GeoWindow:
             m.create_text(3, y - 2, text=f"{lat:g}°", anchor="sw", fill=COLORS["faint"], font=self.app.font_badge)
             lat += step
 
-    GROUP_FILL = "#4A5A8C"      # ardoise / indigo : lisible sur le fond sans écraser la carte
-    SINGLE_FILL = "#2C3A55"
+    # V3 : couleurs des groupes dans le design system (COLORS["map_group"], COLORS["map_single"])
 
     def _group_radius(self, n: int) -> float:
         if n == 1:
@@ -7992,19 +7962,19 @@ class GeoWindow:
             if route_on:
                 days = Counter(self._day_of.get(id(p)) for p in pts)
                 di = days.most_common(1)[0][0]
-                fill = self._route_color(di) if di is not None else self.GROUP_FILL
+                fill = self._route_color(di) if di is not None else COLORS["map_group"]
             elif self.colors_var.get():
                 fill = self._year_color(pts)
             else:
-                fill = self.GROUP_FILL if nb > 1 else self.SINGLE_FILL
+                fill = COLORS["map_group"] if nb > 1 else COLORS["map_single"]
             if nb == 1:
-                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline="#FFFFFF", width=max(1, px(1.5)))
+                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline=COLORS["map_outline"], width=max(1, px(1.5)))
             else:
                 if sel:
-                    m.create_oval(sx - r - px(4), sy - r - px(4), sx + r + px(4), sy + r + px(4), outline="#111111",
+                    m.create_oval(sx - r - px(4), sy - r - px(4), sx + r + px(4), sy + r + px(4), outline=COLORS["map_place_ring"],
                                   width=max(2, px(2)))
-                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline="#FFFFFF", width=max(1, px(1.5)))
-                m.create_text(sx, sy, text=format_count(nb), fill="#FFFFFF", font=fb)
+                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=fill, outline=COLORS["map_outline"], width=max(1, px(1.5)))
+                m.create_text(sx, sy, text=format_count(nb), fill=COLORS["on_overlay"], font=fb)
             self.groups.append((sx, sy, max(r, px(7)), pts))
 
     # -- itinéraire (2.13, nettoyé en 2.14) -------------------------------------------------------------
@@ -8143,7 +8113,7 @@ class GeoWindow:
         chip("Tous", COLORS["card"], COLORS["text"], None)
         if len(self.route) <= self.CHIPS_MAX:
             for i, d in enumerate(self.route):
-                chip(f"J{d['n']} {d['day'][2]:02d}/{d['day'][1]:02d} · {len(d['pts'])}", self._route_color(i), "#FFFFFF", i)
+                chip(f"J{d['n']} {d['day'][2]:02d}/{d['day'][1]:02d} · {len(d['pts'])}", self._route_color(i), COLORS["on_overlay"], i)
         else:
             box = ttk.Combobox(self.chips, state="readonly", width=24,
                                values=[f"{d['label']} ({len(d['pts'])})" for d in self.route])
@@ -8203,7 +8173,7 @@ class GeoWindow:
             if not coords:
                 continue
             if prev_end is not None and self.day_only is None and inside(*prev_end) and inside(*coords[0]):
-                m.create_line(prev_end[0], prev_end[1], coords[0][0], coords[0][1], fill="#666666",
+                m.create_line(prev_end[0], prev_end[1], coords[0][0], coords[0][1], fill=COLORS["map_route_off"],
                               width=max(1, px(1)), dash=(2, 6), tags=("route",))
             # segments dans le cadre : trait plein ; segments qui sortent du cadre : pointillés très fins
             run: list = []
@@ -8223,7 +8193,7 @@ class GeoWindow:
                 r = px(4)
                 for (sx, sy) in coords:
                     if inside(sx, sy):
-                        m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=color, outline="#FFFFFF", width=1,
+                        m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=color, outline=COLORS["map_outline"], width=1,
                                       tags=("route",))
             prev_end = coords[-1]
             markers.append((coords[0], i, d))
@@ -8232,18 +8202,18 @@ class GeoWindow:
         for (sx, sy), i, d in markers:
             if inside(sx, sy):
                 tag = f"day{i}"
-                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=self._route_color(i), outline="#FFFFFF",
+                m.create_oval(sx - r, sy - r, sx + r, sy + r, fill=self._route_color(i), outline=COLORS["map_outline"],
                               width=max(2, px(2)), tags=("route", "daymark", tag))
-                m.create_text(sx, sy, text=str(d["n"]), fill="#FFFFFF", font=fb, tags=("route", "daymark", tag))
+                m.create_text(sx, sy, text=str(d["n"]), fill=COLORS["on_overlay"], font=fb, tags=("route", "daymark", tag))
         if prev_end is not None and inside(*prev_end) and play_t is None:          # arrivée
             sx, sy = prev_end
-            m.create_rectangle(sx - px(5), sy - px(5), sx + px(5), sy + px(5), fill="#222222", outline="#FFFFFF",
+            m.create_rectangle(sx - px(5), sy - px(5), sx + px(5), sy + px(5), fill=COLORS["map_mark"], outline=COLORS["map_card"],
                                width=max(1, px(1)), tags=("route",))
 
     def _route_polyline(self, coords: list, color: str, lw: int, arrows: bool, every: float) -> None:
         m = self.map
         flat = [v for c in coords for v in c]
-        m.create_line(*flat, fill="#FFFFFF", width=lw + max(2, px(2)), capstyle="round", joinstyle="round",
+        m.create_line(*flat, fill=COLORS["map_outline"], width=lw + max(2, px(2)), capstyle="round", joinstyle="round",
                       tags=("route",))
         m.create_line(*flat, fill=color, width=lw, dash=(10, 6), capstyle="round", joinstyle="round", tags=("route",))
         if not arrows:
@@ -8259,7 +8229,7 @@ class GeoWindow:
             while pos <= seg:                       # chevrons espacés régulièrement le long du trajet
                 cx, cy = x0 + ux * pos, y0 + uy * pos
                 m.create_line(cx - ux * a - uy * a, cy - uy * a + ux * a, cx, cy, cx - ux * a + uy * a,
-                              cy - uy * a - ux * a, fill="#FFFFFF", width=lw + 2, capstyle="round",
+                              cy - uy * a - ux * a, fill=COLORS["map_outline"], width=lw + 2, capstyle="round",
                               joinstyle="round", tags=("route",))
                 m.create_line(cx - ux * a - uy * a, cy - uy * a + ux * a, cx, cy, cx - ux * a + uy * a,
                               cy - uy * a - ux * a, fill=color, width=max(2, lw - 1), capstyle="round",
@@ -8330,7 +8300,7 @@ class GeoWindow:
         mx, my = [v / tilelib.TILE_SIZE for v in tilelib.to_world(p.lat, p.lon, 0)]
         sx, sy = self._screen(mx, my)
         for r, wdt in ((px(16), max(2, px(2))), (px(9), max(3, px(3)))):
-            self.map.create_oval(sx - r, sy - r, sx + r, sy + r, outline="#111111", width=wdt, tags=("play",))
+            self.map.create_oval(sx - r, sy - r, sx + r, sy + r, outline=COLORS["map_place_ring"], width=wdt, tags=("play",))
 
     # survol croisé carte ↔ bandeau
     def _strip_enter(self, _e=None) -> None:
@@ -8344,7 +8314,7 @@ class GeoWindow:
             return
         mx, my = [v / tilelib.TILE_SIZE for v in tilelib.to_world(p.lat, p.lon, 0)]
         sx, sy = self._screen(mx, my)
-        for r, col, wdt in ((px(15), "#FFFFFF", max(4, px(4))), (px(15), COLORS["favorite"], max(2, px(2)))):
+        for r, col, wdt in ((px(15), COLORS["map_outline"], max(4, px(4))), (px(15), COLORS["favorite"], max(2, px(2)))):
             self.map.create_oval(sx - r, sy - r, sx + r, sy + r, outline=col, width=wdt, tags=("hovermark",))
         self.map.create_oval(sx - px(4), sy - px(4), sx + px(4), sy + px(4), fill=COLORS["favorite"], outline="",
                              tags=("hovermark",))
@@ -8476,13 +8446,13 @@ class GeoWindow:
         n, sw, sh = 24, px(9), px(12)
         x0, y0 = px(12), h - px(12) - sh - fs.metrics("linespace") - px(16)
         tw = n * sw + px(24)
-        m.create_rectangle(x0, y0, x0 + tw, h - px(10), fill="#FFFFFF", outline="#BBBBBB")
+        m.create_rectangle(x0, y0, x0 + tw, h - px(10), fill=COLORS["map_card"], outline=COLORS["map_legend_border"])
         for i in range(n):
             m.create_rectangle(x0 + px(12) + i * sw, y0 + px(8), x0 + px(12) + (i + 1) * sw, y0 + px(8) + sh,
                                fill=self._palette(i / (n - 1)), outline="")
         ly = y0 + px(12) + sh
-        m.create_text(x0 + px(12), ly, text=str(self.year_min), anchor="nw", font=fs, fill="#333333")
-        m.create_text(x0 + tw - px(12), ly, text=str(self.year_max), anchor="ne", font=fs, fill="#333333")
+        m.create_text(x0 + px(12), ly, text=str(self.year_min), anchor="nw", font=fs, fill=COLORS["map_attrib_text"])
+        m.create_text(x0 + tw - px(12), ly, text=str(self.year_max), anchor="ne", font=fs, fill=COLORS["map_attrib_text"])
 
     def _toggle_colors(self) -> None:
         self.app.settings.map_year_colors = bool(self.colors_var.get())
@@ -8656,7 +8626,7 @@ class GeoWindow:
         s = px(9)
         m.create_polygon(sx, sy - s, sx + s * 0.3, sy - s * 0.3, sx + s, sy, sx + s * 0.3, sy + s * 0.3, sx, sy + s,
                          sx - s * 0.3, sy + s * 0.3, sx - s, sy, sx - s * 0.3, sy - s * 0.3,
-                         fill=COLORS["favorite"], outline="#FFFFFF", width=max(1, px(1)))
+                         fill=COLORS["favorite"], outline=COLORS["map_outline"], width=max(1, px(1)))
 
     def _group_at(self, x: float, y: float):
         best = None
@@ -9003,7 +8973,7 @@ class GeoWindow:
                 tags = ("daylabel", f"dl{day_idx[key]}") if by_day and key in day_idx else ()
                 if by_day and key in day_idx:
                     self._strip_day_x[key] = x
-                    bg, fg = self._route_color(day_idx[key]), "#FFFFFF"
+                    bg, fg = self._route_color(day_idx[key]), COLORS["on_overlay"]
                 else:
                     bg, fg = COLORS["accent_soft"], COLORS["accent_soft_text"]
                 c.create_rectangle(x, px(6), x + lw, px(6) + size, fill=bg, outline="", tags=tags)
@@ -9123,23 +9093,23 @@ class GeoWindow:
         y0 = sy - px(22) - bh if above else sy + px(22)
         tags = ("hl",)
         m.create_line(sx, sy, sx, y0 + bh if above else y0, fill=COLORS["favorite"], width=max(2, px(2)), tags=tags)
-        m.create_rectangle(x0 + px(3), y0 + px(3), x0 + bw + px(3), y0 + bh + px(3), fill="#000000", outline="",
+        m.create_rectangle(x0 + px(3), y0 + px(3), x0 + bw + px(3), y0 + bh + px(3), fill=COLORS["shadow"], outline="",
                            stipple="gray25", tags=tags)
-        m.create_rectangle(x0, y0, x0 + bw, y0 + bh, fill="#FFFFFF", outline=COLORS["favorite"],
+        m.create_rectangle(x0, y0, x0 + bw, y0 + bh, fill=COLORS["map_card"], outline=COLORS["favorite"],
                            width=max(2, px(2)), tags=tags)
         cx = x0 + bw / 2
         if self._hl_img is not None:
             m.create_image(cx, y0 + pad + size / 2, image=self._hl_img, tags=tags)
         else:
-            m.create_rectangle(cx - size / 2, y0 + pad, cx + size / 2, y0 + pad + size, fill="#EEEEEE", outline="",
+            m.create_rectangle(cx - size / 2, y0 + pad, cx + size / 2, y0 + pad + size, fill=COLORS["map_card_well"], outline="",
                                tags=tags)
         ty = y0 + pad + size + px(6)
         for i, t in enumerate(lines):
             m.create_text(cx, ty, text=t, anchor="n", font=f["small_bold"] if i == 0 else fs, tags=tags,
-                          fill=COLORS["favorite"] if t.startswith("Clic") else "#222222")
+                          fill=COLORS["favorite"] if t.startswith("Clic") else COLORS["map_mark"])
             ty += fs.metrics("linespace")
         rr = px(8)
-        m.create_oval(sx - rr, sy - rr, sx + rr, sy + rr, fill=COLORS["favorite"], outline="#FFFFFF",
+        m.create_oval(sx - rr, sy - rr, sx + rr, sy + rr, fill=COLORS["favorite"], outline=COLORS["map_outline"],
                       width=max(2, px(2)), tags=tags)
 
     def _highlight_click(self) -> None:
@@ -9308,9 +9278,9 @@ class SlideshowWindow:
         self._tk = None
         self.win = tk.Toplevel(app.root)
         self.win.title("Diaporama — iphotor")
-        self.win.configure(bg="#000000")
+        self.win.configure(bg=COLORS["slideshow_bg"])
         self.win.attributes("-fullscreen", True)
-        self.canvas = tk.Canvas(self.win, bg="#000000", highlightthickness=0, cursor="none")
+        self.canvas = tk.Canvas(self.win, bg=COLORS["slideshow_bg"], highlightthickness=0, cursor="none")
         self.canvas.pack(fill="both", expand=True)
         self.sw, self.sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
         b = self.win.bind
@@ -9429,9 +9399,9 @@ class SlideshowWindow:
         w, h = c.winfo_width() or self.sw, c.winfo_height() or self.sh
         img = self.cache.get(self.index)
         if img is None:
-            c.create_text(w // 2, h // 2, text="Chargement…", fill="#888888", font=self.app.font_big)
+            c.create_text(w // 2, h // 2, text="Chargement…", fill=COLORS["slideshow_muted"], font=self.app.font_big)
         elif isinstance(img, str):
-            c.create_text(w // 2, h // 2, text=f"Image indisponible\n{img}", fill="#cc6666", font=self.app.font_big,
+            c.create_text(w // 2, h // 2, text=f"Image indisponible\n{img}", fill=COLORS["slideshow_error"], font=self.app.font_big,
                           justify="center")
         else:
             self._tk = ImageTk.PhotoImage(img)
@@ -9441,12 +9411,12 @@ class SlideshowWindow:
             info = f"{p.label}   ·   {self.index + 1} / {len(self.photos)}"
             if p.date is not None:
                 info += f"   ·   {format_date(p.date)}"
-            c.create_text(24, h - 24, text=info, anchor="sw", fill="#DDDDDD", font=self.app.font)
-            c.create_text(w - 24, h - 24, anchor="se", fill="#777777", font=self.app.font_small,
+            c.create_text(24, h - 24, text=info, anchor="sw", fill=COLORS["slideshow_text"], font=self.app.font)
+            c.create_text(w - 24, h - 24, anchor="se", fill=COLORS["slideshow_muted"], font=self.app.font_small,
                           text=f"{'▶' if self.playing else '❚❚'} {self.interval} s · Espace pause · ←/→ · +/- "
                                f"intervalle · I infos · L boucle{' (activée)' if self.loop else ''} · Échap")
         if self._message:
-            c.create_text(w // 2, 60, text=self._message, fill="#FFFFFF", font=self.app.font_title)
+            c.create_text(w // 2, 60, text=self._message, fill=COLORS["on_overlay"], font=self.app.font_title)
 
     def close(self) -> None:
         if self._timer:
@@ -10194,8 +10164,9 @@ class MainWindow:
         return self._custom(f"well:{self.thumb}", lambda: rounded_image(self.thumb, self.thumb, 7, COLORS["well"], None,
                                                           bg=COLORS["card"]))
 
-    def pill_image(self, w: int, h: int = 20, color: str = "#10141B", alpha: int = 170):
+    def pill_image(self, w: int, h: int = 20, color: Optional[str] = None, alpha: int = 170):
         w = max(h, int(w))
+        color = color or COLORS["overlay"]
         return self._custom(f"pill:{w}:{h}:{color}:{alpha}",
                             lambda: rounded_image(w, h, h / 2, color, None, fill_alpha=alpha))
 
@@ -10220,7 +10191,7 @@ class MainWindow:
     def badge_uncheck(self):
         """Case ronde vide (survol) : cliquer sélectionne la photo."""
         def build():
-            return rounded_image(26, 26, 13, "#10141B", "#FFFFFF", 2, fill_alpha=80, shadow=("#000000", 50, 1.5),
+            return rounded_image(26, 26, 13, COLORS["overlay"], "#FFFFFF", 2, fill_alpha=80, shadow=("#000000", 50, 1.5),
                                  inset=2)
         return self._custom("badge:uncheck", build)
 
@@ -10228,7 +10199,7 @@ class MainWindow:
         """Grand bouton « lire » posé sur l'aperçu d'une vidéo dans la visionneuse (2.8)."""
         size = px(88)
         def build():
-            img = rounded_image(size, size, size // 2, "#0B0E13", None, fill_alpha=150)
+            img = rounded_image(size, size, size // 2, COLORS["overlay"], None, fill_alpha=150)
             s = int(size * 0.46)
             img.alpha_composite(draw_icon("play", s, "#FFFFFF"), ((size - s) // 2 + size // 20, (size - s) // 2))
             return img
@@ -10236,7 +10207,7 @@ class MainWindow:
 
     def overlay_button(self, icon: str):
         def build():
-            img = rounded_image(44, 44, 22, "#0B0E13", None, fill_alpha=120)
+            img = rounded_image(44, 44, 22, COLORS["overlay"], None, fill_alpha=120)
             img.alpha_composite(draw_icon(icon, 22, "#FFFFFF"), (11, 11))
             return img
         return self._custom(f"overlay:{icon}", build)
@@ -10595,7 +10566,7 @@ class MainWindow:
         self.missing_text._panel = True
         self.missing_text.pack(side="left", padx=(SPACE_XS, 0), fill="x", expand=True)
         self.missing_text.bind("<Button-1>", lambda e: self.show_missing_files())
-        self.missing_badge = tk.Label(mb_top, text="", bg=COLORS["missing"], fg="#FFFFFF", font=self.fonts["badge"],
+        self.missing_badge = tk.Label(mb_top, text="", bg=COLORS["missing"], fg=COLORS["on_error"], font=self.fonts["badge"],
                                       padx=px(7), pady=0)
         self.missing_badge.pack(side="right")
         mb_act = ttk.Frame(self.missing_bar, style="Panel.TFrame")
@@ -11054,6 +11025,8 @@ class MainWindow:
         self.toolbar.pack_forget()
         self.toolbar_sep.pack_forget()
         self.home.frame.pack(side="top", fill="both", expand=True)
+        if self.home.dirty:          # V3 : thème changé pendant que l'accueil était caché (même taille :
+            self.root.after_idle(self.home.redraw)   # aucun <Configure>, la page restait aux anciennes couleurs)
         self.root.title(f"Accueil — iphotor {APP_VERSION}")
 
     def leave_home(self) -> None:
@@ -12146,7 +12119,7 @@ class MainWindow:
             return
         pill = getattr(self, "scroll_pill", None)
         if pill is None:
-            pill = self.scroll_pill = tk.Label(self.grid_frame, bg="#10141B", fg="#FFFFFF", font=self.fonts["small_bold"],
+            pill = self.scroll_pill = tk.Label(self.grid_frame, bg=COLORS["overlay"], fg=COLORS["on_overlay"], font=self.fonts["small_bold"],
                                                padx=px(10), pady=px(3))
         cols = self._columns()
         i = min(len(self.page_photos) - 1, max(0, int(self.canvas.canvasy(0) // max(1, self.tile_h)) * cols))
@@ -12405,18 +12378,18 @@ class MainWindow:
             c.create_image(lx, ly, image=self.pill_image(w, ph), anchor="nw", tags=(tag,))
             if p.is_video:
                 c.create_image(lx + 11, ly + ph // 2, image=self.icons.get("play", 10, "white"), tags=(tag,))
-            c.create_text(lx + 8 + icon_w, ly + ph // 2, text=fmt, fill="#FFFFFF", font=self.font_badge, anchor="w",
+            c.create_text(lx + 8 + icon_w, ly + ph // 2, text=fmt, fill=COLORS["on_overlay"], font=self.font_badge, anchor="w",
                           tags=(tag,))
             lx += w + 4
         has_gps = self._has_gps(p)
         if hover or has_gps:
             label = "M" if hover else ""
             w = ph + (self.font_badge.measure(label) + 6 if label else 0)
-            col = COLORS["accent_fill"] if hover else "#10141B"
+            col = COLORS["accent_fill"] if hover else COLORS["overlay"]
             c.create_image(lx, ly, image=self.pill_image(w, ph, col, 210 if hover else 170), anchor="nw", tags=(tag,))
             c.create_image(lx + ph // 2, ly + ph // 2, image=self.icons.get("pin", 11, "white"), tags=(tag,))
             if label:
-                c.create_text(lx + ph - 2, ly + ph // 2, text=label, fill="#FFFFFF", font=self.font_badge, anchor="w",
+                c.create_text(lx + ph - 2, ly + ph // 2, text=label, fill=COLORS["on_overlay"], font=self.font_badge, anchor="w",
                               tags=(tag,))
             if hover:
                 hot.append((lx - 2, ly - 2, lx + w + 2, ly + ph + 2, "map"))
@@ -12435,7 +12408,7 @@ class MainWindow:
             my = wy + self.thumb // 2 + mh // 2
             c.create_image(cx, my, image=self.pill_image(w, mh, COLORS["missing"], 235), anchor="s", tags=(tag,))
             c.create_image(cx - w // 2 + 14, my - mh // 2, image=self.icons.get("warning", 12, "white"), tags=(tag,))
-            c.create_text(cx - w // 2 + 24, my - mh // 2, text=text, fill="#FFFFFF", font=self.font_badge, anchor="w",
+            c.create_text(cx - w // 2 + 24, my - mh // 2, text=text, fill=COLORS["on_overlay"], font=self.font_badge, anchor="w",
                           tags=(tag,))
         # Légende (2.9.1, allégée en 2.15) : titre, date, fichier ; les lignes communes à toute la vue sont omises
         text_w = self.tile_w - 28
@@ -12712,7 +12685,7 @@ class MainWindow:
         ph = max(20, fb.metrics("linespace") + 4)
         row_h = max(26, ph) + px(8)
 
-        def pill(text, color="#10141B", alpha=170, pin=False):
+        def pill(text, color=COLORS["overlay"], alpha=170, pin=False):
             def draw(x, y):
                 w = (ph if pin else 0) + (fb.measure(text) + (6 if pin else 16) if text else 0)
                 w = max(w, ph)
@@ -12722,7 +12695,7 @@ class MainWindow:
                     c.create_image(x + ph // 2, y, image=self.icons.get("pin", 11, "white"))
                     tx = x + ph - 2
                 if text:
-                    c.create_text(tx, y, text=text, fill=COLORS["star"] if text.startswith("★") else "#FFFFFF",
+                    c.create_text(tx, y, text=text, fill=COLORS["star"] if text.startswith("★") else COLORS["on_overlay"],
                                   font=fb, anchor="w")
                 return w
             return draw
@@ -14216,7 +14189,7 @@ class MainWindow:
             bar.pack_forget()
             self.missing_sep.pack_forget()
             return
-        self.missing_badge.configure(bg=COLORS["missing"])
+        self.missing_badge.configure(bg=COLORS["missing"], fg=COLORS["on_error"])
         if n is None:
             self._start_missing_check()
             self.missing_text.config(text="Vérification des fichiers…", fg=COLORS["muted"])
@@ -14819,7 +14792,7 @@ class MainWindow:
             ph = max(20, self.font_badge.metrics("linespace") + 4)
             c.create_image(wx + 6, wy + 6, image=self.pill_image(w, ph), anchor="nw", tags=(tag,))
             c.create_image(wx + 15, wy + 6 + ph // 2, image=self.icons.get("star_fill", 10, "star"), tags=(tag,))
-            c.create_text(wx + 24, wy + 6 + ph // 2, text="LA PLUS RICHE", fill="#FFFFFF", font=self.font_badge,
+            c.create_text(wx + 24, wy + 6 + ph // 2, text="LA PLUS RICHE", fill=COLORS["on_overlay"], font=self.font_badge,
                           anchor="w", tags=(tag,))
         ty = wy + self.thumb + px(8)
         c.create_text(x + 14, ty, text=self._truncate(per.label, self.font_bold, self.tile_w - 28), anchor="nw",

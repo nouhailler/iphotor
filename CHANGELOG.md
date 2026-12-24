@@ -6,9 +6,34 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
-Documentation seulement, à la demande de l'auteur ; aucun changement du programme.
+### V3 « Photo Library Studio » — étapes 1 et 2 (en cours, non publiées)
 
-### Documentation
+Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties). Détail dans
+`reports/v3/`.
+
+#### Ajouté
+- **Audit** (`reports/v3/ETAT_INITIAL.md`, `AUDIT_FONCTIONNEL.md`, `AUDIT_DESIGN.md`), **cahier des
+  charges** et **design system** (`CAHIER_DES_CHARGES_V3.md`, `DESIGN_SYSTEM.md`).
+- `iphotorlib/design.py` : **Photo Library Studio Design System** (palettes, typographie,
+  espacements, rayons, contraste WCAG) ; `tests/test_design.py` (8 tests).
+- Outil de captures réelles `reports/v3/outils/capturer_v3.py` ; 42 captures « avant » de la 2.17.0.
+
+#### Modifié
+- **Thème sombre « Studio »** (`#151922`, `#222B38`, accent `#4B9BE8`, accent secondaire
+  `#42BFA0`) ; c'est le thème par défaut **au premier lancement** (un thème déjà choisi est gardé).
+- Contraste : boutons principaux `#2F78C8`, erreur sur surface `#F08A8F`, contour des champs
+  `#6A7B93` ; thème clair : boutons principaux `#3672CF` (blanc 4,4 → 4,7).
+- Typographie : plus aucun texte en 8 pt ; titre de vue 15 pt, titres 18 pt.
+- HiDPI : marges et marges internes des styles mises à l'échelle (`px()`).
+- 66 couleurs écrites en dur remplacées par des rôles du design system (carte, diaporama,
+  comparaison, visionneuse, pastilles) ; info-bulles sur surface sombre.
+- Paquet Debian : `fonts-inter` recommandé.
+
+#### Corrigé
+- Accueil en thème sombre affiché aux couleurs du thème clair (titre illisible, capture absente)
+  quand le thème avait changé pendant qu'il était caché.
+
+### Documentation (après la 2.17.0, aucun changement du programme)
 - **README** : nouveautés regroupées par version (2.16–2.17, 2.15, 2.13–2.14, 2.9–2.12), tableau
   comparatif des deux historiques, nouvelle section *🕘 Historiques* (sources, dates, clic selon que
   la source est branchée ou non, ordres de grandeur), tableau complet des **raccourcis clavier**

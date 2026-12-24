@@ -1,0 +1,47 @@
+# Captures avant / après — iphotor V3
+
+Toutes les images sont des **captures réelles** de l'application, prises par
+`reports/v3/outils/capturer_v3.py` : vraie application, photothèque de démonstration générée par
+`tests/fixtures.py` (aucune donnée personnelle), écran X virtuel (Xwayland), carte hors ligne.
+
+Pour refaire une série :
+
+```bash
+python3 reports/v3/outils/capturer_v3.py reports/v3/captures/<série>/1920x1080 1920x1080
+```
+
+(troisième argument facultatif : facteur HiDPI, par exemple `2`).
+
+## Écrans capturés
+
+| N° | Écran |
+|---|---|
+| 01 | écran principal, *Toutes les photos* |
+| 02 | accueil |
+| 03 | visionneuse (première photo) |
+| 04 | carte (sans fond OpenStreetMap) |
+| 05 | statistiques |
+| 06 | recherche avancée |
+| 07 | mode dossier |
+
+Chaque écran existe en thème clair et sombre (`_clair`, `_sombre`).
+
+## Séries
+
+| Série | Dossier | Code | Tailles |
+|---|---|---|---|
+| **Avant** | `captures/avant/` | 2.17.0 (24/12, avant toute modification) | 1366x768, 1920x1080, 2560x1600 avec `IPHOTOR_SCALE=2` (HiDPI simulé) |
+| Étape 2 | `captures/etape2/` | design system branché | 1366x768 |
+| Après | `captures/apres/` | à faire à l'étape 7 | les trois tailles |
+
+## Constats sur la série « avant »
+
+- `02_accueil_sombre` (les trois tailles) : titre illisible et capture absente — anomalie A11,
+  corrigée à l'étape 2 (comparer avec `captures/etape2/1366x768/02_accueil_sombre.png`).
+- `04_carte_*` : barre de défilement horizontale non thémée (A15), libellé « Fond d » coupé (A16).
+
+## Étape 2
+
+Différences visibles par rapport à la série « avant » : accueil sombre réparé, info-bulles sur
+surface sombre, boutons principaux un peu plus foncés, pastilles et intitulés en 9 pt, titre de vue
+plus grand. L'organisation des écrans ne change qu'à partir de l'étape 3.

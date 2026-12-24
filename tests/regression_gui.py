@@ -278,8 +278,9 @@ def run():
         # Thèmes
         app.set_theme("dark")
         wait(0.5)
-        check("thème sombre", ip.COLORS["bg"] == "#171A21" and app.canvas.cget("bg").lower() == "#171a21"
-              and settings.theme == "dark")
+        dark_bg = ip.PALETTES["dark"]["bg"]          # V3 : valeur du design system (#151922), plus #171A21
+        check("thème sombre", ip.COLORS["bg"] == dark_bg and app.canvas.cget("bg").lower() == dark_bg.lower()
+              and settings.theme == "dark" and dark_bg.upper() == "#151922")
         app.set_theme("light")
         wait(0.5)
         check("retour au thème clair", ip.COLORS["bg"] == "#F5F6F8" and app.canvas.cget("bg").lower() == "#f5f6f8")
