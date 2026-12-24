@@ -42,7 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $echecs = @()
-          foreach ($t in "test_lib.py", "test_core.py", "test_photos_versions.py", "test_design.py", "test_v4.py") {
+          foreach ($t in "test_lib.py", "test_core.py", "test_photos_versions.py", "test_design.py", "test_v4.py", "test_carnets.py") {
             python -m unittest discover -s tests -p $t
             if ($LASTEXITCODE -ne 0) { $echecs += $t }
           }

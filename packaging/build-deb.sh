@@ -14,8 +14,9 @@ trap 'rm -rf "$BUILD"' EXIT
 D="$BUILD/$PKG"
 
 install -Dm755 "$ROOT/iphotor.py"          "$D/usr/bin/iphotor"
-for f in "$ROOT"/iphotorlib/*.py; do
-    install -Dm644 "$f" "$D/usr/share/iphotor/iphotorlib/$(basename "$f")"
+for f in "$ROOT"/iphotorlib/*.py "$ROOT"/iphotorlib/*/*.py; do      # V4 : sous-paquets (documents/…)
+    rel="${f#"$ROOT"/iphotorlib/}"
+    install -Dm644 "$f" "$D/usr/share/iphotor/iphotorlib/$rel"
 done
 for f in "$ROOT"/iphotorlib/assets/*.png; do      # captures de la page d'accueil (2.5)
     [ -f "$f" ] && install -Dm644 "$f" "$D/usr/share/iphotor/iphotorlib/assets/$(basename "$f")"

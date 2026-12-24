@@ -168,6 +168,51 @@ sont les coordonnées : iphotor n'invente pas de lieu.
 | *Copier les coordonnées* | Coordonnées du groupe dans le presse-papiers |
 | *Ouvrir dans OpenStreetMap…* | Ouvre le navigateur après confirmation explicite, car la position est alors envoyée au site |
 
+### Carnets de voyages (V4)
+
+*Outils › Carnets de voyages…*, ou *Carnets de voyages* dans le groupe CARTOGRAPHIE du panneau
+latéral. Un voyage réunit des photos par **journée**, avec vos textes et vos légendes. Il ne
+contient que des **références** : aucune photo n'est copiée ni modifiée dans les sources.
+
+1. Affichez ou sélectionnez les photos du voyage : un jour ou un mois de la chronologie, une
+   collection, un album, une recherche par pays ou par période, les photos d'un itinéraire de la
+   carte…
+2. *Nouveau voyage…* : choisissez la sélection ou la vue affichée, puis donnez un nom. Les
+   vidéos sont ignorées.
+3. Les photos sont rangées par jour de prise de vue. Le numéro suit le calendrier : le 5 juillet
+   est le « Jour 3 » d'un voyage commencé le 3, même sans photo le 4. Les photos sans date forment
+   une dernière section, « Sans date ».
+
+| Élément | Ce qu'on y règle |
+|---|---|
+| *Présentation du carnet* | Texte d'introduction ; cartes, noms des arrêts, réglages des photos ; 1, 2 ou 3 photos par ligne ; *Ajouter des photos…* |
+| Une journée | Titre facultatif et récit (une ligne vide sépare deux paragraphes) ; *Voir ces photos dans la grille* |
+| Une photo | Légende du carnet ; *Écarter cette photo du carnet* ; *Plus tôt / Plus tard* (ordre dans la journée) ; *Retirer du voyage* |
+
+Textes et légendes sont enregistrés dans `projets.sqlite3`, dans le dossier de données d'iphotor,
+jamais dans les photos. Supprimer un voyage ne supprime aucune photo.
+
+**Arrêts et distances.** Les photos prises à moins de 50 m et 30 minutes d'écart forment un arrêt.
+La distance d'une journée est la somme, à vol d'oiseau, des écarts entre arrêts successifs. Une
+photo sans coordonnées reste dans sa journée, sans position sur la carte. Les noms des arrêts
+viennent de la liste locale des villes (GeoNames), si elle a été téléchargée depuis la carte.
+
+**Export.** *Aperçu* ouvre le carnet en page web dans le navigateur (copie temporaire).
+*Exporter…* propose quatre formats :
+
+| Format | Résultat |
+|---|---|
+| Page web (HTML) | Un dossier « Carnet - nom » : `index.html` et un dossier `images`. Aucune ressource distante ; imprimable en A4 |
+| ODT | Document LibreOffice / OpenOffice, A4 |
+| DOCX | Document Word, A4 |
+| PDF | Produit par LibreOffice à partir de l'ODT ; grisé si LibreOffice n'est pas installé |
+
+Les photos du carnet sont des **copies réduites** (1 400 à 2 000 pixels), redressées et **sans
+métadonnées** : ni EXIF ni coordonnées GPS. Les cartes du carnet sont composées uniquement à partir
+des tuiles **déjà en cache** : rien n'est téléchargé pendant l'export. Une zone jamais affichée
+dans la carte d'iphotor apparaît en fond uni, avec une note dans le carnet. L'attribution
+« © les contributeurs d'OpenStreetMap » figure sur les cartes et dans le pied du carnet.
+
 ## 7. Comparaison
 
 ![Comparaison](captures/v2/08_comparaison.png)
