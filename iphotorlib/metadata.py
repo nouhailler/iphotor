@@ -30,7 +30,10 @@ RAW_EXTS = {".cr2", ".crw", ".nef", ".arw", ".orf", ".raf", ".dng", ".rw2", ".pe
 VIDEO_EXTS = {".mov", ".mpg", ".mpeg", ".avi", ".mp4", ".m4v", ".3gp", ".mts", ".wmv"}
 HEIF_EXTS = {".heic", ".heif"}
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+# V4 : version de l'extraction. Une entrée lue par une extraction plus ancienne est relue à la prochaine
+# analyse, même si le fichier n'a pas changé : relecture progressive, sans reconstruire tout l'index.
+EXTRACT_VERSION = 3
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS photo_meta (
     key TEXT PRIMARY KEY,          -- GUID / « id:N » (bibliothèque) ou chemin (dossier)
@@ -46,7 +49,11 @@ CREATE TABLE IF NOT EXISTS photo_meta (
     gps_lat REAL, gps_lon REAL, gps_alt REAL,
     orientation INTEGER,
     sha256 TEXT, phash TEXT, hash_sig TEXT,
-    updated REAL
+    updated REAL,
+    flash INTEGER,                 -- V4 : 1 flash déclenché, 0 non déclenché, NULL inconnu
+    exposure_program INTEGER,      -- V4 : programme d'exposition EXIF (0 à 8)
+    lens_make TEXT,                -- V4 : fabricant de l'objectif
+    xv INTEGER                     -- V4 : version de l'extraction (EXTRACT_VERSION)
 );
 CREATE INDEX IF NOT EXISTS idx_meta_photo ON photo_meta(photo_id);
 CREATE INDEX IF NOT EXISTS idx_meta_sha ON photo_meta(sha256);
@@ -56,11 +63,49 @@ CREATE TABLE IF NOT EXISTS apple_terms (
 CREATE INDEX IF NOT EXISTS idx_terms_key ON apple_terms(key);
 CREATE INDEX IF NOT EXISTS idx_terms_kind ON apple_terms(kind, value_norm);
 CREATE TABLE IF NOT EXISTS info (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS photo_place (
+    key TEXT PRIMARY KEY,          -- V4 : lieu nommé (GeoNames, local) des photos géolocalisées
+    lat REAL, lon REAL,            -- coordonnées ayant servi au calcul (recalcul si elles changent)
+    city TEXT, region TEXT, country TEXT
+);
 """
+
+# Migration v2 → v3 : colonnes ajoutées, aucune donnée perdue (empreintes, termes Apple conservés).
+MIGRATE_2_3 = """
+ALTER TABLE photo_meta ADD COLUMN flash INTEGER;
+ALTER TABLE photo_meta ADD COLUMN exposure_program INTEGER;
+ALTER TABLE photo_meta ADD COLUMN lens_make TEXT;
+ALTER TABLE photo_meta ADD COLUMN xv INTEGER;
+CREATE TABLE IF NOT EXISTS photo_place (key TEXT PRIMARY KEY, lat REAL, lon REAL,
+                                        city TEXT, region TEXT, country TEXT);
+"""
+
+EXPOSURE_PROGRAMS = {0: "Non défini", 1: "Manuel", 2: "Programme normal", 3: "Priorité ouverture",
+                     4: "Priorité vitesse", 5: "Programme créatif", 6: "Programme action",
+                     7: "Mode portrait", 8: "Mode paysage"}
 
 META_COLUMNS = ("key", "photo_id", "path", "sig", "status", "file_size", "ext", "width", "height",
                 "has_exif", "make", "model", "lens", "focal", "focal35", "aperture", "exposure", "iso",
-                "taken", "gps_lat", "gps_lon", "gps_alt", "orientation", "updated")
+                "taken", "gps_lat", "gps_lon", "gps_alt", "orientation", "updated",
+                "flash", "exposure_program", "lens_make", "xv")
+
+
+def migrate_file(path: str) -> None:
+    """V4 : passe une base metadata.sqlite3 (cache d'iphotor) du schéma 2 au schéma 3, sans perte.
+    Sans effet sur une base déjà à jour ou d'une autre version (reconstruite par MetadataIndex)."""
+    try:
+        con = sqlite3.connect(path, timeout=15)
+    except sqlite3.Error:
+        return
+    try:
+        if con.execute("PRAGMA user_version").fetchone()[0] == 2:
+            con.executescript(MIGRATE_2_3)
+            con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            con.commit()
+    except sqlite3.Error:
+        pass
+    finally:
+        con.close()
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +153,8 @@ def _exif_date(text: str) -> Optional[float]:
 
 def extract(path: str) -> dict:
     """Métadonnées techniques d'un fichier. N'écrit rien ; ne décode pas l'image entière."""
-    out: dict = {"path": path, "ext": os.path.splitext(path)[1].lower(), "status": "ok", "has_exif": 0}
+    out: dict = {"path": path, "ext": os.path.splitext(path)[1].lower(), "status": "ok", "has_exif": 0,
+                 "xv": EXTRACT_VERSION}
     try:
         st = os.stat(path)
     except (OSError, ValueError):
@@ -159,6 +205,11 @@ def extract(path: str) -> dict:
         iso = iso[0]
     out["iso"] = int(iso) if isinstance(iso, (int, float)) and iso > 0 else None
     out["taken"] = _exif_date(sub.get(0x9003) or ex.get(0x0132)) if (sub or ex) else None
+    fl = sub.get(0x9209) if sub else None                 # V4 : flash (bit 0 = déclenché)
+    out["flash"] = (fl & 1) if isinstance(fl, int) else None
+    prog = sub.get(0x8822) if sub else None
+    out["exposure_program"] = prog if isinstance(prog, int) and 0 <= prog <= 8 else None
+    out["lens_make"] = _text(sub.get(0xA433)) if sub else ""
     if gps:
         lat = _gps(gps.get(2), gps.get(1)) if gps.get(2) else None
         lon = _gps(gps.get(4), gps.get(3)) if gps.get(4) else None
@@ -204,6 +255,11 @@ class MetadataIndex:
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA journal_mode=WAL")
         ver = con.execute("PRAGMA user_version").fetchone()[0]
+        if ver == 2:
+            con.executescript(MIGRATE_2_3)       # V4 : migration sans perte
+            con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            con.commit()
+            ver = SCHEMA_VERSION
         if ver != SCHEMA_VERSION:
             # base de cache : reconstruite si le schéma change (aucune donnée utilisateur ici)
             con.executescript("DROP TABLE IF EXISTS photo_meta; DROP TABLE IF EXISTS apple_terms; "
@@ -249,6 +305,9 @@ class MetadataIndex:
         con = self.connect()
         try:
             known = {r[0]: r[1] for r in con.execute("SELECT key, sig FROM photo_meta")}
+            # V4 : entrées lues par une extraction plus ancienne → relues (relecture progressive)
+            stale = {r[0] for r in con.execute("SELECT key FROM photo_meta WHERE status = 'ok' AND "
+                                               "COALESCE(xv, 0) < ?", (EXTRACT_VERSION,))}
             rows: list[tuple] = []
             for key, photo_id, resolve in items:
                 if cancel.is_set():
@@ -265,7 +324,7 @@ class MetadataIndex:
                         rows.append(self._row({"status": "missing", "path": ""}, key, photo_id))
                     continue
                 sig = storage.file_signature(path)
-                if sig is not None and known.get(key) == sig:
+                if sig is not None and known.get(key) == sig and key not in stale:
                     progress.skipped += 1
                     continue
                 data = extract(path)
@@ -327,6 +386,43 @@ class MetadataIndex:
             con.executemany("INSERT INTO apple_terms VALUES (?, ?, ?, ?)",
                             [(k, kind, v, storage.norm(v)) for k, v in rows])
             con.commit()
+        finally:
+            con.close()
+
+    # -- V4 : lieux nommés ------------------------------------------------------------
+    def fill_places(self, nearest: Callable[[float, float], Optional[tuple]],
+                    cancel: Optional[threading.Event] = None,
+                    extra: Iterable[tuple[str, float, float]] = ()) -> int:
+        """Calcule (ville, région, pays) des photos géolocalisées absentes de photo_place ou dont les
+        coordonnées ont changé. nearest(lat, lon) -> (ville, région, pays) | None (Gazetteer local).
+        extra : coordonnées tenues par la bibliothèque (Photos 5+), (clé, lat, lon), utilisées quand
+        l'EXIF n'en a pas. Écrit uniquement dans cette base de cache. Renvoie le nombre d'entrées calculées."""
+        con = self.connect()
+        try:
+            coords = {k: (la, lo) for k, la, lo in extra if la is not None and lo is not None}
+            coords.update({r[0]: (r[1], r[2]) for r in con.execute(
+                "SELECT key, gps_lat, gps_lon FROM photo_meta WHERE gps_lat IS NOT NULL")})
+            have = {r[0]: (r[1], r[2]) for r in con.execute("SELECT key, lat, lon FROM photo_place")}
+            gone = [(k,) for k in have if k not in coords]
+            if gone:
+                con.executemany("DELETE FROM photo_place WHERE key = ?", gone)
+            todo = [(k, c) for k, c in coords.items() if have.get(k) != c]
+            rows, n = [], 0
+            for key, (lat, lon) in todo:
+                if cancel is not None and cancel.is_set():
+                    break
+                res = nearest(lat, lon) or ("", "", "")
+                rows.append((key, lat, lon, res[0], res[1], res[2]))
+                if len(rows) >= 500:
+                    con.executemany("INSERT OR REPLACE INTO photo_place VALUES (?, ?, ?, ?, ?, ?)", rows)
+                    con.commit()
+                    n += len(rows)
+                    rows = []
+            if rows:
+                con.executemany("INSERT OR REPLACE INTO photo_place VALUES (?, ?, ?, ?, ?, ?)", rows)
+                n += len(rows)
+            con.commit()
+            return n
         finally:
             con.close()
 

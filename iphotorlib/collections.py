@@ -130,6 +130,21 @@ class Collections:
                          (json.dumps(criteria), time.time(), album_id))
         self.con.commit()
 
+    def duplicate(self, album_id: int, name: str) -> int:
+        """V4 : copie d'un album (critères et, pour un album manuel, références dans le même ordre).
+        Seules les références sont copiées : jamais les photos."""
+        src = self.get(album_id)
+        if src is None:
+            raise ValueError("Album introuvable.")
+        new_id = self.create(name, src.kind, src.criteria)
+        cols = [r[1] for r in self.con.execute("PRAGMA table_info(items)") if r[1] not in ("id", "album_id")]
+        if cols:
+            names = ", ".join(cols)
+            self.con.execute(f"INSERT INTO items (album_id, {names}) SELECT ?, {names} FROM items WHERE album_id = ?",
+                             (new_id, album_id))
+            self.con.commit()
+        return new_id
+
     def delete(self, album_id: int) -> None:
         """Supprime l'album et ses références — jamais les photos."""
         self.con.execute("DELETE FROM items WHERE album_id = ?", (album_id,))

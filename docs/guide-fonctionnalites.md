@@ -14,9 +14,9 @@ Toutes les captures ont été faites sur une photothèque de démonstration gén
 | **Bouton Accueil** (2.5) | Page de présentation intégrée : fonctionnalités, compatibilité, confidentialité, plateformes ; boutons vers les vraies actions. Un clic sur une source y revient. Aussi *Affichage › Accueil* et *Aide › Accueil d'iphotor* |
 | **Sélecteur de la barre supérieure** | Trois sources : **Bibliothèque**, **Dossier**, **Collections** (albums virtuels) |
 | **Barre d'outils** (2.4) | Les fonctions principales en un clic, en quatre groupes : *Explorer* (recherche avancée, chronologie, carte, statistiques), *Analyser* (doublons, comparer, analyser les métadonnées), *Partager* (diaporama, exporter, panier), *Organiser* (album virtuel, infos Apple) ; *À propos* à droite. Libellés raccourcis puis icônes seules quand la fenêtre est étroite (info-bulles). Boutons grisés quand ils sont sans objet. *Affichage › Barre d'outils* la masque. |
-| **Panneau latéral** | **Chronologie**, *Mes favoris*, *Tags*, *Albums intelligents* et *Recherches enregistrées* (s'il y en a), *Recherche avancée* (dernier résultat) |
+| **Panneau latéral** | **Chronologie**, *Mes favoris*, *Tags*, *Collections intelligentes* et *Recherches enregistrées* (s'il y en a), *Recherche avancée* (dernier résultat) |
 | **Menu Édition** | Sélection : page, vue entière, inverser, tout désélectionner, ajouter à un album virtuel, propriétés |
-| **Menu Outils** | Recherche avancée, carte, statistiques, doublons, comparaison, diaporama, export, analyse des métadonnées, import des informations Apple |
+| **Menu Outils** | Recherche avancée, carte, statistiques, explorateur EXIF (V4), doublons, comparaison, diaporama, export, analyse des métadonnées, import des informations Apple |
 | **Menu Affichage** | Thème sombre, chronologie, surveillance du dossier ouvert |
 | **Menu Fichier** | Dossiers récents, dossiers favoris, nettoyage des caches obsolètes |
 | **Menu Aide** | Diagnostic (dépendances, stockage, état de la source) |
@@ -77,12 +77,22 @@ Chaque ligne est un critère. On peut en ajouter autant qu'on veut, et choisir d
 par **ET** (tous) ou par **OU** (au moins un). Les dates se saisissent au format `AAAA-MM-JJ` ou
 `JJ/MM/AAAA`. Les nombres acceptent `2,8`, `f/2.8` ou `1/125`.
 
+**Groupes (V4)** : *Ajouter un groupe* crée un bloc de critères combinés entre eux par ET ou par OU,
+signalé par un trait de couleur. On écrit ainsi « (Canon **ou** Nikon) **et** ISO > 1600 ». Un
+groupe peut en contenir un autre (trois niveaux au plus). Le nombre de photos correspondantes
+s'affiche en haut à droite et se met à jour pendant la saisie. Les anciennes recherches
+enregistrées et collections intelligentes s'ouvrent telles quelles.
+
 | Famille | Critères |
 |---|---|
 | Général | nom du fichier, extension, type (photo/vidéo), légende, commentaire, événement, album, sous-dossier (mode dossier), tag, favori, note, mot-clé / personne / lieu Apple (après import) |
 | Dates | date (le, avant, après, entre, année, mois, jour), date de prise de vue EXIF |
-| Photo | largeur, hauteur, résolution (Mpx), orientation, ratio, taille du fichier, fabricant, modèle, objectif, focale (réelle ou 24×36), ouverture, temps de pose, ISO |
+| Photo | largeur, hauteur, résolution (Mpx), orientation, ratio, taille du fichier, fabricant, modèle, objectif, focale (réelle ou 24×36), ouverture, temps de pose, ISO ; V4 : fabricant de l'objectif, flash déclenché, programme d'exposition |
+| Lieux (V4) | pays, région, ville (noms de lieux GeoNames installés depuis la carte, calculés localement), latitude et longitude (zone GPS avec « entre ») |
 | Autres | présence de coordonnées GPS, fichier RAW, présence de métadonnées EXIF |
+
+Les champs ajoutés en V4 (flash, programme, fabricant de l'objectif) sont lus lors de la prochaine
+analyse des métadonnées : les photos déjà analysées sont relues une fois, sans tout reconstruire.
 
 Un critère qui n'existe pas pour la source ouverte n'est pas proposé. Par exemple, l'événement
 ou la note n'existent pas pour un simple dossier : ces critères sont listés sous le formulaire.
@@ -95,7 +105,7 @@ s'ouvre avec les derniers utilisés.
 
 - **Enregistrer… › Enregistrer comme recherche** : la recherche apparaît dans *Recherches
   enregistrées* (panneau latéral) et dans le bouton *Recherches enregistrées* de la fenêtre.
-- **Enregistrer… › Créer un album intelligent** : voir § 5.
+- **Enregistrer… › Créer une collection intelligente** : voir § 5.
 
 ## 4. Chronologie
 
@@ -114,7 +124,7 @@ manquantes ou aberrantes (avant 1900, ou dans le futur) sont regroupées dans «
 
 ![Mois](captures/v2/05_chronologie_mois.png)
 
-## 5. Albums virtuels et albums intelligents
+## 5. Albums virtuels et collections intelligentes
 
 ![Album virtuel](captures/v2/09_album_virtuel.png)
 
@@ -134,10 +144,12 @@ déplacer aucun fichier : il ne contient que des références.
 Supprimer un album virtuel ne supprime **aucune** photo. Les favoris et tags posés dans
 Collections sont ceux de la photo d'origine.
 
-Un **album intelligent** est un nom associé à des critères de recherche. Il se recalcule à
-chaque ouverture : une photo ajoutée aux favoris ou analysée y apparaît automatiquement. Il se
-crée depuis la recherche avancée et figure dans le panneau latéral. Le clic droit permet de
-modifier ses critères, de le renommer ou de le supprimer.
+Une **collection intelligente** (appelée *album intelligent* avant la V4) est un nom associé à
+des critères de recherche, groupes ET / OU compris. Elle se recalcule à chaque ouverture : une
+photo ajoutée aux favoris ou analysée y apparaît automatiquement. Elle se crée depuis la
+recherche avancée et figure dans le panneau latéral. Le clic droit permet de modifier ses
+critères, de la renommer, de la **dupliquer** (V4 : copie à modifier, l'originale reste
+intacte) ou de la supprimer. Aucune de ces actions ne touche aux photos.
 
 ## 6. Carte des photos géolocalisées
 
@@ -210,6 +222,21 @@ Indicateurs affichés :
 
 Tout est calculé à partir de l'index local, sans relire les fichiers. Le résultat est mis en
 cache tant que rien ne change.
+
+### Explorateur EXIF (V4)
+
+*Outils › Explorateur EXIF*, ou *Explorateur EXIF* dans la rubrique ANALYSE du panneau latéral.
+- À gauche, les champs : appareils, objectifs, fabricants d'objectifs, focales, ouvertures, ISO,
+  vitesses, flash, programmes d'exposition. Chacun indique sa **couverture**, c'est-à-dire la part
+  des photos analysées où il est renseigné.
+- À droite, la répartition du champ choisi : nombre de photos, part, mois de **première** et de
+  **dernière** utilisation. En dessous, l'**évolution par année** des valeurs principales.
+- Double-clic sur une valeur (ou *Voir les photos*) : ses photos dans la grille.
+- Deux valeurs sélectionnées (Ctrl+clic), puis *Comparer* : effectifs, période d'utilisation et
+  réglages typiques (focales, ouvertures, ISO, vitesses, flash) de chacune.
+
+Aucune valeur n'est estimée : une donnée absente reste inconnue, et le titre indique combien de
+photos analysées ont la donnée.
 
 ## 10. Mots-clés, personnes et lieux des bibliothèques Apple
 

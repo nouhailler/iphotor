@@ -61,6 +61,13 @@ def exif_for(i, when, gps=None):
     sub[0x829D] = ([28, 40, 56, 80][i % 4], 10)
     sub[0x8827] = [100, 200, 400, 800][i % 4]
     sub[0x920A] = ([18, 35, 50, 85][i % 4], 1)
+    # V4 : objectif, fabricant d'objectif, flash et programme d'exposition (explorateur EXIF) ;
+    # une photo sur cinq garde des EXIF incomplets (ni objectif, ni flash, ni programme).
+    if i % 5 != 4:
+        sub[0xA434] = ["EF-S18-55mm f/3.5-5.6", "AF-S DX 35mm f/1.8G", "XF35mmF2 R WR", "E 50mm F1.8 OSS"][i % 4]
+        sub[0xA433] = ["Canon", "Nikon", "FUJIFILM", "Sony"][i % 4]
+        sub[0x9209] = 0x19 if i % 6 == 0 else 0x10        # déclenché (bit 0) ou non
+        sub[0x8822] = [2, 3, 1, 4][i % 4]
     if gps:
         g = ex.get_ifd(0x8825)
 

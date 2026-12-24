@@ -7,6 +7,10 @@ Aucun fichier source n'est relu.
 
 Format :
   {"match": "all" | "any", "rules": [{"field": "make", "op": "contains", "value": "canon"}, …]}
+
+V4 : un élément de « rules » peut être un GROUPE de même forme, {"match": …, "rules": […]}, pour écrire
+par exemple « (Canon OU Nikon) ET ISO > 1600 ». Les anciens critères (liste plate) restent valides tels
+quels ; la profondeur est limitée à MAX_DEPTH niveaux.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ OPS = {
             ("none", "n'a aucun tag")],
 }
 NO_VALUE_OPS = {"empty", "not_empty", "known", "unknown", "yes", "no", "any", "none"}
+MAX_DEPTH = 3          # V4 : groupe principal + 2 niveaux de sous-groupes
 
 
 @dataclass(frozen=True)
@@ -110,6 +115,20 @@ FIELDS: list[Field] = [
     Field("aperture", "Ouverture (f/)", "Photo", "number", "m.aperture", "m.aperture", meta=True),
     Field("exposure", "Temps de pose", "Photo", "number", "m.exposure", "m.exposure", meta=True, unit="s"),
     Field("iso", "Sensibilité ISO", "Photo", "number", "m.iso", "m.iso", meta=True),
+    # V4 : champs EXIF du schéma 3 (relus progressivement par l'analyse)
+    Field("lens_make", "Fabricant de l'objectif", "Photo", "text", "m.lens_make", "m.lens_make", meta=True),
+    Field("flash", "Flash déclenché", "Photo", "bool", "@flash", "@flash", meta=True),
+    Field("exposure_program", "Programme d'exposition", "Photo", "choice", "m.exposure_program",
+          "m.exposure_program", meta=True,
+          choices=(("1", "Manuel"), ("2", "Programme normal"), ("3", "Priorité ouverture"),
+                   ("4", "Priorité vitesse"), ("5", "Programme créatif"), ("6", "Programme action"),
+                   ("7", "Mode portrait"), ("8", "Mode paysage"))),
+    # V4 : lieux nommés (GeoNames local, table photo_place) et zone GPS
+    Field("country", "Pays", "Lieux", "text", "@pl:country", "@pl:country", meta=True),
+    Field("region", "Région", "Lieux", "text", "@pl:region", "@pl:region", meta=True),
+    Field("city", "Ville", "Lieux", "text", "@pl:city", "@pl:city", meta=True),
+    Field("lat", "Latitude", "Lieux", "number", "m.gps_lat", "m.gps_lat", meta=True, unit="°"),
+    Field("lon", "Longitude", "Lieux", "number", "m.gps_lon", "m.gps_lon", meta=True, unit="°"),
     # Autres
     Field("gps", "Coordonnées GPS", "Autres", "bool", "@gps", "@gps", meta=True),
     Field("raw", "Fichier RAW", "Autres", "bool", "iph_israw(p.filename)", "iph_israw(p.filename)"),
@@ -187,13 +206,49 @@ class CriteriaError(ValueError):
     pass
 
 
+def is_group(item) -> bool:
+    """V4 : un élément de « rules » est un groupe s'il a lui-même une liste « rules »."""
+    return isinstance(item, dict) and isinstance(item.get("rules"), list) and not item.get("field")
+
+
+def iter_rules(criteria: dict):
+    """Toutes les règles (champ, opérateur, valeur), à tous les niveaux."""
+    for item in criteria.get("rules", []):
+        if is_group(item):
+            yield from iter_rules(item)
+        elif isinstance(item, dict) and item.get("field"):
+            yield item
+
+
+def uses_fields(criteria: dict, names: Iterable[str]) -> bool:
+    names = set(names)
+    return any(r.get("field") in names for r in iter_rules(criteria))
+
+
 def compile_criteria(criteria: dict, dialect: str, annotations: Optional[AnnotationSource] = None) -> Compiled:
-    rules = [r for r in criteria.get("rules", []) if r.get("field")]
-    match = criteria.get("match", "all")
-    parts, params, warnings = [], [], []
-    uses_meta = False
+    params: list = []
+    warnings: list = []
+    flags = {"meta": False}
+    where = _compile_group(criteria, dialect, annotations, params, warnings, flags, 1)
+    return Compiled(where or "1", params, warnings, flags["meta"])
+
+
+def _compile_group(group: dict, dialect: str, annotations, params: list, warnings: list, flags: dict,
+                   depth: int) -> str:
+    """Clause d'un groupe ; chaîne vide si le groupe ne contient aucune règle (groupe neutre, ignoré)."""
+    if depth > MAX_DEPTH:
+        raise CriteriaError(f"Trop de niveaux de groupes (au plus {MAX_DEPTH}).")
+    match = group.get("match", "all")
+    parts = []
     key = KEY_SQL[dialect]
-    for rule in rules:
+    for rule in group.get("rules", []):
+        if is_group(rule):
+            sub = _compile_group(rule, dialect, annotations, params, warnings, flags, depth + 1)
+            if sub:
+                parts.append(f"({sub})")
+            continue
+        if not isinstance(rule, dict) or not rule.get("field"):
+            continue
         f = FIELD_BY_NAME.get(rule["field"])
         if f is None:
             raise CriteriaError(f"Champ inconnu : {rule['field']}")
@@ -205,7 +260,7 @@ def compile_criteria(criteria: dict, dialect: str, annotations: Optional[Annotat
             warnings.append(f"« {f.label} » n'est pas disponible pour cette source : critère toujours faux.")
             parts.append("0")
             continue
-        uses_meta = uses_meta or f.meta
+        flags["meta"] = flags["meta"] or f.meta
         v, v2 = rule.get("value"), rule.get("value2")
         if op not in NO_VALUE_OPS and (v is None or str(v).strip() == "") and f.type != "bool":
             raise CriteriaError(f"Valeur manquante pour « {f.label} ».")
@@ -213,9 +268,9 @@ def compile_criteria(criteria: dict, dialect: str, annotations: Optional[Annotat
         parts.append(f"({sql})")
         params += ps
     if not parts:
-        return Compiled("1", [], warnings, False)
+        return ""
     joiner = " OR " if match == "any" else " AND "
-    return Compiled(joiner.join(parts), params, warnings, uses_meta)
+    return joiner.join(parts)
 
 
 def _rule_sql(f: Field, expr: str, op: str, v, v2, key: str,
@@ -249,6 +304,12 @@ def _rule_sql(f: Field, expr: str, op: str, v, v2, key: str,
         return (f"NOT {inside}" if neg else inside), [json.dumps(sorted(keys))]
     if expr == "@gps":
         return ("m.gps_lat IS NOT NULL" if op == "yes" else "m.status = 'ok' AND m.gps_lat IS NULL"), []
+    if expr == "@flash":
+        return ("m.flash = 1" if op == "yes" else "m.flash = 0"), []
+    if expr.startswith("@pl:"):
+        col = expr[4:]
+        sub = f"{key} IN (SELECT pl.key FROM md.photo_place pl WHERE iph_norm(pl.{col}) {{cond}})"
+        return _text_cond(sub, op, v, wrap=False)
     if expr == "@exif":
         return ("m.has_exif = 1" if op == "yes" else "m.status = 'ok' AND COALESCE(m.has_exif, 0) = 0"), []
     if expr == "@album":
@@ -364,6 +425,8 @@ def attach_meta(con: sqlite3.Connection, meta_path: str) -> bool:
     except sqlite3.Error:
         pass
     if meta_path and os.path.isfile(meta_path):
+        from .metadata import migrate_file
+        migrate_file(meta_path)                 # V4 : base v2 → v3 avant toute requête (cache d'iphotor)
         con.execute("ATTACH DATABASE ? AS md", (meta_path,))
         return True
     con.execute("ATTACH DATABASE ':memory:' AS md")
@@ -382,13 +445,22 @@ def folder_table(con: sqlite3.Connection, photos: Iterable, key_of: Callable) ->
                     [(p.id, key_of(p), p.filename, p.folder, p.size, p.date, p.media_type) for p in photos])
 
 
-def describe(criteria: dict) -> str:
-    """Résumé lisible d'une recherche (titre de vue, liste des recherches enregistrées)."""
+def describe(criteria: dict, _top: bool = True) -> str:
+    """Résumé lisible d'une recherche (titre de vue, liste des recherches enregistrées).
+    V4 : les groupes apparaissent entre parenthèses."""
     rules = criteria.get("rules", [])
-    if not rules:
-        return "Toutes les photos"
+    if not any(True for _r in iter_rules(criteria)):
+        return "Toutes les photos" if _top else ""
     out = []
     for r in rules:
+        if is_group(r):
+            sub = describe(r, False)
+            if sub:
+                n = sum(1 for x in r.get("rules", []) if is_group(x) or (isinstance(x, dict) and x.get("field")))
+                out.append(f"({sub})" if n > 1 else sub)
+            continue
+        if not isinstance(r, dict):
+            continue
         f = FIELD_BY_NAME.get(r.get("field"))
         if f is None:
             continue

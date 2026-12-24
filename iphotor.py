@@ -137,6 +137,7 @@ try:
                             export as mexport, folders as folderlib, geo, metadata as mdlib,
                             osutil, search as advsearch, stats as statlib, storage, timeline as tl)
     from iphotorlib import accueil  # noqa: E402
+    from iphotorlib import exifexplorer as exiflib  # noqa: E402   V4 : explorateur EXIF
     from iphotorlib import nuages as nuageslib  # noqa: E402
     from iphotorlib import tiles as tilelib  # noqa: E402
     from iphotorlib import lieux as lieuxlib  # noqa: E402
@@ -6193,7 +6194,7 @@ class AdvancedSearchDialog:
         self.labels = [f"{f.group} · {f.label}" for f in self.fields]
         # V4 : gabarit commun
         self.sw = sw = StudioWindow(app, "advsearch", "Recherche avancée",
-                                    "Modifier l'album intelligent" if smart_id else "Recherche avancée", "search",
+                                    "Modifier la collection intelligente" if smart_id else "Recherche avancée", "search",
                                     (900, 560), (720, 380))
         self.win = sw.win
         self.win.transient(app.root)
@@ -6208,6 +6209,12 @@ class AdvancedSearchDialog:
         self.match = tk.StringVar(value="all")
         ttk.Radiobutton(mrow, text="tous les critères (ET)", value="all", variable=self.match).pack(side="left", padx=(SPACE_M, 0))
         ttk.Radiobutton(mrow, text="au moins un critère (OU)", value="any", variable=self.match).pack(side="left", padx=(SPACE_M, 0))
+        # V4 : nombre de photos correspondantes, recalculé pendant la saisie
+        self.live = ttk.Label(mrow, text="", style="Muted.TLabel")
+        self.live.pack(side="right")
+        self._count_job = None
+        self._count_gen = 0
+        self.match.trace_add("write", lambda *_a: self._schedule_count())
         sw.footer(close=False)
         foot = sw.foot_actions
         self.result_label = sw.hint
@@ -6218,7 +6225,7 @@ class AdvancedSearchDialog:
             mb = ttk.Menubutton(foot, text="Enregistrer…", style="TButton")
             m = tk.Menu(mb, tearoff=False)
             m.add_command(label="Enregistrer comme recherche…", command=self.save_search)
-            m.add_command(label="Créer un album intelligent…", command=self.create_smart)
+            m.add_command(label="Créer une collection intelligente…", command=self.create_smart)
             mb["menu"] = m
             mb.pack(side="right", padx=(0, SPACE_S))
             self.saved_mb = ttk.Menubutton(foot, text="Recherches enregistrées", style="TButton")
@@ -6238,8 +6245,12 @@ class AdvancedSearchDialog:
         self._inner_id = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._inner_id, width=e.width))
-        self.add_btn = ttk.Button(self.inner, text="Ajouter un critère", image=app.icons.get("search", 16),
-                                  compound="left", style="Ghost.TButton", command=lambda: self.add_rule())
+        # V4 : groupe principal (ses éléments : critères et sous-groupes ET / OU)
+        self.root_group = {"kind": "group", "depth": 1, "items": [], "parent": None, "match": self.match,
+                           "body": ttk.Frame(self.inner, style="Panel.TFrame")}
+        self.root_group["body"].pack(fill="x")
+        self._group_tools(self.root_group)
+        self.add_btn = self.root_group["add_btn"]
         if self.unavailable:
             names = ", ".join(f.label.lower() for f in self.unavailable)
             self.na_label = ttk.Label(self.inner, text=f"Non disponibles pour cette source : {names}.",
@@ -6251,21 +6262,78 @@ class AdvancedSearchDialog:
         self.win.bind("<Return>", lambda e: self.apply() if not smart_id else self.save_smart())
         self.win.bind("<Escape>", lambda e: self.win.destroy())
 
-    # -- critères ------------------------------------------------------------------
-    def load(self, criteria: dict) -> None:
-        for r in list(self.rows):
-            r["frame"].destroy()
-        self.rows = []
-        self.match.set(criteria.get("match", "all"))
-        for rule in criteria.get("rules", []) or [{}]:
-            self.add_rule(rule)
+    # -- critères (V4 : groupes ET / OU imbriqués) ------------------------------------
+    def _group_tools(self, g: dict) -> None:
+        """Boutons « Ajouter un critère » / « Ajouter un groupe » en bas d'un groupe."""
+        tools = ttk.Frame(g["body"], style="Panel.TFrame")
+        tools.pack(anchor="w", pady=(SPACE_XS, 0))
+        g["tools"] = tools
+        g["add_btn"] = ttk.Button(tools, text="Ajouter un critère", image=self.app.icons.get("search", 16),
+                                  compound="left", style="Ghost.TButton", command=lambda: self.add_rule(group=g))
+        g["add_btn"].pack(side="left")
+        if g["depth"] < advsearch.MAX_DEPTH:
+            b = ttk.Button(tools, text="Ajouter un groupe", image=self.app.icons.get("smart", 16), compound="left",
+                           style="Ghost.TButton", command=lambda: self.add_group(group=g))
+            b.pack(side="left", padx=(SPACE_S, 0))
+            Tooltip(b, "Groupe de critères combinés entre eux par ET ou par OU, par exemple "
+                       "« (Canon OU Nikon) ET ISO > 1600 »")
 
-    def add_rule(self, rule: Optional[dict] = None) -> None:
+    def _clear(self) -> None:
+        for item in list(self.root_group["items"]):
+            item["frame"].destroy()
+        self.root_group["items"] = []
+        self.rows = []
+
+    def load(self, criteria: dict) -> None:
+        self._clear()
+        self.match.set(criteria.get("match", "all"))
+        self._load_items(self.root_group, criteria.get("rules", []) or [{}])
+        self._schedule_count()
+
+    def _load_items(self, g: dict, items: list) -> None:
+        for item in items:
+            if advsearch.is_group(item):
+                if g["depth"] < advsearch.MAX_DEPTH:
+                    self.add_group(item, group=g)
+            elif isinstance(item, dict):
+                self.add_rule(item, group=g)
+
+    def add_group(self, data: Optional[dict] = None, group: Optional[dict] = None) -> dict:
+        parent = group or self.root_group
+        data = data or {"match": "any", "rules": [{}, {}]}
+        outer = ttk.Frame(parent["body"], style="Panel.TFrame")
+        outer.pack(fill="x", pady=(SPACE_XS, SPACE_XS), before=parent["tools"])
+        stripe = tk.Frame(outer, width=px(3), bg=COLORS["accent"])
+        stripe.pack(side="left", fill="y", padx=(px(2), SPACE_M))
+        content = ttk.Frame(outer, style="Panel.TFrame")
+        content.pack(side="left", fill="x", expand=True)
+        head = ttk.Frame(content, style="Panel.TFrame")
+        head.pack(fill="x")
+        g = {"kind": "group", "depth": parent["depth"] + 1, "items": [], "parent": parent, "frame": outer,
+             "match": tk.StringVar(value=data.get("match", "any")), "body": ttk.Frame(content, style="Panel.TFrame")}
+        ttk.Label(head, text="Groupe : photos qui remplissent", style="Muted.TLabel").pack(side="left")
+        ttk.Radiobutton(head, text="tous (ET)", value="all", variable=g["match"]).pack(side="left", padx=(SPACE_S, 0))
+        ttk.Radiobutton(head, text="au moins un (OU)", value="any", variable=g["match"]).pack(side="left",
+                                                                                           padx=(SPACE_S, 0))
+        rm = ttk.Button(head, image=self.app.icons.get("close", 14, "muted"), style="Icon.TButton",
+                        command=lambda: self._remove(g))
+        rm.pack(side="right")
+        Tooltip(rm, "Retirer ce groupe et ses critères")
+        g["match"].trace_add("write", lambda *_a: self._schedule_count())
+        g["body"].pack(fill="x")
+        self._group_tools(g)
+        parent["items"].append(g)
+        self._load_items(g, data.get("rules", []) or [{}])
+        self._schedule_count()
+        return g
+
+    def add_rule(self, rule: Optional[dict] = None, group: Optional[dict] = None) -> None:
         rule = rule or {}
-        fr = ttk.Frame(self.inner, style="Panel.TFrame")
-        fr.pack(fill="x", pady=3, before=self.add_btn if self.add_btn.winfo_ismapped() else None)
-        r = {"frame": fr, "field": tk.StringVar(), "op": tk.StringVar(), "value": tk.StringVar(),
-             "value2": tk.StringVar()}
+        g = group or self.root_group
+        fr = ttk.Frame(g["body"], style="Panel.TFrame")
+        fr.pack(fill="x", pady=3, before=g["tools"])
+        r = {"kind": "rule", "group": g, "frame": fr, "field": tk.StringVar(), "op": tk.StringVar(),
+             "value": tk.StringVar(), "value2": tk.StringVar()}
         fbox = ttk.Combobox(fr, textvariable=r["field"], values=self.labels, state="readonly", width=28)
         fbox.pack(side="left")
         obox = ttk.Combobox(fr, textvariable=r["op"], state="readonly", width=14)
@@ -6281,6 +6349,7 @@ class AdvancedSearchDialog:
         Tooltip(rm, "Retirer ce critère")
         r.update(fbox=fbox, obox=obox, val=val, val2=val2, and_lbl=and_lbl, unit=unit)
         self.rows.append(r)
+        g["items"].append(r)
         name = rule.get("field") or "filename"
         f = advsearch.FIELD_BY_NAME.get(name)
         if f not in self.fields:
@@ -6297,15 +6366,27 @@ class AdvancedSearchDialog:
         fbox.bind("<<ComboboxSelected>>", lambda e: (fbox.selection_clear(), self._field_changed(r)))
         obox.bind("<<ComboboxSelected>>", lambda e: (obox.selection_clear(), self._op_changed(r)))
         val.bind("<<ComboboxSelected>>", lambda e: val.selection_clear())
-        self.add_btn.pack_forget()
-        self.add_btn.pack(anchor="w", pady=(SPACE_S, 0))
+        for var in ("field", "op", "value", "value2"):
+            r[var].trace_add("write", lambda *_a: self._schedule_count())
         if self.na_label is not None:
             self.na_label.pack_forget()
             self.na_label.pack(anchor="w", pady=(SPACE_M, 0))
+        self._schedule_count()
 
-    def _remove(self, r: dict) -> None:
-        r["frame"].destroy()
-        self.rows.remove(r)
+    def _remove(self, item: dict) -> None:
+        item["frame"].destroy()
+        owner = item["group"] if item["kind"] == "rule" else item["parent"]
+        owner["items"].remove(item)
+        dead = [item] if item["kind"] == "rule" else list(self._rules_of(item))
+        self.rows = [r for r in self.rows if r not in dead]
+        self._schedule_count()
+
+    def _rules_of(self, g: dict):
+        for it in g["items"]:
+            if it["kind"] == "rule":
+                yield it
+            else:
+                yield from self._rules_of(it)
 
     def _field(self, r: dict) -> "advsearch.Field":
         lbl = r["field"].get()
@@ -6352,8 +6433,16 @@ class AdvancedSearchDialog:
             r["unit"].pack(side="left", padx=(SPACE_XS, 0), after=last)
 
     def criteria(self) -> dict:
+        return self._group_criteria(self.root_group)
+
+    def _group_criteria(self, g: dict) -> dict:
         rules = []
-        for r in self.rows:
+        for r in g["items"]:
+            if r["kind"] == "group":
+                sub = self._group_criteria(r)
+                if sub["rules"]:
+                    rules.append(sub)
+                continue
             f = self._field(r)
             code = self._op_code(r)
             rule = {"field": f.name, "op": code}
@@ -6365,11 +6454,42 @@ class AdvancedSearchDialog:
                 if code == "between":
                     rule["value2"] = r["value2"].get().strip()
             rules.append(rule)
-        return {"match": self.match.get(), "rules": rules}
+        return {"match": g["match"].get(), "rules": rules}
 
     def reset(self) -> None:
         self.load({"match": "all", "rules": [{"field": "filename", "op": "contains"}]})
         self.result_label.config(text="")
+
+    # -- V4 : nombre de résultats en direct ---------------------------------------------
+    def _schedule_count(self) -> None:
+        if getattr(self, "live", None) is None or not self.win.winfo_exists():
+            return
+        if self._count_job is not None:
+            self.win.after_cancel(self._count_job)
+        self._count_job = self.win.after(700, self._count)
+
+    def _count(self) -> None:
+        self._count_job = None
+        self._count_gen += 1
+        gen = self._count_gen
+        try:
+            _compiled, work = self.app.search_job(self.criteria())
+        except advsearch.CriteriaError as exc:
+            self.live.config(text=str(exc)[:70])
+            return
+        except (sqlite3.Error, OSError) as exc:
+            self.live.config(text=f"Compte impossible : {exc}")
+            return
+        self.live.config(text="Calcul…")
+
+        def done(ids, error):
+            if not self.win.winfo_exists() or gen != self._count_gen:
+                return
+            if error is not None:
+                self.live.config(text="Compte impossible")
+            else:
+                self.live.config(text=plural(len(ids), "photo correspond", "photos correspondent"))
+        self.app._run_background(work, done)
 
     # -- actions -------------------------------------------------------------------
     def refresh_coverage(self) -> None:
@@ -6444,12 +6564,12 @@ class AdvancedSearchDialog:
         crit = self._validated()
         if crit is None:
             return
-        d = TextDialog(self.app, self.win, "Album intelligent", "Créer un album intelligent",
-                       "Nom de l'album", advsearch.describe(crit)[:60], icon="smart", ok_text="Créer")
+        d = TextDialog(self.app, self.win, "Collection intelligente", "Créer une collection intelligente",
+                       "Nom de la collection", advsearch.describe(crit)[:60], icon="smart", ok_text="Créer")
         if d.result:
             self.app.collections.create(d.result, "smart", crit)
             self.app.refresh_smart_entries()
-            self.app._set_status(f"Album intelligent « {d.result} » créé : il se met à jour à chaque ouverture.")
+            self.app._set_status(f"Collection intelligente « {d.result} » créée : elle se met à jour à chaque ouverture.")
 
     def save_smart(self) -> None:
         crit = self._validated()
@@ -7631,6 +7751,262 @@ class StatsWindow:
         h = yy - y + rows * ih + cp - px(10)
         self._card_bg(x, y0, w, h)
         return y + h + self.gap
+
+class ExifExplorerWindow:
+    """V4 : explorateur EXIF. Répartition des réglages de prise de vue (appareils, objectifs, focales,
+    ouvertures, ISO, vitesses, flash, programmes), première et dernière utilisation, évolution par
+    année, comparaison de deux valeurs, couverture réelle de chaque champ ; clic → photos.
+    Calculé à partir de l'index local (mêmes données que les statistiques) : aucun fichier n'est relu."""
+
+    SERIES = ("accent_fill", "secondary", "success", "warning", "favorite", "video")
+
+    def __init__(self, app: "MainWindow"):
+        self.app = app
+        self.base: Optional[dict] = None
+        self.result: Optional[dict] = None
+        self.dim = "camera"
+        self.sw = sw = StudioWindow(app, "exifexplorer", "Explorateur EXIF", "Explorateur EXIF", "info",
+                                    (1240, 820), (760, 480))
+        self.win = sw.win
+        self.scope = tk.StringVar(value="source")
+        box = ttk.Combobox(sw.actions, state="readonly", width=22,
+                           values=[lbl for code, lbl in SCOPE_LABELS if app.scope_count(code)])
+        box.set("Toute la source")
+        sw.place(box, padx=(0, 0))
+        box.bind("<<ComboboxSelected>>", lambda e: (box.selection_clear(), self.compute(
+            next(c for c, l in SCOPE_LABELS if l == box.get()))))
+        sw.label("Portée")
+        self.analyse_btn = sw.action("Analyser…", self.analyse, icon="refresh",
+                                     tip="Lire les EXIF des photos pas encore analysées (lecture seule)")
+        sw.footer("Double-clic sur une valeur : ses photos dans la grille. Sélectionnez deux valeurs "
+                  "(Ctrl+clic) pour les comparer. Aucune valeur n'est estimée : une donnée absente reste inconnue.")
+        self.btn_cmp = sw.foot_action("Comparer", self.compare, icon="compare")
+        self.btn_show = sw.foot_action("Voir les photos", self.show_photos, icon="photos", primary=True)
+        pane = ttk.PanedWindow(sw.body, orient="horizontal")
+        pane.pack(fill="both", expand=True, padx=SPACE_XL, pady=SPACE_M)
+        # champs et couverture
+        left = ttk.Frame(pane, style="Panel.TFrame")
+        pane.add(left, weight=0)
+        ttk.Label(left, text="CHAMPS", style="Section.TLabel").pack(anchor="w", pady=(0, SPACE_XS))
+        self.dims = ttk.Treeview(left, columns=("cov",), show="tree", selectmode="browse", style="Item.Treeview",
+                                 height=12)
+        self.dims.column("#0", width=px(200), stretch=True)
+        self.dims.column("cov", width=px(70), anchor="e", stretch=False)
+        self.dims.pack(fill="y", expand=True)
+        for dim, label, _o in exiflib.DIMENSIONS:
+            self.dims.insert("", "end", iid=dim, text=f" {label}", values=("",))
+        self.dims.bind("<<TreeviewSelect>>", self._on_dim)
+        self.cov_note = ttk.Label(left, text="", style="Small.TLabel", wraplength=px(260), justify="left")
+        self.cov_note.pack(anchor="w", pady=(SPACE_S, 0))
+        # valeurs et évolution
+        right = ttk.Frame(pane, style="Panel.TFrame")
+        pane.add(right, weight=1)
+        self.title = ttk.Label(right, text="", style="Section.TLabel")
+        self.title.pack(anchor="w", pady=(0, SPACE_XS))
+        tf = ttk.Frame(right, style="Panel.TFrame")
+        tf.pack(fill="both", expand=True)
+        cols = ("n", "pct", "first", "last")
+        self.table = ttk.Treeview(tf, columns=cols, show="tree headings", selectmode="extended",
+                                  style="Item.Treeview")
+        self.table.heading("#0", text="Valeur", anchor="w")
+        for c, t, w in (("n", "Photos", 80), ("pct", "Part", 70), ("first", "Première", 90), ("last", "Dernière", 90)):
+            self.table.heading(c, text=t, anchor="e")
+            self.table.column(c, width=px(w), anchor="e", stretch=False)
+        self.table.column("#0", width=px(300), stretch=True)
+        sb = ttk.Scrollbar(tf, orient="vertical", command=self.table.yview)
+        self.table.configure(yscrollcommand=sb.set)
+        self.table.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.table.tag_configure("muted", foreground=COLORS["muted"])
+        self.table.bind("<Double-1>", lambda e: self.show_photos())
+        self.table.bind("<Return>", lambda e: self.show_photos())
+        self.table.bind("<<TreeviewSelect>>", lambda e: self._update_buttons())
+        ttk.Label(right, text="ÉVOLUTION PAR ANNÉE (part des photos où la donnée est connue)",
+                  style="Section.TLabel").pack(anchor="w", pady=(SPACE_L, SPACE_XS))
+        self.chart = tk.Canvas(right, height=px(220), bg=COLORS["panel"], highlightthickness=0)
+        self.chart.pack(fill="x")
+        self.chart.bind("<Configure>", lambda e: self._draw_chart())
+        self._update_buttons()
+        self.dims.selection_set(self.dim)
+        self.compute("source")
+
+    # -- données ----------------------------------------------------------------------------------
+    def compute(self, scope: str) -> None:
+        self.scope.set(scope)
+        self.sw.set_subtitle("Calcul…")
+        t0 = time.time()
+
+        def done(result, error):
+            if not self.win.winfo_exists():
+                return
+            if error is not None:
+                self.sw.set_subtitle(f"Calcul impossible : {error}")
+                return
+            self.base = result
+            recs = result["_records"]
+            cov = exiflib.coverage(recs)
+            n = cov[0]["total"] if cov else 0
+            for cv in cov:
+                self.dims.item(cv["dim"], values=(f"{cv['pct']} %" if n else "—",))
+            pending = result["extra"].get("pending", 0)
+            self.analyse_btn.config(text=f"Analyser ({format_count(pending)} à faire)…" if pending else "Analyser…")
+            self.cov_note.config(text=(f"Pourcentage : part des {format_count(n)} photos analysées où le champ est "
+                                       "renseigné." if n else "Aucune photo analysée : cliquez sur « Analyser… ».")
+                                 + (f" {plural(pending, 'photo')} pas encore analysée(s)." if pending else ""))
+            self.sw.set_subtitle(f"{dict(SCOPE_LABELS)[scope]} — {plural(n, 'photo analysée', 'photos analysées')}, "
+                                 f"calculé en {time.time() - t0:.1f} s à partir de l'index local.")
+            self.show_dim(self.dim)
+        self.app.compute_stats(scope, done)
+
+    def analyse(self) -> None:
+        self.app.analyze_metadata(parent=self.win, done=lambda: self.win.winfo_exists()
+                                  and self.compute(self.scope.get()))
+
+    def _on_dim(self, _e=None) -> None:
+        sel = self.dims.selection()
+        if sel and sel[0] != self.dim:
+            self.show_dim(sel[0])
+
+    def show_dim(self, dim: str) -> None:
+        self.dim = dim
+        if self.base is None:
+            return
+        res = exiflib.explore(self.base["_records"], dim)
+        self.result = res
+        t = self.table
+        t.delete(*t.get_children())
+        fmt = lambda ts: storage.local_datetime(ts).strftime("%m/%Y") if ts is not None else ""
+        for i, r in enumerate(res["rows"]):
+            t.insert("", "end", iid=f"r{i}", text=f" {r['label']}",
+                     values=(format_count(r["count"]), f"{r['pct']:.1f} %".replace(".", ","), fmt(r["first"]),
+                             fmt(r["last"])))
+        if res["others"]:
+            t.insert("", "end", iid="others", text=" Autres valeurs", values=(format_count(res["others"]), "", "", ""),
+                     tags=("muted",))
+        unknown = res["analysed"] - res["known"]
+        self.title.config(text=f"{res['label'].upper()} — connu pour {format_count(res['known'])} des "
+                               f"{format_count(res['analysed'])} photos analysées"
+                               + (f" ({format_count(unknown)} inconnues)" if unknown else ""))
+        self._update_buttons()
+        self._draw_chart()
+
+    def _selected_labels(self) -> list:
+        if self.result is None:
+            return []
+        rows = self.result["rows"]
+        return [rows[int(i[1:])]["label"] for i in self.table.selection() if i.startswith("r")]
+
+    def _update_buttons(self) -> None:
+        n = len(self._selected_labels())
+        self.btn_show.state(["!disabled"] if n >= 1 else ["disabled"])
+        self.btn_cmp.state(["!disabled"] if n == 2 else ["disabled"])
+
+    # -- graphique d'évolution ---------------------------------------------------------------------
+    def _draw_chart(self) -> None:
+        c = self.chart
+        c.delete("all")
+        if self.result is None:
+            return
+        ev = exiflib.evolution(self.result)
+        years, series = ev["years"], ev["series"]
+        w, h = c.winfo_width(), c.winfo_height()
+        f = self.app.fonts
+        if not years or w < 50:
+            c.create_text(w // 2, h // 2, text="Aucune date exploitable pour ce champ.", fill=COLORS["muted"],
+                          font=f["small"])
+            return
+        legend_h = f["small"].metrics("linespace") + px(8)
+        top, bottom = px(6), h - px(22) - legend_h
+        n = len(years)
+        step = (w - px(10)) / n
+        bw = max(2, min(px(36), step * 0.7))
+        colors = [COLORS[k] for k in self.SERIES]
+        for i, y in enumerate(years):
+            x = px(5) + i * step + (step - bw) / 2
+            acc = 0.0
+            for k, (_lbl, vals) in enumerate(series):
+                v = vals[i]
+                if v <= 0:
+                    continue
+                y1 = bottom - (bottom - top) * acc / 100
+                y0 = bottom - (bottom - top) * (acc + v) / 100
+                c.create_rectangle(x, y0, x + bw, y1, fill=colors[k % len(colors)], outline="")
+                acc += v
+            if acc < 99.9:                         # autres valeurs que les principales
+                c.create_rectangle(x, top, x + bw, bottom - (bottom - top) * acc / 100, fill=COLORS["well"],
+                                   outline="")
+            if n <= 14 or i % max(1, n // 12) == 0:
+                c.create_text(x + bw / 2, bottom + px(4), text=str(y), anchor="n", fill=COLORS["muted"],
+                              font=f["small"])
+        lx, ly = px(5), h - legend_h + px(4)
+        for k, (lbl, _v) in enumerate(series):
+            text = lbl if len(lbl) <= 24 else lbl[:23] + "…"
+            c.create_rectangle(lx, ly + px(3), lx + px(10), ly + px(13), fill=colors[k % len(colors)], outline="")
+            c.create_text(lx + px(14), ly, text=text, anchor="nw", fill=COLORS["text"], font=f["small"])
+            lx += px(26) + f["small"].measure(text)
+            if lx > w - px(60):
+                break
+
+    # -- actions -----------------------------------------------------------------------------------
+    def show_photos(self) -> None:
+        labels = self._selected_labels()
+        if not labels or self.base is None:
+            return
+        recs = [r for lbl in labels for r in exiflib.matching(self.base["_records"], self.dim, lbl)]
+        photos = self.base["_photos"]
+        sel = [photos[r["_i"]] for r in recs]
+        app = self.app
+        if app.mode == MODE_LIBRARY:
+            ids = [p.id for p in sel]
+        else:
+            pos = {id(ph): i for i, ph in enumerate(app.folder.photos)}
+            ids = [pos[id(ph)] for ph in sel if id(ph) in pos]
+        title = f"{exiflib.DIM_LABELS[self.dim]} : " + ", ".join(labels)
+        app.show_ids(ids, title[:120], desc="Explorateur EXIF")
+        app.root.lift()
+
+    def compare(self) -> None:
+        labels = self._selected_labels()
+        if len(labels) != 2 or self.base is None:
+            return
+        res = exiflib.compare(self.base["_records"], self.dim, labels[0], labels[1])
+        a, b = labels
+        st = StudioWindow(self.app, "exifcompare", "Comparaison EXIF", f"{a}  ↔  {b}", "compare", (760, 640),
+                          (520, 360), subtitle=exiflib.DIM_LABELS[self.dim], parent=self.win)
+        st.footer("Parts calculées sur les photos où le réglage est connu.")
+        fr = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_M))
+        fr.pack(fill="both", expand=True)
+        t = ttk.Treeview(fr, columns=("a", "b"), show="tree headings", style="Item.Treeview")
+        t.heading("#0", text="", anchor="w")
+        t.heading("a", text=a if len(a) < 28 else a[:27] + "…", anchor="e")
+        t.heading("b", text=b if len(b) < 28 else b[:27] + "…", anchor="e")
+        t.column("#0", width=px(260), stretch=True)
+        for col in ("a", "b"):
+            t.column(col, width=px(180), anchor="e", stretch=False)
+        sb = ttk.Scrollbar(fr, orient="vertical", command=t.yview)
+        t.configure(yscrollcommand=sb.set)
+        t.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        t.tag_configure("section", font=self.app.fonts["bold"])
+        sa, sbd = res["sides"][a], res["sides"][b]
+        fmt = lambda ts: storage.local_datetime(ts).strftime("%m/%Y") if ts is not None else "—"
+        t.insert("", "end", text=" Photos", values=(format_count(sa["count"]), format_count(sbd["count"])))
+        t.insert("", "end", text=" Période d'utilisation",
+                 values=(f"{fmt(sa['first'])} – {fmt(sa['last'])}", f"{fmt(sbd['first'])} – {fmt(sbd['last'])}"))
+        for d in exiflib.COMPARE_DIMS:
+            if d == self.dim:
+                continue
+            da, db = sa["detail"][d], sbd["detail"][d]
+            parent = t.insert("", "end", text=f" {exiflib.DIM_LABELS[d]}", open=True, tags=("section",),
+                              values=(f"connu : {format_count(da['known'])}", f"connu : {format_count(db['known'])}"))
+            pa = {r["label"]: r["pct"] for r in da["rows"]}
+            pb = {r["label"]: r["pct"] for r in db["rows"]}
+            order = exiflib.DIM_ORDER.get(d) or list(dict.fromkeys(list(pa) + list(pb)))
+            for lbl in order:
+                if lbl in pa or lbl in pb:
+                    pct = lambda m: f"{m[lbl]:.0f} %" if lbl in m else "—"
+                    t.insert(parent, "end", text=f"   {lbl}", values=(pct(pa), pct(pb)))
+
 
 class DuplicatesWindow:
     """Résultats de la détection des doublons. Aucune suppression : copie possible des versions retenues."""
@@ -11630,6 +12006,7 @@ class MainWindow:
         m_tools.add_command(label="Vue affichée sur la carte", command=self.map_of_view)
         m_tools.add_command(label="Itinéraire de la vue affichée", command=lambda: self.map_of_view(route=True))
         m_tools.add_command(label="Statistiques", command=self.open_stats)
+        m_tools.add_command(label="Explorateur EXIF", command=self.open_exif_explorer)
         m_tools.add_command(label="Nuages de mots-clés et de commentaires…", command=self.open_clouds,
                             accelerator="Ctrl+K")
         m_tools.add_separator()
@@ -12078,7 +12455,7 @@ class MainWindow:
         ("ORGANISATION", ("sec:albums", "sec:events", "sec:tags")),
         ("EMPLACEMENTS", ("f:", "sec:folders", "missing", "err")),
         ("COLLECTIONS", ("sec:smart", "sec:saved", "run:coll")),
-        ("ANALYSE", ("run:stats", "run:dups", "run:compare")),
+        ("ANALYSE", ("run:stats", "run:exif", "run:dups", "run:compare")),
         ("CARTOGRAPHIE", ("run:map", "run:route")),
     )
     CTREE_GROUPS = (("HISTORIQUES", ("hist", "fhist")), ("COLLECTIONS", ("va:", "sec:valbums")))
@@ -12089,6 +12466,9 @@ class MainWindow:
             "run:coll": ("Albums virtuels et panier", "album", self._open_collections,
                          "Ouvrir les collections : albums virtuels, panier d'export, historiques"),
             "run:stats": ("Statistiques", "chart", self.open_stats, "Répartitions par date, appareil, format…"),
+            "run:exif": ("Explorateur EXIF", "info", self.open_exif_explorer,
+                         "Appareils, objectifs, focales, ouvertures, ISO, vitesses, flash : répartitions, évolution, "
+                         "comparaisons"),
             "run:dups": ("Doublons", "duplicate", self.find_duplicates, "Rechercher les doublons et photos proches"),
             "run:compare": ("Comparaison", "compare", self.compare_selection,
                             "Comparer les deux photos sélectionnées"),
@@ -15963,20 +16343,19 @@ class MainWindow:
             return
         self._adv_dialog = AdvancedSearchDialog(self, criteria)
 
-    def run_advanced_search(self, criteria: dict, title: str = "Recherche avancée",
-                            done: Optional[Callable] = None, tree_iid: str = "adv") -> None:
-        try:
-            compiled = advsearch.compile_criteria(criteria, self.search_dialect(), self.annotation_source())
-        except advsearch.CriteriaError as exc:
-            messagebox.showwarning("Recherche avancée", str(exc), parent=self.root)
-            return
+    def search_job(self, criteria: dict) -> tuple:
+        """V4 : (critères compilés, fonction de recherche à exécuter dans un thread → liste d'ids).
+        Lève advsearch.CriteriaError si les critères sont incomplets."""
+        compiled = advsearch.compile_criteria(criteria, self.search_dialect(), self.annotation_source())
         meta_path = self.meta_path()
         mode = self.mode
+        prepare = self._places_preparer(criteria, compiled)
         if mode == MODE_LIBRARY:
             index_path = self.cache.index_path
             sql = advsearch.build_query(compiled, advsearch.LIBRARY, True)
 
             def work():
+                prepare()
                 con = sqlite3.connect(osutil.sqlite_uri(index_path), uri=True)
                 try:
                     advsearch.install_functions(con)
@@ -15989,6 +16368,7 @@ class MainWindow:
             sql = advsearch.build_query(compiled, advsearch.FOLDER, True)
 
             def work():
+                prepare()
                 con = sqlite3.connect(":memory:")
                 try:
                     advsearch.install_functions(con)
@@ -15997,6 +16377,16 @@ class MainWindow:
                     return [r[0] for r in con.execute(sql, compiled.params)]
                 finally:
                     con.close()
+        return compiled, work
+
+    def run_advanced_search(self, criteria: dict, title: str = "Recherche avancée",
+                            done: Optional[Callable] = None, tree_iid: str = "adv") -> None:
+        try:
+            compiled, work = self.search_job(criteria)
+        except advsearch.CriteriaError as exc:
+            messagebox.showwarning("Recherche avancée", str(exc), parent=self.root)
+            return
+        mode = self.mode
         self._set_status("Recherche en cours…")
         t0 = time.time()
 
@@ -16019,6 +16409,27 @@ class MainWindow:
                 done(len(ids), compiled.warnings + ([note.strip(' —')] if note else []))
 
         self._run_background(work, finished)
+
+    PLACE_FIELDS = ("country", "region", "city")
+
+    def _places_preparer(self, criteria: dict, compiled) -> Callable[[], None]:
+        """V4 : critères Pays / Région / Ville : renvoie une fonction (exécutée dans le thread de la
+        recherche) qui complète la table locale photo_place (cache) ; sans GeoNames, un avertissement."""
+        if not advsearch.uses_fields(criteria, self.PLACE_FIELDS):
+            return lambda: None
+        if not lieuxlib.is_installed(PLACES_DIR):
+            compiled.warnings.insert(0, "Les noms de lieux ne sont pas installés (Carte : « Télécharger les noms de lieux… ») : les critères "
+                                        "Pays, Région et Ville ne trouvent rien.")
+            return lambda: None
+        extra = [(k, la, lo) for k, _i, la, lo, _n in self.library_gps()] if self.mode == MODE_LIBRARY else []
+        index = self.meta_index()
+        app = self
+
+        def prepare():
+            gaz = getattr(app, "_gazetteer", None) or lieuxlib.Gazetteer(PLACES_DIR)
+            app._gazetteer = gaz              # simple affectation d'attribut, relue dans le thread Tk
+            index.fill_places(gaz.nearest, extra=extra)
+        return prepare
 
     def show_ids(self, ids: list, title: str, tree_iid: str = "adv", tree_label: str = "Recherche avancée",
                  desc: str = "") -> None:
@@ -16584,7 +16995,7 @@ class MainWindow:
         anchor = "sec:tags" if t.exists("sec:tags") else "fav"
         pos = t.index(anchor) + 1 if t.exists(anchor) else 1
         if smart:
-            t.insert("", pos, iid="sec:smart", text=" Albums intelligents", values=(format_count(len(smart)),),
+            t.insert("", pos, iid="sec:smart", text=" Collections intelligentes", values=(format_count(len(smart)),),
                      tags=("section",), image=self.icons.get("smart", 16, "accent"), open=was_open.get("sec:smart", True))
             for a in smart:
                 t.insert("sec:smart", "end", iid=f"smart:{a.id}", text=" " + a.name, values=("",),
@@ -16603,7 +17014,24 @@ class MainWindow:
         a = self.collections.get(album_id)
         if a is None or not a.criteria:
             return
-        self.run_advanced_search(a.criteria, title=f"Album intelligent « {a.name} »", tree_iid=f"smart:{album_id}")
+        self.run_advanced_search(a.criteria, title=f"Collection intelligente « {a.name} »", tree_iid=f"smart:{album_id}")
+
+    def _duplicate_smart(self, album_id: int) -> None:
+        """V4 : copie d'une collection intelligente (mêmes critères, nouveau nom) ; l'originale est intacte."""
+        a = self.collections.get(album_id)
+        if a is None:
+            return
+        d = TextDialog(self, self.root, "Dupliquer", "Dupliquer la collection intelligente", "Nom de la copie",
+                       f"{a.name} (copie)", icon="smart", ok_text="Dupliquer")
+        if not d.result:
+            return
+        try:
+            new_id = self.collections.duplicate(album_id, d.result)
+        except (ValueError, sqlite3.Error) as exc:
+            messagebox.showerror("Dupliquer", str(exc), parent=self.root)
+            return
+        self.refresh_smart_entries()
+        AdvancedSearchDialog(self, a.criteria, new_id)
 
     def open_saved_search(self, search_id: int) -> None:
         for sid, name, crit in self.collections.searches():
@@ -16619,8 +17047,10 @@ class MainWindow:
             m.add_command(label="  Modifier les critères…", command=lambda: AdvancedSearchDialog(self, a.criteria, aid),
                           image=self.icons.get("search", 16), compound="left")
             m.add_command(label="  Renommer…", command=lambda: self._rename_valbum(aid))
+            m.add_command(label="  Dupliquer…", command=lambda: self._duplicate_smart(aid),
+                          image=self.icons.get("copy", 16), compound="left")
             m.add_separator()
-            m.add_command(label="  Supprimer l'album intelligent", command=lambda: self._delete_valbum(aid))
+            m.add_command(label="  Supprimer la collection intelligente", command=lambda: self._delete_valbum(aid))
         elif iid.startswith("saved:"):
             sid = int(iid[6:])
             crit = next((c for i, _n, c in self.collections.searches() if i == sid), None)
@@ -17125,7 +17555,7 @@ class MainWindow:
         a = self.collections.get(aid)
         if a is None:
             return
-        what = "l'album intelligent" if a.kind == "smart" else "l'album virtuel"
+        what = "la collection intelligente" if a.kind == "smart" else "l'album virtuel"
         if not messagebox.askyesno("Supprimer", f"Supprimer {what} « {a.name} » ?\n\nSeules les références sont "
                                    "supprimées : aucune photo n'est effacée.", parent=self.root):
             return
@@ -17267,7 +17697,7 @@ class MainWindow:
             m = metas.get(mk, {})
             rec = {k: m.get(k) for k in ("status", "width", "height", "has_exif", "make", "model", "lens", "focal",
                                          "focal35", "aperture", "exposure", "iso", "taken", "gps_lat", "gps_lon",
-                                         "gps_alt")}
+                                         "gps_alt", "flash", "exposure_program", "lens_make")}
             rec.update(filename=p.filename, media_type=p.media_type, caption=p.caption, comment=p.comment,
                        rating=p.rating or None, event=p.event_name,
                        path=m.get("path") or (p.image_path if p.source == "folder" else self.library.to_linux(p.image_path)),
@@ -17522,6 +17952,17 @@ class MainWindow:
             messagebox.showinfo("Statistiques", "Ouvrez d'abord une bibliothèque ou un dossier.", parent=self.root)
             return
         StatsWindow(self)
+
+    def open_exif_explorer(self) -> None:
+        """V4 : explorateur EXIF (une seule fenêtre)."""
+        if self.photos is None or self.total_photos() == 0:
+            messagebox.showinfo("Explorateur EXIF", "Ouvrez d'abord une bibliothèque ou un dossier.", parent=self.root)
+            return
+        w = getattr(self, "_exif_win", None)
+        if w is not None and w.win.winfo_exists():
+            w.win.lift()
+            return
+        self._exif_win = ExifExplorerWindow(self)
 
     # -- doublons -------------------------------------------------------------------------------
     def _dup_results_path(self) -> str:
@@ -18053,7 +18494,7 @@ class MainWindow:
             missing = self.collections.missing_refs()
             albums = self.collections.albums()
             rows += [("#", "Collections"), ("Albums virtuels", format_count(sum(1 for a in albums if a.kind == "manual"))),
-                     ("Albums intelligents", format_count(sum(1 for a in albums if a.kind == "smart"))),
+                     ("Collections intelligentes", format_count(sum(1 for a in albums if a.kind == "smart"))),
                      ("Recherches enregistrées", format_count(len(self.collections.searches()))),
                      ("Références introuvables", format_count(len(missing)), "warn" if missing else "")]
         except (sqlite3.Error, OSError, RuntimeError) as exc:
