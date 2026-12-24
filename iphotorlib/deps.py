@@ -27,6 +27,31 @@ def _module(name: str) -> tuple[bool, str]:
         return False, type(exc).__name__
 
 
+def _light(name: str, dist: str) -> tuple[bool, str]:
+    """Présence d'un module sans l'importer (onnxruntime est lourd à charger)."""
+    import importlib.util
+    try:
+        if importlib.util.find_spec(name) is None:
+            return False, "absent"
+    except (ImportError, ValueError):
+        return False, "absent"
+    try:
+        from importlib.metadata import version
+        return True, version(dist)
+    except Exception:
+        return True, "présent"
+
+
+def _visual() -> list[Dep]:
+    """V4 : recherche visuelle, niveau 2 (DINOv2) ; le niveau 1 n'a besoin que de Pillow."""
+    ok_np, v_np = _light("numpy", "numpy")
+    ok_ort, v_ort = _light("onnxruntime", "onnxruntime")
+    pkg_np = "pip : numpy" if osutil.IS_WINDOWS else "python3-numpy"
+    return [Dep("numpy", "recherche visuelle DINOv2 (calcul des vecteurs, recherche rapide)", ok_np, v_np, False, pkg_np),
+            Dep("onnxruntime", "recherche visuelle DINOv2 (modèle exécuté sur le processeur)", ok_ort, v_ort, False,
+                "pip : onnxruntime" if osutil.IS_WINDOWS else "python3-onnxruntime")]
+
+
 def check() -> list[Dep]:
     out = []
     ok, v = _module("tkinter")
@@ -36,7 +61,7 @@ def check() -> list[Dep]:
     ok, v = _module("PIL.ImageTk")
     out.append(Dep("Pillow ImageTk", "affichage des images", ok, v, True, "python3-pil.imagetk"))
     if osutil.IS_WINDOWS:
-        return out + _windows_extras()
+        return out + _windows_extras() + _visual()
     heif_gdk = False
     try:
         import gi
@@ -59,7 +84,7 @@ def check() -> list[Dep]:
                             ("xdg-open", "ouvrir un fichier, un dossier, OpenStreetMap", "xdg-utils")):
         p = shutil.which(tool)
         out.append(Dep(tool, role, p is not None, p or "absent", False, pkg))
-    return out
+    return out + _visual()
 
 
 def _windows_extras() -> list[Dep]:

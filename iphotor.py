@@ -140,6 +140,7 @@ try:
     from iphotorlib import accueil  # noqa: E402
     from iphotorlib import exifexplorer as exiflib  # noqa: E402   V4 : explorateur EXIF
     from iphotorlib import voyage as voyagelib, projets as projetslib  # noqa: E402   V4 : carnets de voyages
+    from iphotorlib import visuel as visuellib  # noqa: E402   V4 : recherche visuelle locale (numpy, onnxruntime à la demande)
     from iphotorlib import documents as doclib, cartefixe  # noqa: E402   V4 : documents, carte figée
     from iphotorlib.documents import carnet as _carnet, catalogue as _catalogue, docx as _docx, html as _html, \
         images as _images, odt as _odt, pdf as _pdf  # noqa: E402,F401   (sous-modules : doclib.html, doclib.odt…)
@@ -1255,6 +1256,8 @@ class Settings:
         self.map_tiles_muted: bool = True    # 2.14 : fond de carte désaturé (les tracés ressortent mieux)
         self.map_tiles_sharp: bool = False   # V4 : écrans haute densité : tuiles nettes (zoom suivant assemblé)
         self.window_sizes: dict = {}         # V4 : taille des fenêtres secondaires (pixels logiques)
+        self.visual_enabled: bool = False    # V4 : recherche visuelle locale (désactivée par défaut)
+        self.visual_model: str = "signature"  # V4 : « signature » (intégrée) ou « dinov2 » (facultatif)
         self.load()
 
     def load(self) -> None:
@@ -1300,6 +1303,9 @@ class Settings:
             self.map_year_colors = bool(data.get("map_year_colors", False))
             self.map_tiles_muted = bool(data.get("map_tiles_muted", True))
             self.map_tiles_sharp = bool(data.get("map_tiles_sharp", False))
+            self.visual_enabled = bool(data.get("visual_enabled", False))
+            self.visual_model = data.get("visual_model", "signature") \
+                if data.get("visual_model") in ("signature", "dinov2") else "signature"
             # V4 : taille de chaque fenêtre secondaire (pixels logiques), retrouvée à la réouverture
             sizes = data.get("window_sizes")
             self.window_sizes = {str(k): (int(v[0]), int(v[1])) for k, v in sizes.items()
@@ -1333,6 +1339,7 @@ class Settings:
                            "map_radius_km": self.map_radius_km, "map_days": self.map_days,
                            "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted,
                            "map_tiles_sharp": self.map_tiles_sharp,
+                           "visual_enabled": self.visual_enabled, "visual_model": self.visual_model,
                            "window_sizes": {k: list(v) for k, v in getattr(self, "window_sizes", {}).items()}},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
@@ -2053,6 +2060,7 @@ FOLDER_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff",
                      # un format non décodable est signalé sur sa vignette.
                      ".cr2", ".nef", ".arw", ".dng", ".pef", ".srw", ".heic", ".heif"}
 FOLDER_CACHE_DIR = os.path.join(CACHE_DIR, "dossiers")
+MODELS_DIR = os.path.join(CACHE_DIR, "modeles")         # V4 : modèle de recherche visuelle (téléchargé à la demande)
 PLACES_DIR = os.path.join(CACHE_DIR, "lieux")          # 2.12 : noms de lieux GeoNames (hors ligne)
 
 # (libellé, clé, ordre décroissant)
@@ -8683,6 +8691,395 @@ class NewCatalogueDialog(_Dialog):
         self.win.destroy()
 
 
+class VisualWindow:
+    """V4 : recherche visuelle locale (Photo Library Studio). Index visuel propre (cache d'iphotor),
+    calculé en arrière-plan, interruptible et repris ; recherche à partir d'une photo de la source ou
+    d'une image du disque. Rien n'est envoyé : les photos ne sont que lues, sur cet ordinateur."""
+
+    COUNTS = (12, 24, 48, 96)
+
+    def __init__(self, app: "MainWindow"):
+        self.app = app
+        st = app.settings
+        self.sw = sw = StudioWindow(app, "visuel", "Recherche visuelle", "Recherche visuelle", "scan", (1320, 860),
+                                    (900, 560))
+        self.win = sw.win
+        self.query: Optional[dict] = None      # {"kind": "photo"|"file", "photo", "path", "label"}
+        self.result = None
+        self._photos: list = []
+        self._imgs: dict = {}
+        self._feeder: Optional[ThumbFeeder] = None
+        self._q_img = None
+        self.ext_btn = sw.action("Image sur le disque…", self.search_file, icon="folder_open",
+                                 tip="Chercher les photos qui ressemblent à une image de votre choix (elle n'est que lue)")
+        self.sel_btn = sw.action("Photo sélectionnée", self.search_selection, icon="photos", primary=True,
+                                 tip="Chercher les photos qui ressemblent à la photo sélectionnée dans la grille")
+        sw.footer("Clic sur une vignette : la photo en grand. Le pourcentage compare chaque résultat au reste de la "
+                  "source : 100 % pour une image identique, 0 % pour une photo sans rapport.")
+        self.grid_btn = sw.foot_action("Afficher dans la grille", self.show_grid, icon="photos")
+        pane = ttk.PanedWindow(sw.body, orient="horizontal")
+        pane.pack(fill="both", expand=True, padx=SPACE_XL, pady=SPACE_M)
+        # -- réglages, modèle, index
+        left = ttk.Frame(pane, style="Panel.TFrame", padding=(0, 0, SPACE_L, 0))
+        pane.add(left, weight=0)
+        wrap = px(300)
+        ttk.Label(left, text="FONCTIONNEMENT", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(left, text="iphotor calcule pour chaque photo une empreinte visuelle, sur cet ordinateur. Aucune "
+                             "photo, aucune empreinte n'est envoyée : seul le modèle DINOv2, si vous le choisissez, "
+                             "est téléchargé une fois. Les photos ne sont que lues ; l'index visuel est un fichier "
+                             "à part du cache d'iphotor.", style="Small.TLabel", wraplength=wrap,
+                  justify="left").pack(anchor="w", pady=(SPACE_XS, SPACE_M))
+        self.enabled = tk.BooleanVar(value=st.visual_enabled)
+        ttk.Checkbutton(left, text="Activer la recherche visuelle", variable=self.enabled,
+                        command=self._toggle).pack(anchor="w", pady=(0, SPACE_L))
+        ttk.Label(left, text="MODÈLE", style="Section.TLabel").pack(anchor="w")
+        self.model = tk.StringVar(value=st.visual_model)
+        for m in visuellib.MODELS:
+            ttk.Radiobutton(left, text=visuellib.MODEL_LABELS[m], value=m, variable=self.model,
+                            command=self._model_changed).pack(anchor="w", pady=px(2))
+        self.model_note = ttk.Label(left, text="", style="Small.TLabel", wraplength=wrap, justify="left")
+        self.model_note.pack(anchor="w", pady=(SPACE_XS, 0))
+        self.dl_btn = ttk.Button(left, text=f"Télécharger le modèle ({visuellib.DINO_SIZE_LABEL})…",
+                                 image=app.icons.get("export", 16), compound="left", command=self.download)
+        ttk.Label(left, text="INDEX VISUEL", style="Section.TLabel").pack(anchor="w", pady=(SPACE_L, 0))
+        self.state = ttk.Label(left, text="", style="Panel.TLabel", wraplength=wrap, justify="left")
+        self.state.pack(anchor="w", pady=(SPACE_XS, SPACE_S))
+        self.bar = ttk.Progressbar(left, mode="determinate", maximum=1.0)
+        self.bar.pack(fill="x")
+        self.bar_text = ttk.Label(left, text="", style="Small.TLabel", wraplength=wrap, justify="left")
+        self.bar_text.pack(anchor="w", pady=(SPACE_XS, SPACE_S))
+        row = ttk.Frame(left, style="Panel.TFrame")
+        row.pack(anchor="w", pady=(0, SPACE_S))
+        self.index_btn = ttk.Button(row, text="Indexer", style="Accent.TButton", image=app.icons.get("refresh", 16, "white"),
+                                    compound="left", command=lambda: self.start_index(False))
+        self.index_btn.pack(side="left")
+        Tooltip(self.index_btn, "Calculer les empreintes manquantes ; une indexation arrêtée reprend où elle s'était arrêtée")
+        self.stop_btn = ttk.Button(row, text="Arrêter", command=self.stop_index)
+        self.stop_btn.pack(side="left", padx=(SPACE_S, 0))
+        self.reindex_btn = ttk.Button(left, text="Tout réindexer", command=lambda: self.start_index(True))
+        self.reindex_btn.pack(anchor="w", pady=(0, SPACE_S))
+        self.failed_btn = ttk.Button(left, text="Voir les photos non analysées", command=self.show_failed)
+        self.failed_btn.pack(anchor="w", pady=(0, SPACE_S))
+        self.clear_btn = ttk.Button(left, text="Supprimer l'index visuel…", command=self.clear_index)
+        self.clear_btn.pack(anchor="w")
+        # -- recherche
+        right = ttk.Frame(pane, style="Panel.TFrame")
+        pane.add(right, weight=1)
+        qrow = ttk.Frame(right, style="Panel.TFrame")
+        qrow.pack(fill="x")
+        self.q_canvas = tk.Canvas(qrow, width=px(120), height=px(90), bg=COLORS["well"], highlightthickness=0)
+        self.q_canvas.pack(side="left")
+        qtxt = ttk.Frame(qrow, style="Panel.TFrame")
+        qtxt.pack(side="left", fill="x", expand=True, padx=(SPACE_M, 0))
+        self.q_label = ttk.Label(qtxt, text="Choisissez une photo dans la grille, puis « Photo sélectionnée », ou une "
+                                            "image sur le disque.", style="Panel.TLabel", wraplength=px(620),
+                                 justify="left")
+        self.q_label.pack(anchor="w")
+        opts = ttk.Frame(qtxt, style="Panel.TFrame")
+        opts.pack(anchor="w", pady=(SPACE_S, 0))
+        ttk.Label(opts, text="Résultats", style="Panel.TLabel").pack(side="left")
+        self.count = ttk.Combobox(opts, state="readonly", width=5, values=[str(n) for n in self.COUNTS])
+        self.count.set("24")
+        self.count.pack(side="left", padx=(SPACE_S, SPACE_L))
+        self.count.bind("<<ComboboxSelected>>", lambda e: (self.count.selection_clear(), self.rerun()))
+        self.exclude = tk.BooleanVar(value=True)
+        ttk.Checkbutton(opts, text="Exclure la photo source", variable=self.exclude, command=self.rerun).pack(side="left")
+        self.res_title = ttk.Label(right, text="", style="Section.TLabel")
+        self.res_title.pack(anchor="w", pady=(SPACE_L, SPACE_XS))
+        box = ttk.Frame(right, style="Panel.TFrame")
+        box.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(box, bg=COLORS["panel"], highlightthickness=0)
+        sb = ttk.Scrollbar(box, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=sb.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.canvas.bind("<Configure>", lambda e: self._layout())
+        for seq, d in (("<Button-4>", -3), ("<Button-5>", 3)):
+            self.canvas.bind(seq, lambda e, d=d: self.canvas.yview_scroll(d, "units"))
+        self.canvas.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-3 if e.delta > 0 else 3, "units"))
+        self.canvas.tag_bind("cell", "<Button-1>", self._click)
+        self.canvas.tag_bind("cell", "<Enter>", lambda e: self.canvas.configure(cursor="hand2"))
+        self.canvas.tag_bind("cell", "<Leave>", lambda e: self.canvas.configure(cursor=""))
+        self.viewer: Optional[PhotoViewer] = None
+        self.refresh()
+        self._poll()
+
+    # -- état ---------------------------------------------------------------------------------------
+    def refresh(self) -> None:
+        app = self.app
+        on = bool(self.enabled.get())
+        m = self.model.get()
+        job = app._visual_job
+        running = job is not None and job["thread"].is_alive()
+        dino_ok, detail = visuellib.onnx_available() if m == visuellib.DINO else (True, "")
+        installed = visuellib.model_installed(MODELS_DIR)
+        if m == visuellib.DINO:
+            if not dino_ok:
+                how = ("« pip install onnxruntime numpy »" if osutil.IS_WINDOWS
+                       else "« sudo apt install python3-onnxruntime python3-numpy »")
+                note = ("Ce modèle a besoin des modules facultatifs onnxruntime et numpy, absents ici "
+                        f"({detail}). Installez-les ({how}) puis relancez iphotor. L'empreinte intégrée fonctionne "
+                        "sans eux.")
+            elif not installed:
+                note = (f"Le modèle ({visuellib.DINO_SIZE_LABEL}) n'est pas encore téléchargé. {visuellib.DINO_LICENSE} "
+                        "Il est vérifié (empreinte SHA-256) puis gardé dans le cache : ensuite tout se fait hors ligne.")
+            else:
+                note = (f"Modèle installé, exécuté sur le processeur ({detail}). Rapproche aussi les scènes semblables "
+                        "(plage, montagne, ville…). " + visuellib.DINO_LICENSE)
+        else:
+            note = ("Couleurs, disposition et contours, calculés avec Pillow seul : retrouve une même photo (recadrée, "
+                    "réduite, recompressée), les prises d'une même scène et les ambiances proches ; ne reconnaît pas "
+                    "le sujet.")
+        self.model_note.config(text=note)
+        if m == visuellib.DINO and dino_ok and not installed:
+            self.dl_btn.pack(anchor="w", pady=(SPACE_S, 0), after=self.model_note)
+        else:
+            self.dl_btn.pack_forget()
+        usable = on and (m == visuellib.SIGNATURE or (dino_ok and installed))
+        self._usable = usable
+        keys = app.visual_source_keys()
+        try:
+            n_ok, n_bad = app.visual_index().counts(m, keys)
+        except (sqlite3.Error, OSError):
+            n_ok, n_bad = 0, 0
+        total = len(keys)
+        if not on:
+            text = "La recherche visuelle est désactivée : rien n'est calculé ni enregistré."
+        elif app.photos is None or app.mode == MODE_COLLECTIONS:
+            text = "Ouvrez une bibliothèque ou un dossier."
+        else:
+            text = (f"{format_count(n_ok)} photo{'s' if n_ok > 1 else ''} indexée{'s' if n_ok > 1 else ''} sur "
+                    f"{format_count(total)} avec ce modèle")
+            text += f" ; {format_count(n_bad)} impossible{'s' if n_bad > 1 else ''} à lire." if n_bad else "."
+            if n_ok + n_bad < total and not running:
+                text += " « Indexer » calcule les empreintes manquantes."
+        self.state.config(text=text)
+        self.sw.set_subtitle("Retrouver des photos qui se ressemblent, sans connaître leur nom, leur date ni leur lieu"
+                             + (f" — index : {format_count(n_ok)} / {format_count(total)}" if on and total else "."))
+        for b in (self.index_btn, self.reindex_btn):
+            b.state(["!disabled"] if usable and not running and total else ["disabled"])
+        self.stop_btn.state(["!disabled"] if running else ["disabled"])
+        self.clear_btn.state(["!disabled"] if not running and app.visual_index().exists() else ["disabled"])
+        self.failed_btn.state(["!disabled"] if n_bad else ["disabled"])
+        for b in (self.sel_btn, self.ext_btn):
+            b.state(["!disabled"] if usable else ["disabled"])
+        self.grid_btn.state(["!disabled"] if self._photos else ["disabled"])
+        if not running:
+            self.bar.configure(value=0)
+
+    def _poll(self) -> None:
+        if not self.win.winfo_exists():
+            return
+        job = self.app._visual_job
+        if job is not None:
+            st = job["state"]
+            total = max(1, st.get("total", 0))
+            self.bar.configure(value=st.get("done", 0) / total)
+            self.bar_text.config(text=st.get("text", ""))
+            if not job["thread"].is_alive() and not job.get("seen"):
+                job["seen"] = True
+                self.bar_text.config(text=job.get("summary", ""))
+                self.refresh()
+        self.win.after(300, self._poll)
+
+    def _toggle(self) -> None:
+        st = self.app.settings
+        st.visual_enabled = bool(self.enabled.get())
+        st.save()
+        if not st.visual_enabled:
+            self.stop_index()
+        self.refresh()
+
+    def _model_changed(self) -> None:
+        st = self.app.settings
+        st.visual_model = self.model.get()
+        st.save()
+        self.refresh()
+
+    # -- index --------------------------------------------------------------------------------------
+    def start_index(self, reindex: bool) -> None:
+        if reindex and not messagebox.askyesno(
+                "Recherche visuelle", "Recalculer les empreintes de toutes les photos de la source avec ce modèle ?\n\n"
+                "Les photos ne sont que lues.", parent=self.win):
+            return
+        self.app.visual_index_start(self.model.get(), reindex)
+        self.refresh()
+
+    def stop_index(self) -> None:
+        job = self.app._visual_job
+        if job is not None:
+            job["cancel"].set()
+        self.refresh()
+
+    def clear_index(self) -> None:
+        idx = self.app.visual_index()
+        if not messagebox.askyesno(
+                "Supprimer l'index visuel",
+                f"Supprimer le fichier de l'index visuel de cette source ?\n\n{idx.path}\n\nSeules les empreintes "
+                "calculées par iphotor sont effacées (tous les modèles) : aucune photo n'est supprimée ni modifiée. "
+                "Elles pourront être recalculées.", parent=self.win):
+            return
+        try:
+            idx.clear()
+        except OSError as exc:
+            messagebox.showerror("Recherche visuelle", f"Suppression impossible :\n{exc}", parent=self.win)
+        self.app._visual_cache = None
+        self.refresh()
+
+    def show_failed(self) -> None:
+        try:
+            _ok, bad = self.app.visual_index().known(self.model.get())
+        except (sqlite3.Error, OSError):
+            return
+        keys = set(bad) & self.app.visual_source_keys()
+        if keys:
+            self.app.show_keys_in_grid(keys, "Photos non analysées par la recherche visuelle")
+
+    def download(self) -> None:
+        if not messagebox.askyesno(
+                "Modèle DINOv2",
+                f"Télécharger le modèle DINOv2 ({visuellib.DINO_SIZE_LABEL}) depuis huggingface.co ?\n\n"
+                f"{visuellib.DINO_LICENSE}\n\nC'est le seul téléchargement de la recherche visuelle : aucune photo "
+                "n'est envoyée. Le fichier est vérifié (SHA-256) puis gardé dans le cache d'iphotor.", parent=self.win):
+            return
+        ua = f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)"
+
+        def work(task):
+            def prog(d, n, text):
+                task.total, task.done, task.text = n, d, text
+            return visuellib.install_model(MODELS_DIR, ua, prog, task.cancel)
+
+        def done(_path, error):
+            if not self.win.winfo_exists():
+                return
+            if isinstance(error, InterruptedError):
+                return
+            if error is not None:
+                messagebox.showerror("Modèle DINOv2", f"Téléchargement impossible :\n{error}", parent=self.win)
+            self.refresh()
+        TaskDialog(self.app, self.win, "Modèle DINOv2", "Téléchargement du modèle", work, done, icon="export")
+
+    # -- recherche ----------------------------------------------------------------------------------
+    def search_selection(self) -> None:
+        photos = [p for p in self.app.scope_photos("selection") if not p.is_video]
+        if not photos:
+            messagebox.showinfo("Recherche visuelle", "Sélectionnez d'abord une photo dans la grille (clic).",
+                                parent=self.win)
+            return
+        self.search_photo(photos[0])
+
+    def search_photo(self, photo: Photo) -> None:
+        self.query = {"kind": "photo", "photo": photo, "label": photo.caption or photo.filename}
+        self.rerun()
+
+    def search_file(self) -> None:
+        path = filedialog.askopenfilename(parent=self.win, title="Image à comparer",
+                                          filetypes=[("Images", " ".join(f"*{e}" for e in sorted(IMAGE_EXTS | {".webp", ".heic"}))),
+                                                     ("Tous les fichiers", "*")])
+        if not path:
+            return
+        self.query = {"kind": "file", "path": path, "label": os.path.basename(path)}
+        self.rerun()
+
+    def rerun(self) -> None:
+        if self.query is None or not self._usable:
+            return
+        q = self.query
+        k = int(self.count.get() or 24)
+        self.res_title.config(text="Recherche…")
+
+        def done(result, error):
+            if not self.win.winfo_exists():
+                return
+            if error is not None:
+                self.res_title.config(text="")
+                messagebox.showerror("Recherche visuelle", f"Recherche impossible :\n{error}", parent=self.win)
+                return
+            self.show_result(result)
+        self.app.visual_search(q, self.model.get(), k, bool(self.exclude.get()), done)
+
+    def show_result(self, result: dict) -> None:
+        self.result = result
+        res = result["result"]
+        self._photos = result["photos"]
+        self._scores = [res.describe(s) for _k, s in res.hits if _k in result["by_key"]]
+        q = self.query
+        where = "dans l'index" if result.get("indexed") else "calculée pour cette recherche"
+        self.q_label.config(text=f"{q['label']} — empreinte {where}. {plural(len(self._photos), 'photo ressemblante', 'photos ressemblantes')} "
+                                 f"parmi {format_count(result['candidates'])} photos indexées.")
+        self.res_title.config(text=f"LES {len(self._photos)} PLUS PROCHES" if self._photos else
+                              "AUCUN RÉSULTAT : indexez d'abord la source")
+        img = result.get("query_image")
+        self.q_canvas.delete("all")
+        if img is not None:
+            im = img.copy()
+            im.thumbnail((px(120), px(90)))
+            self._q_img = ImageTk.PhotoImage(im, master=self.win)
+            self.q_canvas.create_image(px(60), px(45), image=self._q_img)
+        self.grid_btn.state(["!disabled"] if self._photos else ["disabled"])
+        self._load_thumbs()
+
+    def _load_thumbs(self) -> None:
+        if self._feeder is not None:
+            self._feeder.cancel()
+        self._imgs = {}
+        self._layout()
+        if self._photos:
+            self._feeder = ThumbFeeder(self.app, self.canvas, self._photos, px(160), self._on_thumb)
+
+    def _on_thumb(self, k: int, img) -> None:
+        if img is None or not self.canvas.winfo_exists():
+            return
+        self._imgs[k] = ImageTk.PhotoImage(img, master=self.win)
+        self.canvas.itemconfigure(f"img{k}", image=self._imgs[k])
+
+    def _layout(self) -> None:
+        c = self.canvas
+        c.delete("all")
+        if not self._photos:
+            return
+        cell, gap, cap = px(170), px(12), px(34)
+        cols = max(1, (c.winfo_width() - gap) // (cell + gap))
+        fs = self.app.fonts["small"]
+        for k, ph in enumerate(self._photos):
+            r, col = divmod(k, cols)
+            x, y = gap + col * (cell + gap), gap + r * (cell + cap + gap)
+            c.create_rectangle(x, y, x + cell, y + cell, fill=COLORS["well"], outline="", tags=("cell", f"c{k}"))
+            c.create_image(x + cell // 2, y + cell // 2, image=self._imgs.get(k, ""), tags=("cell", f"c{k}", f"img{k}"))
+            pct, text = self._scores[k] if k < len(self._scores) else (0, "")
+            c.create_text(x + cell // 2, y + cell + px(4), text=f"{pct} % · {text}", anchor="n", font=self.app.fonts["small_bold"],
+                          fill=COLORS["text"], tags=("cell", f"c{k}"))
+            c.create_text(x + cell // 2, y + cell + px(19), text=ph.filename[:28], anchor="n", font=fs,
+                          fill=COLORS["muted"], tags=("cell", f"c{k}"))
+        rows = (len(self._photos) + cols - 1) // cols
+        c.configure(scrollregion=(0, 0, c.winfo_width(), gap + rows * (cell + cap + gap)))
+
+    def _click(self, _e=None) -> None:
+        for t in self.canvas.gettags("current"):
+            if t.startswith("c") and t[1:].isdigit():
+                self.open_photo(int(t[1:]))
+                return
+
+    def open_photo(self, index: int) -> None:
+        photos = self._photos
+        if self.app.mode == MODE_LIBRARY:
+            ids = [ph.id for ph in photos]
+        else:
+            pos = {id(ph): i for i, ph in enumerate(self.app.folder.photos)}
+            ids = [pos[id(ph)] for ph in photos if id(ph) in pos]
+        if not ids:
+            return
+        if self.viewer is None or not self.viewer.win.winfo_exists():
+            self.viewer = PhotoViewer(self.app)
+            self.viewer.detached = True
+        self.viewer.show(ids, index)
+
+    def show_grid(self) -> None:
+        if self._photos:
+            self.app.show_keys_in_grid({self.app.meta_key(p) for p in self._photos},
+                                       f"Ressemblent à {self.query['label']}" if self.query else "Recherche visuelle")
+
+
 class CatalogueWindow:
     """V4 : générateur de catalogues. Liste des catalogues, photos dans l'ordre (réordonner, écarter, légendes
     propres), réglages du modèle et des informations, aperçu et export (HTML, ODT, DOCX, PDF). Légendes et
@@ -13008,6 +13405,8 @@ class MainWindow:
         self._adv_dialog = None
         self.collections = vcoll.Collections(protected=self._protected_roots)
         self.projets = projetslib.Projets(protected=self._protected_roots)      # V4 : carnets de voyages
+        self._visual_job: Optional[dict] = None        # V4 : indexation visuelle en cours (fil à part)
+        self._visual_cache = None                      # V4 : vecteurs chargés pour la recherche
         self.coll_browser: Optional[CollectionBrowser] = None
         self.hist_browser: Optional[HistoryBrowser] = None
         self._history: Optional[dict] = None      # historique chargé (une fois par session)
@@ -13431,6 +13830,7 @@ class MainWindow:
         m_tools.add_command(label="Itinéraire de la vue affichée", command=lambda: self.map_of_view(route=True))
         m_tools.add_command(label="Statistiques", command=self.open_stats)
         m_tools.add_command(label="Explorateur EXIF", command=self.open_exif_explorer)
+        m_tools.add_command(label="Recherche visuelle…", command=self.open_visual)
         m_tools.add_command(label="Carnets de voyages…", command=self.open_voyages)
         m_tools.add_command(label="Catalogues…", command=self.open_catalogues)
         m_tools.add_command(label="Nuages de mots-clés et de commentaires…", command=self.open_clouds,
@@ -13881,7 +14281,7 @@ class MainWindow:
         ("ORGANISATION", ("sec:albums", "sec:events", "sec:tags")),
         ("EMPLACEMENTS", ("f:", "sec:folders", "missing", "err")),
         ("COLLECTIONS", ("sec:smart", "sec:saved", "run:coll")),
-        ("ANALYSE", ("run:stats", "run:exif", "run:dups", "run:compare")),
+        ("ANALYSE", ("run:stats", "run:exif", "run:visual", "run:dups", "run:compare")),
         ("CARTOGRAPHIE", ("run:map", "run:route", "run:voyages")),
         ("PUBLICATION", ("run:catalogues",)),
     )
@@ -13897,6 +14297,8 @@ class MainWindow:
                          "Appareils, objectifs, focales, ouvertures, ISO, vitesses, flash : répartitions, évolution, "
                          "comparaisons"),
             "run:dups": ("Doublons", "duplicate", self.find_duplicates, "Rechercher les doublons et photos proches"),
+            "run:visual": ("Recherche visuelle", "scan", self.open_visual,
+                           "Retrouver les photos qui se ressemblent (calcul local, aucune photo envoyée)"),
             "run:compare": ("Comparaison", "compare", self.compare_selection,
                             "Comparer les deux photos sélectionnées"),
             "run:map": ("Carte", "pin", self.open_map, "Carte des photos géolocalisées"),
@@ -17174,6 +17576,9 @@ class MainWindow:
                       image=ic.get("info", 16), compound="left")
         m.add_command(label="  Photos proches sur la carte", command=lambda: self.map_around(p, parent),
                       accelerator="M", image=ic.get("pin", 16), compound="left")
+        if self.settings.visual_enabled:
+            m.add_command(label="  Photos ressemblantes…", command=lambda: self.visual_similar(p),
+                          image=ic.get("scan", 16), compound="left")
         if parent is self.root:
             m.add_separator()
             selected = self.is_selected(p)
@@ -19416,6 +19821,174 @@ class MainWindow:
                        caption=p.caption if p.caption and p.caption != os.path.splitext(p.filename)[0] else "")
             out.append(ref)
         return out
+
+    # -- V4 : recherche visuelle locale ----------------------------------------------------------
+    def open_visual(self) -> None:
+        w = getattr(self, "_visual_win", None)
+        if w is None or not w.win.winfo_exists():
+            self._visual_win = VisualWindow(self)
+        else:
+            w.win.lift()
+            w.refresh()
+
+    def visual_similar(self, p: Photo) -> None:
+        """Menu de la photo : ouvre la recherche visuelle sur cette photo."""
+        self.open_visual()
+        self._visual_win.search_photo(p)
+
+    def visual_index(self) -> "visuellib.VisualIndex":
+        """Index visuel de la source : à côté de l'index des métadonnées, dans un fichier à part."""
+        if self.mode == MODE_LIBRARY:
+            path = os.path.join(self.cache.cache_dir, "visuel.sqlite3")
+        else:
+            path = os.path.join(FOLDER_CACHE_DIR, "visuel.sqlite3")
+        return visuellib.VisualIndex(path, self._protected_roots())
+
+    def _visual_photos(self) -> list:
+        """Photos (hors vidéos) de la source ouverte ; mémorisées tant que la source ne change pas."""
+        if self.photos is None or self.mode == MODE_COLLECTIONS:
+            return []
+        if self.mode == MODE_LIBRARY:
+            v = View("all")
+            stamp = ("lib", self.library.root, self.photos.count(v))
+        else:
+            stamp = ("folder", self.library.root, len(self.folder.photos), id(self.folder.photos))
+        cached = getattr(self, "_visual_photos_cache", None)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
+        if self.mode == MODE_LIBRARY:
+            photos = [p for p in self.photos.page(v, 0, stamp[2] + 10) if not p.is_video]
+        else:
+            photos = [p for p in self.folder.photos if not p.is_video]
+        self._visual_photos_cache = (stamp, photos)
+        return photos
+
+    def visual_source_keys(self) -> set:
+        return {self.meta_key(p) for p in self._visual_photos()}
+
+    def _visual_loader(self, photos: dict) -> Callable:
+        """Lecture d'une photo pour l'index : vignette du cache d'iphotor (400 px) si elle existe, sinon le
+        fichier, ouvert en lecture seule et décodé en taille réduite."""
+        cache = self.cache
+
+        def load(path: str):
+            time.sleep(0.002)                  # laisse respirer l'interface
+            ph = photos.get(path)
+            if ph is not None and hasattr(cache, "thumb_cache_path"):
+                base = cache.thumb_cache_path(ph)
+                for tp in (base[:-4] + "_400.jpg", base):
+                    if os.path.isfile(tp):
+                        try:
+                            return load_pil_image(tp, 512, 512)
+                        except Exception:
+                            pass
+            return load_pil_image(path, 512, 512)
+        return load
+
+    def visual_embedder(self, model: str) -> "visuellib.Embedder":
+        cache = getattr(self, "_visual_embedders", None)
+        if cache is None:
+            cache = self._visual_embedders = {}
+        if model not in cache:
+            cache[model] = visuellib.Embedder(model, MODELS_DIR)
+        return cache[model]
+
+    def visual_index_start(self, model: str, reindex: bool = False) -> None:
+        """Indexation en arrière-plan (un seul travail à la fois) ; l'application reste utilisable."""
+        job = self._visual_job
+        if job is not None and job["thread"].is_alive():
+            return
+        photos = self._visual_photos()
+        lib = self.library
+        idx = self.visual_index()
+        folder_mode = self.mode != MODE_LIBRARY
+        refs = [(self.meta_key(p), p) for p in photos]
+        state = {"done": 0, "total": len(refs), "text": "Recherche des fichiers…"}
+        cancel = threading.Event()
+        job = {"state": state, "cancel": cancel, "model": model}
+
+        def run():
+            try:
+                items, by_path = [], {}
+                for k, p in refs:
+                    if cancel.is_set():
+                        break
+                    path = p.image_path if folder_mode else (resolve_photo_file(lib, p) or "")
+                    items.append(visuellib.Item(k, path, p.filename))
+                    if path:
+                        by_path[path] = p
+                emb = self.visual_embedder(model)
+
+                def prog(d, n, label):
+                    state["done"], state["total"] = d, n
+                    state["text"] = f"{format_count(d)} / {format_count(n)} à calculer — {label}"
+                stats = visuellib.build(idx, items, model, emb, self._visual_loader(by_path), prog, cancel, reindex)
+                job["stats"] = stats
+                bad = stats["failed"] + stats["missing"]
+                head = (f"Arrêté : {format_count(stats['done'])} empreinte(s) calculée(s)" if stats["cancelled"] else
+                        f"Terminé en {stats['seconds']:.0f} s : {format_count(stats['done'])} calculée(s), "
+                        f"{format_count(stats['reused'])} déjà à jour")
+                job["summary"] = (head + (f", {format_count(bad)} illisible(s)" if bad else "") + "."
+                                  + (" La suite reprendra au prochain « Indexer »." if stats["cancelled"] else ""))
+            except Exception as exc:          # modèle absent, base verrouillée…
+                job["summary"] = f"Indexation impossible : {exc}"
+            self._visual_cache = None
+        job["thread"] = threading.Thread(target=run, daemon=True, name="index-visuel")
+        self._visual_job = job
+        job["thread"].start()
+        self._set_status("Indexation visuelle en cours (en arrière-plan, interruptible)…")
+
+    def visual_search(self, q: dict, model: str, k: int, exclude: bool, done: Callable) -> None:
+        """Recherche dans un fil à part : empreinte de la requête (index, sinon calculée sans être
+        enregistrée), comparaison avec toutes les photos indexées de la source."""
+        idx = self.visual_index()
+        keys = self.visual_source_keys()
+        photo = q.get("photo")
+        qkey = self.meta_key(photo) if photo is not None else None
+        qpath = q.get("path") or ""
+        if photo is not None:
+            qpath = photo.image_path if self.mode != MODE_LIBRARY else (resolve_photo_file(self.library, photo) or "")
+        loader = self._visual_loader({qpath: photo} if photo is not None and qpath else {})
+        lib_mode = self.mode == MODE_LIBRARY
+
+        def work():
+            stamp = (idx.path, model, os.path.getmtime(idx.path) if idx.exists() else 0, len(keys))
+            cached = self._visual_cache
+            if cached is not None and cached[0] == stamp:
+                names, vecs = cached[1], cached[2]
+            else:
+                names, vecs = idx.load(model, keys)
+                self._visual_cache = (stamp, names, vecs)
+            img = None
+            vec = idx.vector(qkey, model) if qkey else None
+            indexed = vec is not None
+            if not qpath and vec is None:
+                raise ValueError("fichier de la photo introuvable")
+            if qpath:
+                try:
+                    img = loader(qpath)
+                except Exception:
+                    if vec is None:
+                        raise
+            if vec is None:
+                vec = self.visual_embedder(model)(img)
+            res = visuellib.search(list(vec), names, vecs, k, exclude=[qkey] if (exclude and qkey) else [],
+                                   model=model)
+            return {"result": res, "query_image": img, "indexed": indexed, "candidates": len(names)}
+
+        def finish(result, error):
+            if error is None:
+                hit_keys = [key for key, _s in result["result"].hits]
+                if lib_mode:
+                    found = self.photos_for_map_keys(hit_keys)
+                else:
+                    wanted = set(hit_keys)
+                    found = [p for p in self.folder.photos if path_key(p.image_path) in wanted]
+                by_key = {self.meta_key(p): p for p in found}
+                result["by_key"] = by_key
+                result["photos"] = [by_key[key] for key in hit_keys if key in by_key]
+            done(result, error)
+        self._run_background(work, finish)
 
     # -- V4 : catalogues ------------------------------------------------------------------------
     def open_catalogues(self) -> None:

@@ -74,6 +74,10 @@ essai) ont ajouté, dans l'ordre :
 - **2.16** : historique de toutes les bibliothèques déjà ouvertes (essayé par l'auteur : « tout
   marche »). **2.17** : historique des dossiers déjà ouverts.
 - **3.0** : V3 « Photo Library Studio » (refonte graphique sombre, § 8.9).
+- **4.0 (en cours, non publiée)** : V4 « espaces photographiques » : stabilisation de la V3,
+  collections intelligentes enrichies, explorateur EXIF, carnets de voyages, catalogues, recherche
+  visuelle locale, licence MIT. Étapes 0 à 5 faites sur 7 ; **tout est au § 8.10**, qui dit aussi
+  exactement par où reprendre.
 Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
 est au § 8.1, la liste d'ensemble au § 8.0.
 
@@ -112,6 +116,12 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 2.16.0 | 23/12/2026 | `00633a6` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
 | 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
 | 3.0.0 | 24/12/2026 | voir `git log` | V3 « Photo Library Studio » : thème sombre, écran principal, accueil en tableau de bord, visionneuse, Réglages, boîtes thémées (§ 8.9, `reports/v3/`) ; release GitHub avec le `.deb` |
+| — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
+| — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
+| — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
+| — (V4 étape 3) | 24/12/2026 | `19940e7` | carnets de voyages, `projets.sqlite3`, moteur de documents HTML / ODT / DOCX / PDF, carte figée |
+| — (V4 étape 4) | 24/12/2026 | `3f151d6` | catalogues (6 modèles), carte par journées, plage horaire, carnet depuis la carte, 1 photo par page centrée |
+| — (V4 étape 5) | 24/12/2026 | voir `git log` | recherche visuelle locale (empreinte intégrée, DINOv2 facultatif), README / CONTEXT / CHANGELOG mis à jour, cahier des charges V4 rangé dans `reports/v4/` |
 | — | 23/12/2026 | `b5fd1c4` et suivant | documentation : README (historiques, raccourcis clavier, cache, nouveautés regroupées), CONTEXT (récit 2.7 à 2.17, vue d'ensemble du reste à faire, demandes non faites), CHANGELOG ; état « essayé » des versions aligné entre README et CONTEXT |
 
 Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
@@ -182,6 +192,15 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
   charges de l'auteur — **aucun commit, push, paquet Debian ni release sans son accord explicite** ;
   une étape à la fois (7 étapes), avec bilan et accord avant la suivante ; refonte graphique sans
   perte de fonction ; rapports dans `reports/v3/`. Captures réelles : `reports/v3/outils/capturer_v3.py`.
+- **V4 « espaces photographiques »** (depuis le 24/12/2026) : mêmes règles que la V3 (accord explicite
+  pour chaque commit, push, paquet, étiquette, release ; une étape à la fois avec bilan et accord) ;
+  rapports dans `reports/v4/`. Paquets d'essai : `IPHOTOR_DEB_VERSION=3.0.0+v4etapeN sh
+  packaging/build-deb.sh` (suffixes b, c, d… pour les reprises d'une étape), vérifiés avant remise
+  (version, `cmp` du programme et de chaque module, import). **Tests** : décision de l'auteur, tests
+  sans interface à chaque étape, **aucun test d'interface pendant le développement** (« cela prend trop
+  de temps et de jetons, et c'est redondant avec mes propres essais ») ; toutes les suites d'interface
+  à l'étape 7. L'auteur essaie lui-même chaque paquet et revient avec ses demandes (souvent une
+  capture) : elles sont traitées dans l'étape en cours (exemple : étape 4 b, c, d).
 - Le mot « essayé » est réservé à ce que l'auteur a lui-même vérifié dans l'application ;
   « publié pour essai » veut dire construit et publié, sans essai.
 
@@ -214,11 +233,16 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
    albums virtuels, albums intelligents et recherches enregistrées dans `collections.sqlite3`
    (même dossier, schéma versionné, sauvegarde `*.bak-v<N>` avant migration). L'index des
    métadonnées (`metadata.sqlite3`) est un cache, dans le dossier de la bibliothèque.
+   V4 : carnets de voyages et catalogues dans `~/.local/share/iphotor/projets.sqlite3` (données de
+   l'utilisateur, versionnées) ; index visuel `visuel.sqlite3` dans le dossier de cache de la
+   bibliothèque, ou `…/dossiers/visuel.sqlite3` ; modèle DINOv2 dans `…/modeles/`.
 3. **Pile technique :** Python 3, Tkinter/ttk, Pillow, plistlib, sqlite3. GdkPixbuf est
    facultatif, pour le HEIC et le presse-papiers. Aucun serveur. Connexions réseau : seulement
    les tuiles du fond de carte (`tile.openstreetmap.org`, depuis la 2.9.2, demandé par l'auteur,
    désactivable par la case de la carte ou le réglage `map_tiles`) et le téléchargement de GeoNames
-   (`download.geonames.org`, 2.12, sur confirmation, une fois). Aucune photo, aucun nom de fichier ni
+   (`download.geonames.org`, 2.12, sur confirmation, une fois) ; V4 : téléchargement du modèle DINOv2
+   (`huggingface.co`, `onnx-community/dinov2-small`, 24 Mo, SHA-256 vérifiée, sur demande, une fois).
+   Aucune photo, aucun nom de fichier ni
    aucune donnée personnelle n'est jamais envoyé ; la zone regardée sur la carte est connue du
    serveur de tuiles.
 4. **Fichiers :** `iphotor.py` (existant et interface) et le paquet `iphotorlib/` (logique des
@@ -227,6 +251,16 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
 6. **Robustesse :** une photo manquante ou illisible ne doit jamais arrêter l'application.
 7. **Confidentialité :** le dépôt ne contient aucune donnée personnelle. Pas de nom de
    bibliothèque réelle, de nom d'album ni de chemin de disque. Les exemples restent génériques.
+8. **Règles ajoutées par le cahier des charges V4** (`reports/v4/CAHIER_DES_CHARGES_V4.md`) :
+   aucune fonction ne modifie les bibliothèques, les dossiers, les originaux, **les métadonnées
+   intégrées** ni les fichiers annexes ; tout export produit **un nouveau fichier** dans un
+   emplacement choisi ; jamais de légende, tag, coordonnée ou métadonnée ajoutée à un original ;
+   aucun compte, aucun serveur, aucune photo transmise ; recherche visuelle entièrement locale et
+   facultative ; pas de nouveau design system parallèle ; pas de réécriture sans justification ; ne pas
+   publier une attribution de copyright non vérifiée ; ne pas annoncer d'archive Windows avant
+   qu'elle soit construite **et** essayée ; jeu de démonstration sans photo privée ; ne jamais annoncer
+   une fonction terminée sans preuve ; ne pas supprimer ni affaiblir un test ; jamais de capture
+   fabriquée.
 
 ## 3. Format iPhoto (AlbumData.xml)
 
@@ -378,6 +412,13 @@ iphotor.py
 ├── CloudCanvas, NuagesWindow   (2.9) nuages de mots-clés et de commentaires
 ├── ThumbFeeder      (2.9.2) vignettes de la carte, dans un fil (cache puis fichier si le disque est branché)
 ├── Tooltip          info-bulles
+├── StudioWindow     (V4) modèle commun des fenêtres secondaires : en-tête (icône, titre, sous-titre, actions),
+│                    corps, pied (aide, actions), Échap, taille mémorisée (`window_sizes`)
+├── ExifExplorerWindow  (V4) explorateur EXIF
+├── VoyageWindow, NewVoyageDialog, CarnetFromMapDialog   (V4) carnets de voyages, création depuis la carte
+├── CatalogueWindow, NewCatalogueDialog   (V4) catalogues
+├── VisualWindow     (V4) recherche visuelle (index, modèle, recherche, résultats)
+├── SettingsWindow   (V3) réglages (Ctrl+,)
 ├── HomePage         page d'accueil (2.5) : Canvas défilant, cartes rounded_image en cache, boutons ttk
 │                    (create_window), redessinée à la largeur et au thème ; actions = MainWindow.home_action()
 └── verify()         contrôle de cohérence en ligne de commande (--verifier)
@@ -399,10 +440,24 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── lieux          (2.12) GeoNames : téléchargement, lieux.sqlite3, Gazetteer (ville la plus proche), pays en français
 ├── design         (V3) Photo Library Studio Design System : palettes, typographie, espacements, rayons, contraste
 ├── accueil          contenu de la page d'accueil (textes, familles, formats, garanties) ; assets/ : captures
+├── exifexplorer   (V4) couverture, répartition, évolution par année, comparaison (sur les enregistrements des statistiques)
+├── voyage         (V4) journées (numéro selon le calendrier), arrêts (50 m / 30 min, partagé avec la carte), distances, ligne EXIF
+├── projets        (V4) projets.sqlite3 : voyages, photos, journées ; catalogues
+├── cartefixe      (V4) carte figée composée des seules tuiles en cache (aucun téléchargement), attribution OSM
+├── documents/     (V4) moteur de documents sans dépendance :
+│   ├── modele     Document → Section → Block (A4 portrait / paysage, pied, numéros, page « photo »)
+│   ├── images     copies réduites redressées, sans aucune métadonnée
+│   ├── html, odt, docx   écrivains (bibliothèque standard) ; pdf : conversion de l'ODT par LibreOffice
+│   ├── sortie     export commun (dossier de travail, copies, cartes, format)
+│   └── carnet, catalogue   voyage → Document ; 6 modèles de catalogue, 13 champs
+└── visuel         (V4) recherche visuelle : empreinte 153 valeurs (Pillow), DINOv2 (onnxruntime), VisualIndex,
+                   build reprenable, search (numpy ou Python pur), pourcentage relatif à la médiane
 ```
 
 Tests : `tests/run_tests.sh` (unitaires `test_lib.py`, `test_core.py`, `test_osutil.py`,
-`test_photos_versions.py` ; interface `regression_gui.py` (1.x), `test_gui_v2.py` (2.0), `test_gui_21.py`
+`test_photos_versions.py`, `test_design.py` (V3), `test_v4.py`, `test_carnets.py`, `test_catalogues.py`,
+`test_visuel.py` (V4) ; banc de fermeture `fermeture_gui.py` (V4) ; démonstrations `demo_carnets.py`,
+`demo_catalogues.py`, `demo_visuel.py`, mesures `mesure_visuel.py` (V4) ; interface `regression_gui.py` (1.x), `test_gui_v2.py` (2.0), `test_gui_21.py`
 (2.1 à 2.4, Photos 5+), `test_accueil.py` (2.5) ; mesures `perf.py` / `perf_gui.py` ; banc d'essai
 `gui_harness.py` / `helpers.py` ; données générées par `fixtures.py`). Le workflow Windows lance les
 mêmes suites sous Windows.
@@ -508,7 +563,11 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 24 décembre 2026, après la 3.0.0)
+## 8. Reste à faire (état au 24 décembre 2026 au soir : 3.0.0 publiée, V4 en cours après l'étape 5)
+
+> **Pour reprendre** : la priorité est la V4 (§ 8.10). L'auteur doit d'abord essayer le paquet
+> `3.0.0+v4etape5` (recherche visuelle) ; puis, sur son accord, étape 6 (licence MIT et
+> documentation) et étape 7 (audit final, tous les tests, 4.0.0).
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -539,6 +598,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
+| 1 | **V4 « espaces photographiques »** | 4.0.0 (visée) | étapes 0 à 5 faites ; étape 5 à essayer ; étapes 6 et 7 à faire | **§ 8.10** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1046,6 +1106,9 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
 - **Cause confirmée le 23/12** (sous Linux) : charger `iphotor.py` de cette façon pour mesurer
   l'historique des dossiers a donné exactement la même erreur ; ajouter `sys.modules['ip'] = m` avant
   `exec_module` l'a fait disparaître.
+- **V4, étape 1** : le correctif est appliqué (`packaging/build_windows.py` inscrit le module dans
+  `sys.modules`), et la CI fait maintenant échouer le workflow quand une suite échoue (A25). Il n'a
+  encore tourné sur aucun push : la CI du premier push des commits V4 dira si la fabrication passe.
 - Ensuite : faire passer le workflow, puis publier la version suivante (étiquette `vX.Y.Z`) pour que
   l'archive `iphotor-X.Y.Z-windows-x64.zip` soit jointe automatiquement (le workflow ne joint l'archive que sur une
   étiquette). Ou joindre à la main une archive aux releases existantes.
@@ -1079,9 +1142,9 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
 
 ### 8.7 Points à surveiller
 
-- *Albums intelligents* est recréé ouvert (`open=True`) par `refresh_smart_entries` à chaque
-  modification de favori ou de tag : l'accordéon peut donc le voir se rouvrir. Garder son état ouvert
-  ou fermé comme le fait déjà *Tags* (`was_open`).
+- ~~*Albums intelligents* recréé ouvert à chaque modification~~ : corrigé à l'étape 1 de la V4 (A6,
+  `refresh_smart_entries` garde l'état des sections). La rubrique s'appelle désormais *Collections
+  intelligentes*.
 - Une seule ouverture à la fois par niveau peut gêner sur *Événements* (années) ou *Albums* ; si
   l'auteur le souhaite, rendre la fermeture des voisines facultative.
 - Dans *Dossiers*, un dossier hors bibliothèque qui porterait le même nom qu'un dossier de la
@@ -1105,13 +1168,13 @@ Tout ce qui a été demandé ou envisagé pendant les versions 2.7 à 2.17 et la
 | Historiques réunis | 2.16 / 2.17 | une seule vue « tout ce qui a été vu » (bibliothèques et dossiers), si l'auteur le souhaite |
 | Noms des régions en français | 2.12 | GeoNames `alternateNames` est trop gros ; table réduite aux régions (admin1) |
 | Mise à jour de GeoNames | 2.12 | bouton « Mettre à jour » (aujourd'hui : supprimer `lieux/` du cache) |
-| Purge des vieilles tuiles | 2.9.2 | `TileStore.prune` (tuiles de plus de 30 jours) existe mais n'est jamais appelé |
+| Purge des vieilles tuiles | 2.9.2 | V4 étape 1 : taille du cache et vidage manuel dans Réglages › Carte ; purge automatique écartée volontairement (consultation hors ligne) |
 | Vitesse de lecture de l'itinéraire réglable | 2.14 | aujourd'hui 700 ms par étape |
-| Mise à l'échelle HiDPI des dessins du canevas | 2.9.2 | tuiles, icônes de la barre d'outils et des pastilles, autres dessins en pixels restent à l'échelle 1 |
+| Mise à l'échelle HiDPI des dessins du canevas | 2.9.2 | icônes et pastilles faites en V3 ; tuiles : option « Tuiles nettes » (V4 étape 1, désactivée par défaut) ; marqueurs et traits de la carte à vérifier à l'étape 7 |
 | Écart de fuseau horaire des dates EXIF | 2.13 | les dates EXIF sont l'heure locale de l'appareil ; l'itinéraire d'un voyage entre fuseaux peut être mal ordonné |
 | Trace GPS réelle | 2.13 | l'itinéraire relie les photos à vol d'oiseau ; importer un fichier GPX serait une autre fonction |
 
-### 8.9 V3 « Photo Library Studio » (priorité 1, en cours)
+### 8.9 V3 « Photo Library Studio » (publiée en 3.0.0 le 24/12/2026)
 
 Demande de l'auteur du 24/12/2026 : refonte graphique et ergonomique complète, ambiance sombre, sans
 perte de fonction (cahier des charges en 13 parties, traduit dans
@@ -1175,6 +1238,223 @@ perte de fonction (cahier des charges en 13 parties, traduit dans
 Décisions de l'auteur (24/12) : thème sombre par défaut au premier lancement ; groupes du panneau en
 intitulés au même niveau ; captures et tests de référence au début de l'étape 2 ; un commit par étape,
 sur accord.
+### 8.10 V4 « espaces photographiques » (priorité 1, en cours)
+
+Demande de l'auteur du 24/12/2026 (cahier des charges écrit pour Codex, repris ici) : faire passer
+iphotor de la 3.0.0 à une V4 « studio photographique local » qui explore, analyse, retrouve, raconte
+et présente une photothèque **sans jamais toucher aux originaux**. Texte complet et inchangé :
+`reports/v4/CAHIER_DES_CHARGES_V4.md`. Tout le suivi est dans `reports/v4/`.
+
+**Trois chantiers** : (1) perfectionner la V3 (fenêtres, ergonomie, HiDPI, performances, fiabilité,
+tests GUI, Debian et Windows, captures) ; (2) cinq nouveaux espaces : A collections intelligentes
+enrichies, B explorateur EXIF, C carnet de voyages, D catalogues, E recherche visuelle locale
+facultative ; (3) licence MIT.
+
+#### Décisions de l'auteur (24/12/2026)
+
+| Question | Décision |
+|---|---|
+| Titulaire des droits | ligne exacte, à inscrire **telle quelle** : `Copyright (c) 2026 contact@swinux.ch` |
+| PDF | conversion de l'ODT par **LibreOffice** quand il est installé ; sinon l'entrée PDF est grisée avec une explication |
+| Recherche visuelle | `onnxruntime` + `numpy` **facultatifs**, modèle **DINOv2** téléchargé à la demande |
+| Tests | tests **sans interface** à chaque étape ; **suites d'interface à la fin** (étape 7) ; l'auteur essaie lui-même chaque paquet |
+| Version | **4.0.0** à la fin ; paquets d'essai `3.0.0+v4etapeN` entre-temps |
+| Ordre des étapes | 0 → 1 → 2 → 3 → 4 → **5 → 6** → 7 (le plan de l'étape 0 proposait 6 avant 5 ; l'auteur a préféré la recherche visuelle d'abord, la documentation ensuite) |
+
+#### Fichiers de suivi (`reports/v4/`)
+
+| Fichier | Contenu |
+|---|---|
+| `CAHIER_DES_CHARGES_V4.md` | texte de l'auteur, tel quel |
+| `AUDIT_INITIAL.md` | état de la 3.0.0, tests Linux et Windows, anomalies A5 à A25 à l'entrée |
+| `MATRICE_FONCTIONNALITES.md` | chaque fonction demandée : existante, partielle, absente… (état de départ) |
+| `ARCHITECTURE_CIBLE.md` | découpage, données, traitements longs, recherche visuelle, navigation |
+| `PLAN_IMPLEMENTATION.md` | étapes 0 à 7, décisions demandées et réponses de l'auteur |
+| `DEPENDANCES_ET_LICENCES.md` | licences actuelles, propositions PDF et recherche visuelle |
+| `ETAPE_1_STABILISATION.md`, `PERFORMANCES.md`, `VALIDATION_GUI.md` | étape 1 |
+| `ETAPE_2_COLLECTIONS_EXIF.md` | étape 2 |
+| `ETAPE_3_CARNET_VOYAGE.md` | étape 3 |
+| `ETAPE_4_CATALOGUES.md` | étape 4, avec les reprises 5 bis à 5 quinquies (demandes de l'auteur pendant l'essai) |
+| `ETAPE_5_RECHERCHE_VISUELLE.md` | étape 5 : modèle, mesures, pertinence, absence de réseau |
+
+#### Étapes faites
+
+| Étape | Commit | Paquet d'essai | État |
+|---|---|---|---|
+| 0. Audit et plan | `566cfda` | — | ✅ validée |
+| 1. Stabilisation de la V3 | `f74bfa6` | `3.0.0+v4etape1` | ✅ validée par l'auteur |
+| 2. Collections intelligentes, explorateur EXIF | `be61e53` | `3.0.0+v4etape2` | ✅ validée par l'auteur |
+| 3. Carnets de voyages, documents | `19940e7` | `3.0.0+v4etape3` | ✅ validée par l'auteur |
+| 4. Catalogues ; carte par journées, plage horaire, 1 photo par page | `3f151d6` | `3.0.0+v4etape4` à `4d` | ✅ validée par l'auteur (« C'est bon, commite ») |
+| 5. Recherche visuelle locale | commit de ce jour | `3.0.0+v4etape5` (637 408 octets, 35 modules vérifiés) | 🧪 construite, **pas encore essayée par l'auteur** |
+
+**Étape 1 — stabilisation** (`ETAPE_1_STABILISATION.md`) :
+- A5 (fabrication Windows : `sys.modules` avant `exec_module`), A25 (CI : `pwsh`, `$LASTEXITCODE`
+  relevé après chaque suite, échec final si une suite échoue ; `test_design` et `fermeture_gui` ajoutés),
+  A6 (sections gardent leur état), A23 / A24 (tests réparés sans affaiblissement), A19 (banc
+  `tests/fermeture_gui.py`, 4 scénarios), A8 (pas d'effacement automatique, vidage manuel).
+- `StudioWindow` appliquée à Statistiques, Doublons, Recherche avancée, Nuages, Comparer, EXIF.
+- Statistiques : barre de filtres Année / Appareil / Format / Lieu synchronisée avec les puces et
+  les clics ; couverture réelle sous chaque carte EXIF.
+- Doublons : filtre de niveau, planche-contact (6 images), comparaison, « Afficher le groupe »,
+  rappel « aucune suppression ».
+- Chronologie : nombre de jours de prise de vue, ‹ › vers la période voisine, « Voir les N photos »
+  (`timeline.active_days`, `timeline.adjacent`).
+- Carte : « Tuiles nettes sur écran haute densité » (tuiles du zoom suivant recomposées ; désactivé par
+  défaut, 4 fois plus de téléchargements) ; Réglages › Carte : taille du cache et vidage confirmé.
+- Mesures sans interface (`tests/perf.py`) : aucune régression ; doublons plus que linéaires
+  (5,6 s à 100 000 photos), piste BK-tree si besoin.
+
+**Étape 2 — collections et EXIF** (`ETAPE_2_COLLECTIONS_EXIF.md`) :
+- `search.py` : groupes imbriqués (3 niveaux, `MAX_DEPTH`), ancien format lu tel quel ; champs pays,
+  région, ville, latitude, longitude (« entre »), fabricant d'objectif, flash (inconnu ≠ « non »),
+  programme d'exposition ; `describe`, `iter_rules`, `uses_fields`.
+- `photo_place` dans `metadata.sqlite3`, rempli localement par GeoNames (`fill_places`), seulement
+  quand une recherche utilise pays / région / ville.
+- Métadonnées schéma 3 (`flash`, `exposure_program`, `lens_make`, `xv`) : migration v2 → v3 **sans
+  perte** et relecture progressive (une nouvelle analyse relit une fois les photos).
+- Interface : éditeur de groupes, compte en direct (0,7 s), *Albums intelligents* renommé
+  **Collections intelligentes** (données et iid `smart:N` inchangés), *Dupliquer…*.
+- Explorateur EXIF (`exifexplorer.py`, `ExifExplorerWindow`) : 9 champs avec couverture, tableau des
+  valeurs, évolution par année (barres à 100 %), *Voir les photos*, *Comparer*.
+- Jeu de démonstration enrichi (`tests/fixtures.py`) : objectifs, flash, programme, EXIF incomplets.
+
+**Étape 3 — carnets de voyages** (`ETAPE_3_CARNET_VOYAGE.md`) :
+- `voyage.py`, `projets.py` (`projets.sqlite3` : `voyages`, `voyage_photos`, `voyage_jours`) ; un
+  voyage ne contient que des références.
+- Moteur `iphotorlib/documents/` (modèle, images sans métadonnées, HTML, ODT, DOCX, PDF par
+  LibreOffice), `cartefixe.py` (tuiles en cache seulement, attribution OSM).
+- `VoyageWindow` (*Outils › Carnets de voyages…*, groupe CARTOGRAPHIE) : liste, présentation,
+  journées, photos ; légendes, récits, écarter, plus tôt / plus tard ; aperçu ; export dans un thread
+  (`export.check_destination`, nouveau dossier pour le HTML).
+- `build-deb.sh` copie les sous-paquets (`iphotorlib/*/*.py`).
+
+**Étape 4 — catalogues et reprises** (`ETAPE_4_CATALOGUES.md`) :
+- Moteur étendu : paysage, pied de page, numéros de page, introduction, titres de photo, hauteur
+  réglable, disposition éditoriale insécable, fiches, `sortie.py`.
+- `catalogue.py` : 13 champs (rien d'inventé : un champ inconnu est omis ou « non renseigné »),
+  6 modèles (classique, éditorial, chronologique, géographique, voyage, technique), options
+  (colonnes, vignettes, orientation, couverture, numérotations, cartes).
+- `CatalogueWindow` (*Outils › Catalogues…*, groupe **PUBLICATION**) : photos réordonnables (Alt+↑/↓,
+  Début, Fin, Trier), écarter (Suppr), retirer, ajouter ; 3 onglets ; création depuis la sélection,
+  une vue ou un voyage ; aperçu = PDF tiré du même ODT (sinon HTML).
+- Reprises demandées par l'auteur pendant l'essai :
+  - 4b : « Itinéraire de la vue » réparé (chronologie : `timeline_photos`, `map_by_days`) ; carte
+    **classée par journées** (année › mois › jour, villes du jour) ; clic sur un jour = itinéraire et
+    photos ; *Créer le carnet…* depuis la carte (`CarnetFromMapDialog`, `voyage_from_map`).
+  - 4c : **plage horaire** dans la journée (de … à …, passage de minuit géré) ; option **« 1 photo par
+    page (grande) »** du carnet (`carnet.PER_PAGE`).
+  - 4d : en ODT (et DOCX, HTML imprimé), photo **centrée verticalement** sur une page maîtresse
+    « Photo » aux marges réduites (1,5 cm haut et bas, 1 cm côtés, photo jusqu'à 19 × 24,1 cm en A4).
+
+**Étape 5 — recherche visuelle** (`ETAPE_5_RECHERCHE_VISUELLE.md`) :
+- `iphotorlib/visuel.py` ; fenêtre `VisualWindow` ; *Outils › Recherche visuelle…*, lanceur du groupe
+  ANALYSE, clic droit › *Photos ressemblantes…* (si activée) ; réglages `visual_enabled` (faux par
+  défaut) et `visual_model` (`signature` ou `dinov2`).
+- Deux modèles : **empreinte intégrée** (153 valeurs, Pillow seul) et **DINOv2 ViT-S/14 int8**
+  (Meta, Apache 2.0, conversion `onnx-community/dinov2-small`, 24 446 700 octets, SHA-256
+  `dfce54a8…0f09d61`, jeton de classe 384 valeurs, CPU, 4 fils au plus).
+- Index séparé `visuel.sqlite3` (tables `vectors`, `failures`), paquets de 40, arrêt et reprise,
+  fichiers modifiés recalculés, introuvables et illisibles listés, *Tout réindexer*, *Supprimer l'index
+  visuel…* ; lecture des vignettes 400 px du cache si possible.
+- Recherche depuis une photo ou une image du disque (jamais importée) ; 12 à 96 résultats ; exclure la
+  source ; pourcentage relatif à la médiane des scores + appréciation.
+- `deps.py` : numpy et onnxruntime dans le diagnostic (détectés sans import) ; paquet Debian :
+  `python3-numpy`, `python3-onnxruntime` en *Suggests*.
+- Résultats (jeu généré de 70 fichiers) : empreinte 28/32 variantes, DINOv2 25/32 ; même famille dans
+  les 5 premiers : 98,9 % / 99,5 %. Mesures (500 images) : 12 ms / 103 ms par image, 41 / 139 Mo au
+  plus haut ; recherche dans 100 000 vecteurs : 23 / 38 ms avec numpy, 0,56 / 0,75 s sans.
+- **0 appel réseau** (sondes sur les sockets) et parcours complet de l'application sous `unshare -rn`
+  (sans réseau) réussi ; sources inchangées (empreinte SHA-256 de chaque fichier).
+- Tests : `test_visuel.py` 12 tests OK (le test DINOv2 est sauté si le modèle est absent).
+
+#### Étape 5 : ce que l'auteur doit essayer (paquet `3.0.0+v4etape5`)
+
+Installer : `sudo apt install ./dist/iphotor_3.0.0+v4etape5_all.deb` ; pour DINOv2 :
+`sudo apt install python3-onnxruntime python3-numpy`, puis *Télécharger le modèle (24 Mo)…*.
+Points à regarder (jamais vus à l'écran : la capture est refusée sous Wayland) : disposition de la
+page en thème clair et sombre ; activation ; progression, *Arrêter* puis reprise sur une grande
+bibliothèque ; *Voir les photos non analysées* ; recherche depuis la sélection et par clic droit ;
+*Image sur le disque…* ; nombre de résultats et « Exclure la photo source » ; clic sur un résultat
+(visionneuse) ; *Afficher dans la grille* ; changement de modèle ; *Supprimer l'index visuel…* ;
+pertinence sur de vraies photos (le jeu de test est synthétique). Ses retours se traitent dans
+l'étape 5 (paquets `v4etape5b`…), puis commit sur son accord.
+
+#### Étape 6 — licence et documentation (à faire)
+
+1. `LICENSE` à la racine : **texte officiel MIT**, première ligne de copyright exactement
+   `Copyright (c) 2026 contact@swinux.ch`, sans rien ajouter.
+2. README : badge MIT, section « Licence » (le **code** d'iphotor est sous MIT ; les dépendances, le
+   modèle DINOv2 (Apache 2.0), GeoNames (CC BY 4.0), les tuiles OpenStreetMap (ODbL, © contributeurs
+   OSM) et les images de démonstration ont leurs propres conditions et ne sont pas présentés comme
+   MIT) ; remplacer la ligne de pied « aucune licence n'est encore en vigueur ».
+3. Paquet Debian : fichier `copyright` (format DEP-5) dans `packaging/build-deb.sh`, licence MIT ;
+   vérifier la description (elle parle encore de « Photos 1 à 4 », § 8.6) ; Windows : joindre
+   `LICENSE` à l'archive (`build_windows.py`).
+4. `reports/v4/DEPENDANCES_ET_LICENCES.md` à compléter : chaque dépendance (Pillow, numpy,
+   onnxruntime, LibreOffice, GdkPixbuf, pillow-heif, exiftool, rawpy, VLC…) et chaque ressource
+   (DINOv2, GeoNames, OSM, polices Inter) avec sa licence et son usage.
+5. `docs/guide-fonctionnalites.md` : relire les sections V4 (collections, EXIF, carnets, carte par
+   journées, catalogues, recherche visuelle sont écrites) ; ajouter les sections 2.6 à 2.17 toujours
+   manquantes (§ 8.6) ; ligne « Panneau latéral » des repères (groupes PUBLICATION, lanceurs V4).
+6. Installation Debian et Windows dans le README : dépendances facultatives V4 (LibreOffice, numpy,
+   onnxruntime), Windows sans numpy ni onnxruntime (empreinte seule), aucune archive annoncée tant
+   que la CI ne l'a pas construite et essayée.
+7. Page d'accueil (`iphotorlib/accueil.py`) : présenter les espaces V4 si l'auteur le souhaite.
+8. Captures : **réelles uniquement**, faites à l'étape 7 avec les tests d'interface (outil
+   `reports/v3/outils/capturer_v3.py` ; sous Wayland, `PIL.ImageGrab` échoue : passer par l'écran
+   virtuel Xwayland/Xephyr comme en V3).
+9. README, CONTEXT, CHANGELOG à jour ; rapport d'étape `reports/v4/ETAPE_6_LICENCE_DOCUMENTATION.md`.
+
+#### Étape 7 — audit final (à faire)
+
+1. **Toutes les suites** sous Linux : `tests/run_tests.sh` complet, y compris `regression_gui.py`,
+   `test_gui_v2.py`, `test_gui_21.py`, `test_accueil.py`, `fermeture_gui.py 3` (A19), `perf_gui.py
+   10000 50000 100000` (A22 : dessin de la grille ≤ 50 ms, mémoire) ; les suites d'interface de la
+   V3 n'ont pas été relancées après leurs réparations (A3, A4, A12, A13, A14).
+2. **Tests d'interface des espaces V4**, à écrire et lancer (aucun n'existe) : éditeur de groupes et
+   compte en direct, duplication ; explorateur EXIF (double-clic, comparaison, thèmes) ; carnets
+   (création depuis la sélection, une vue, la carte ; textes ; plus tôt / plus tard ; aperçu ; 4
+   formats) ; carte par journées et plage horaire ; catalogues (création, réordonnancement multiple,
+   modèles, aperçu, 4 formats) ; recherche visuelle (banc `gui_harness`, déjà essayé par script
+   pendant l'étape 5) ; **non-modification des sources** à chaque parcours (`helpers.snapshot()`).
+3. **CI Windows** : pousser, vérifier que les tests passent et que la fabrication de l'exécutable
+   réussit (A5) ; essayer l'archive avant toute annonce ; LibreOffice sous Windows (`Program Files`).
+4. Captures **avant (3.0.0) / après (V4)**, en thèmes clair et sombre, tailles 1366, 1920 et HiDPI.
+5. Rapports : `RAPPORT_FINAL.md` (terminé et testé / implémenté non testé / partiel / reporté /
+   anomalies / limites), `MATRICE_FINALE.md` (statut réel de chaque fonction du cahier des charges),
+   `TESTS_FINAL.md`, `ANOMALIES_RESTANTES.md`, `CAPTURES_AVANT_APRES.md`.
+6. Vérifier un par un les **critères d'acceptation** du § 10 du cahier des charges (qualité,
+   collections, EXIF, carnet, catalogues, recherche visuelle, licence, lecture seule).
+7. Sur accord : `APP_VERSION = "4.0.0"`, README (badge, « Version actuelle », retrait des
+   avertissements « en cours »), CHANGELOG `## [4.0.0]`, CONTEXT, `.deb` 4.0.0, commit, étiquette
+   `v4.0.0`, push, release GitHub avec le `.deb` (et l'archive Windows seulement si elle est
+   construite et essayée).
+
+#### Limites et points connus de la V4 (à reporter dans `ANOMALIES_RESTANTES.md`)
+
+- Le trait d'accent des groupes de l'éditeur de collections garde l'ancienne couleur si le thème
+  change fenêtre ouverte (jusqu'à la réouverture).
+- Les nouveaux champs EXIF (flash, programme, fabricant d'objectif) n'apparaissent qu'après une
+  nouvelle analyse des métadonnées.
+- Carnets et catalogues : les informations des photos sont **figées à l'ajout** (retirer puis
+  rajouter pour les mettre à jour ; une commande « Relire les informations » pourra suivre) ; *Plus
+  tôt / Plus tard* agit dans une journée seulement ; les cartes figées dépendent des tuiles déjà vues
+  (fond uni et note « Fond de carte incomplet » sinon) ; un DOCX relu par LibreOffice peut compter
+  une page de plus que le PDF (tiré de l'ODT).
+- Recherche visuelle : pas de recherche par mots (il faudrait un modèle texte-image de type CLIP,
+  écarté) ; l'empreinte intégrée ne reconnaît pas le sujet et réagit aux forts changements de
+  luminosité ; DINOv2 sensible aux recadrages forts, aux rotations et aux fortes compressions ;
+  pertinence mesurée seulement sur un jeu synthétique ; tous les vecteurs de la source sont chargés en
+  mémoire (154 Mo pour 100 000 photos avec DINOv2) ; Windows : empreinte seule (archive sans numpy ni
+  onnxruntime).
+- Dates EXIF en heure locale de l'appareil : la plage horaire et les journées d'un voyage entre
+  fuseaux peuvent être décalées (§ 8.8).
+- `run_tests.sh` compile `iphotorlib/*.py` mais pas `iphotorlib/documents/*.py` (les tests les
+  importent tout de même) ; ruff signale un import inutile préexistant (`cartefixe`) et deux variables
+  inutilisées (`h`, `t`).
+- Le jeu de démonstration de la recherche visuelle, des carnets et des catalogues est entièrement
+  généré (aucune photo réelle) : documenté dans chaque rapport d'étape.
 
 ## 9. Pistes pour les versions suivantes
 

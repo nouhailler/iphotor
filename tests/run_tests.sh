@@ -15,6 +15,7 @@ python3 -m unittest discover -s tests -p "test_design.py" 2>&1 | grep -E "^(Ran|
 python3 -m unittest discover -s tests -p "test_v4.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"       # V4 : groupes, EXIF, lieux, migration
 python3 -m unittest discover -s tests -p "test_carnets.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : carnets de voyages, documents
 python3 -m unittest discover -s tests -p "test_catalogues.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : catalogues, mise en page
+python3 -m unittest discover -s tests -p "test_visuel.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : recherche visuelle locale
 echo "== Bibliothèques Photos 5 à 10"
 python3 -m unittest discover -s tests -p "test_photos_versions.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"
 echo "== Non-régression (interface 1.x)"

@@ -4,6 +4,72 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié] — V4 « espaces photographiques » (en cours)
+
+Développement de la V4 demandé par l'auteur le 24/12/2026 (cahier des charges :
+`reports/v4/CAHIER_DES_CHARGES_V4.md`), en 8 étapes (0 à 7) validées une à une. Étapes 0 à 5 faites ;
+étapes 6 (licence MIT, documentation) et 7 (audit final, 4.0.0) à faire. Aucune écriture dans les
+sources, aucune suppression de photo, aucune photo envoyée. Paquets d'essai `3.0.0+v4etapeN`, pas de
+release. Suivi complet dans `reports/v4/`.
+
+### Ajouté
+- **Étape 0** : audit initial, matrice des fonctionnalités, architecture cible, plan, dépendances et
+  licences (`reports/v4/`).
+- **Collections intelligentes** (étape 2) : groupes ET / OU imbriqués (3 niveaux) ; champs pays,
+  région, ville, latitude, longitude (zone GPS), fabricant d'objectif, flash, programme d'exposition ;
+  compte des photos en direct ; *Dupliquer…* ; lieux nommés calculés localement (`photo_place`).
+- **Explorateur EXIF** (étape 2, *Outils › Explorateur EXIF*) : appareils, objectifs, focales,
+  ouvertures, ISO, vitesses, flash, avec leur couverture réelle ; évolution par année ; comparaison
+  de deux valeurs ; *Voir les photos*.
+- **Carnets de voyages** (étape 3, *Outils › Carnets de voyages…*) : journées numérotées selon le
+  calendrier, arrêts, distances à vol d'oiseau, récits, légendes, photos écartées ou réordonnées ;
+  cartes figées tirées des seules tuiles en cache ; aperçu ; export **HTML, ODT, Word (DOCX), PDF**
+  (PDF par LibreOffice s'il est installé) ; copies sans EXIF ni GPS ; base `projets.sqlite3`.
+- **Moteur de documents** `iphotorlib/documents/` sans dépendance (bibliothèque standard et Pillow).
+- **Catalogues** (étape 4, *Outils › Catalogues…*, nouveau groupe PUBLICATION) : 6 modèles
+  (classique, éditorial, chronologique, géographique, voyage, technique), 13 champs au choix,
+  couverture, numérotation des photos et des pages, portrait ou paysage, pied de page, aperçu tiré
+  du même document que l'export.
+- **Carte par journées** (étape 4) : *Classer par : Journées* (année › mois › jour avec les villes),
+  itinéraire et photos d'un jour, **plage horaire** dans la journée, *Créer le carnet…* depuis la carte.
+- **« 1 photo par page (grande) »** dans les carnets : photo centrée verticalement, marges réduites
+  (1,5 cm en haut et en bas, 1 cm sur les côtés).
+- **Recherche visuelle locale** (étape 5, *Outils › Recherche visuelle…*, clic droit › *Photos
+  ressemblantes…*) : désactivée par défaut ; empreinte intégrée (Pillow seul) ou **DINOv2**
+  facultatif (numpy + onnxruntime, modèle de 24 Mo téléchargé une fois, SHA-256 vérifiée) ; index
+  séparé `visuel.sqlite3`, en arrière-plan, interruptible et reprenable ; recherche depuis une photo
+  ou une image du disque ; pourcentage de similarité et appréciation ; suppression de l'index seul.
+- Tests sans interface : `test_v4.py`, `test_carnets.py`, `test_catalogues.py`, `test_visuel.py` ;
+  banc `fermeture_gui.py` ; démonstrations `demo_carnets.py`, `demo_catalogues.py`, `demo_visuel.py`
+  (images générées, aucune photo réelle) ; mesures `mesure_visuel.py`.
+
+### Modifié
+- **Stabilisation de la V3** (étape 1) : fenêtres secondaires sur un modèle commun (`StudioWindow`,
+  taille mémorisée, Échap) ; statistiques avec barre de filtres et couverture des champs EXIF ;
+  doublons (filtre de niveau, planche-contact, comparaison) ; chronologie (jours de prise de vue,
+  période voisine, « Voir les N photos ») ; option « Tuiles nettes » en HiDPI ; taille et vidage du
+  cache des tuiles dans Réglages.
+- *Albums intelligents* devient **Collections intelligentes** (données inchangées).
+- Métadonnées : schéma 3 (flash, programme, fabricant d'objectif), migration **sans perte** et
+  relecture progressive.
+- Diagnostic : numpy et onnxruntime signalés comme facultatifs. Paquet Debian : sous-paquets
+  `iphotorlib/*/` copiés ; `python3-numpy`, `python3-onnxruntime` en *Suggests*.
+- CI Windows : un échec de suite fait échouer le workflow (A25).
+
+### Corrigé
+- A5 : fabrication de l'exécutable Windows (module inscrit dans `sys.modules`) — à confirmer par la CI.
+- A6 : la section des collections intelligentes ne se rouvre plus à chaque modification.
+- A23, A24 : tests d'interface périmés réparés sans affaiblissement.
+- « Itinéraire de la vue » sans effet depuis la chronologie.
+
+### Problèmes connus
+- Suites d'interface non relancées (prévues à l'étape 7) ; espaces V4 essayés par l'auteur sur les
+  paquets d'essai des étapes 1 à 4 ; **étape 5 pas encore essayée**.
+- Recherche visuelle : pas de recherche par mots ; pertinence mesurée sur un jeu synthétique ; sous
+  Windows, empreinte intégrée seulement.
+- Informations des photos figées à l'ajout dans un carnet ou un catalogue.
+- Pas encore de licence (MIT prévue à l'étape 6) ; pas d'archive Windows.
+
 ## [3.0.0] — 2026-12-24
 
 ### V3 « Photo Library Studio »

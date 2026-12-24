@@ -16,6 +16,7 @@
   <img alt="Interface Tkinter" src="https://img.shields.io/badge/interface-Tkinter%20%2F%20ttk-555555">
   <img alt="Lecture seule" src="https://img.shields.io/badge/biblioth%C3%A8que-lecture%20seule-2E7D32">
   <img alt="Hors ligne" src="https://img.shields.io/badge/r%C3%A9seau-aucun-2E7D32">
+  <img alt="V4 en cours : étape 5 sur 7" src="https://img.shields.io/badge/V4-en%20cours%20%C2%B7%20%C3%A9tape%205%2F7-E8A33D">
 </p>
 
 <p align="center">
@@ -27,13 +28,18 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 (1 à 10), ainsi que **n'importe quel dossier d'images** de l'ordinateur ou d'un disque externe.
 
 - 🔒 **Rien n'est jamais modifié** dans la bibliothèque ni dans le dossier consulté.
-- 📴 **Tout reste sur l'ordinateur** : aucun compte, aucun serveur. Internet ne sert qu'au fond de
-  la carte (tuiles OpenStreetMap mises en cache), désactivable.
+- 📴 **Tout reste sur l'ordinateur** : aucun compte, aucun serveur, aucune photo envoyée. Internet ne
+  sert qu'au fond de la carte (tuiles OpenStreetMap mises en cache, désactivable) et, sur demande, à
+  télécharger une fois les noms de lieux GeoNames ou le modèle de recherche visuelle.
 - 🗂️ **Le classement d'origine est conservé** : albums, dossiers, événements, légendes,
   commentaires et notes.
 - 📋 **Partage** : les photos peuvent être copiées dans le presse-papiers ou vers un dossier.
 - ⭐ **Organisation** : favoris, tags et notes personnelles, sans toucher aux photos.
 - 🔎 **Analyse** : recherche avancée, chronologie, doublons, statistiques, carte et EXIF.
+- 🧳 **Publication** *(V4, en cours)* : carnets de voyages et catalogues exportés en HTML, ODT, Word
+  et PDF, toujours dans de nouveaux fichiers.
+- 🖼 **Recherche visuelle locale** *(V4, en cours)* : retrouver les photos qui se ressemblent, sans
+  rien envoyer.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 
 > [!NOTE]
@@ -41,6 +47,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
+>
+> La **V4 « espaces photographiques »** est en développement : étapes 0 à 5 faites sur 7, non
+> publiée. Voir [🚧 V4](#v4) ci-dessous et le suivi dans [reports/v4/](reports/v4/).
 
 ## 📑 Sommaire
 
@@ -62,6 +71,36 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 <a id="nouveautes"></a>
 
 ## ✨ Nouveautés
+
+<a id="v4"></a>
+
+### 🚧 V4 « espaces photographiques » — en cours, non publiée
+
+> [!WARNING]
+> Développement en cours : les étapes 0 à 5 sont faites sur 7. Les étapes 1 à 4 ont été validées par
+> l'auteur sur des paquets d'essai `3.0.0+v4etapeN` ; l'étape 5 attend son essai. La version
+> publiée reste la **3.0.0** ; la V4 sortira en **4.0.0** après l'audit final (étape 7).
+
+| | Espace | Où le trouver | État |
+|---|---|---|---|
+| 🛠 | **Stabilisation de la V3** : fenêtres secondaires sur un modèle commun, filtres visibles des statistiques, doublons côte à côte, chronologie navigable (‹ › et « Voir les N photos »), tuiles nettes en HiDPI, cache des tuiles visible et vidable | Statistiques, Doublons, Chronologie, Réglages › Carte | ✅ étape 1 |
+| 🧠 | **Collections intelligentes** : groupes ET / OU imbriqués, pays, région, ville, zone GPS, flash, programme d'exposition, fabricant d'objectif, compte en direct, duplication | panneau *Collections intelligentes* | ✅ étape 2 |
+| 📷 | **Explorateur EXIF** : appareils, objectifs, focales, ouvertures, ISO, vitesses, flash ; évolution par année ; comparaison de deux valeurs ; couverture réelle de chaque champ | *Outils › Explorateur EXIF*, groupe ANALYSE | ✅ étape 2 |
+| 🧳 | **Carnets de voyages** : journées, arrêts, distances, récits, légendes, cartes figées tirées du cache ; export HTML, ODT, Word, PDF ; « 1 photo par page » centrée | *Outils › Carnets de voyages…*, groupe CARTOGRAPHIE | ✅ étape 3 |
+| 🗺 | **Carte par journées** : année › mois › jour, itinéraire d'une journée, **plage horaire**, *Créer le carnet…* directement depuis la carte | carte › *Classer par : Journées* | ✅ étape 4 |
+| 📚 | **Catalogues** : 6 modèles (classique, éditorial, chronologique, géographique, voyage, technique), 13 champs au choix, couverture, numérotation, aperçu fidèle | *Outils › Catalogues…*, groupe PUBLICATION | ✅ étape 4 |
+| 🖼 | **Recherche visuelle locale** : photos ressemblantes depuis une photo ou une image du disque ; empreinte intégrée, ou DINOv2 facultatif (numpy + onnxruntime, modèle de 24 Mo téléchargé une fois) ; index séparé, reprenable | *Outils › Recherche visuelle…*, groupe ANALYSE, clic droit › *Photos ressemblantes…* | 🧪 étape 5 : paquet d'essai à essayer |
+| 📜 | **Licence MIT**, documentation complète, captures | — | ⏳ étape 6 |
+| ✅ | **Audit final** : toutes les suites de tests (Linux et Windows), rapports finaux, version 4.0.0 | — | ⏳ étape 7 |
+
+> [!IMPORTANT]
+> Mêmes garanties qu'avant : aucune écriture dans les photothèques, les dossiers explorés, les
+> originaux ni leurs métadonnées. Carnets et catalogues ne contiennent que des **références** ; leurs
+> exports sont de **nouveaux fichiers** dans un dossier choisi, avec des copies réduites **sans EXIF
+> ni GPS**. La recherche visuelle calcule tout sur l'ordinateur : aucune photo ni empreinte n'est
+> envoyée (vérifié sans réseau, voir `reports/v4/ETAPE_5_RECHERCHE_VISUELLE.md`).
+
+Mode d'emploi complet : [guide des fonctionnalités](docs/guide-fonctionnalites.md).
 
 ### 🎨 Version 3.0 — Photo Library Studio
 
@@ -255,11 +294,15 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 | `libimage-exiftool-perl` | *facultatif* : informations EXIF des fichiers HEIC |
 | `python3-pillow-heif` | *facultatif* : HEIC via Pillow (affichage et EXIF) |
 | `rawpy` (pip) | *facultatif* : développement des RAW sans aperçu intégré |
+| `libreoffice` | *facultatif* (V4) : export PDF des carnets et des catalogues (conversion de l'ODT) |
+| `python3-numpy` | *facultatif* (V4) : recherche visuelle plus rapide ; nécessaire à DINOv2 |
+| `python3-onnxruntime` | *facultatif* (V4) : modèle DINOv2 de la recherche visuelle (Meta, Apache 2.0, 24 Mo téléchargés à la demande) |
 
 > [!TIP]
 > *Aide › Diagnostic* (ou `iphotor --diagnostic`) indique les modules facultatifs présents.
 > `plistlib`, `sqlite3`, `threading`… font partie de la bibliothèque standard. Aucune nouvelle
-> dépendance obligatoire depuis la version 2.
+> dépendance obligatoire depuis la version 2. Les documents ODT et Word sont écrits sans dépendance
+> (bibliothèque standard et Pillow).
 
 <a id="installation"></a>
 
@@ -614,6 +657,11 @@ survolée par le pointeur dans la fenêtre principale.
 - Les copies lisent les fichiers sources et écrivent uniquement dans le dossier de destination
   choisi. Celui-ci ne peut pas se trouver dans une bibliothèque ou dans le dossier consulté.
 - Les favoris et les tags ne sont pas écrits dans les photos ni dans la bibliothèque.
+- **V4** : collections, voyages, catalogues et index visuel sont des fichiers d'iphotor. Légendes,
+  récits et titres ne sont jamais écrits dans les photos. Un export crée toujours un nouveau fichier
+  (ou un nouveau dossier) hors des sources, avec des copies réduites sans métadonnées. Une image
+  choisie sur le disque pour la recherche visuelle est seulement lue, jamais importée. Supprimer un
+  voyage, un catalogue ou l'index visuel ne supprime aucune photo.
 
 <a id="cache"></a>
 
@@ -628,6 +676,8 @@ avec **un dossier par bibliothèque** :
 │   ├── iPhoto_Library-0123456789/      <nom>-<empreinte du chemin>
 │   │   ├── index.sqlite3               index des photos, albums, dossiers, événements (≈ 120 Mo)
 │   │   ├── nuages.sqlite3              commentaires uniques et mots des titres et événements (nuages)
+│   │   ├── metadata.sqlite3            métadonnées lues dans les photos (EXIF, GPS, lieux nommés, empreintes)
+│   │   ├── visuel.sqlite3              (V4) index de la recherche visuelle, effaçable seul
 │   │   └── thumbs/                     vignettes 200 px générées à la demande
 │   │       ├── 00/ … ff/               répartition par identifiant de photo
 │   │       └── <id>_<horodatage>.jpg
@@ -639,9 +689,11 @@ avec **un dossier par bibliothèque** :
 │   │   └── <empreinte du chemin, de la taille et de la date>.jpg
 │   ├── instantanes/                    liste des images de chaque dossier ouvert (changements, historique)
 │   │   └── <empreinte du dossier>.json
-│   └── metadata.sqlite3                métadonnées lues dans les images des dossiers (EXIF, GPS…)
+│   ├── metadata.sqlite3                métadonnées lues dans les images des dossiers (EXIF, GPS…)
+│   └── visuel.sqlite3                  (V4) index de la recherche visuelle des dossiers
 ├── lieux/
 │   └── lieux.sqlite3                   noms de lieux GeoNames (≈ 8 Mo, téléchargés à la demande)
+├── modeles/                            (V4) modèle DINOv2 téléchargé sur demande (≈ 24 Mo)
 └── tuiles/                             fond de carte OpenStreetMap (<zoom>/<x>/<y>.png)
 ```
 
@@ -657,7 +709,8 @@ enregistrées, pour ne rien écrire dans le dossier consulté.
 |---|---|
 | ⚙ `~/.config/iphotor/config.json` | préférences : dernière bibliothèque, liste des récentes, dernier dossier exploré, dossiers récents et favoris, tri, thème, dernier dossier de destination des copies, préparation des vignettes hors ligne (`offline_thumbs`)… (l'option des sous-dossiers n'y est plus enregistrée depuis la 2.6) |
 | ❤ `~/.local/share/iphotor/annotations.sqlite3` | favoris, tags et notes (ou `$XDG_DATA_HOME/iphotor/`) : ce ne sont pas des caches, ils ne sont pas effacés quand on vide le cache. Pour les sauvegarder, copiez ce fichier |
-| 📚 `~/.local/share/iphotor/collections.sqlite3` | albums virtuels, albums intelligents et recherches enregistrées |
+| 📚 `~/.local/share/iphotor/collections.sqlite3` | albums virtuels, collections intelligentes et recherches enregistrées |
+| 🧳 `~/.local/share/iphotor/projets.sqlite3` | (V4) carnets de voyages et catalogues : références des photos, légendes, textes, réglages ; versionné, sauvegarde `.bak-vN` avant migration |
 
 Le cache unique de la version 1.0.0 est déplacé automatiquement dans le dossier de sa
 bibliothèque au premier lancement.
@@ -806,6 +859,12 @@ contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
 | Parcours utilisateurs de la version 2 | `tests/test_gui_v2.py` |
 | Améliorations 2.1 à 2.4 | `tests/test_gui_21.py` |
 | Page d'accueil (actions réelles, modes, thèmes, tailles de fenêtre, raccourcis, lecture seule) | `tests/test_accueil.py` |
+| Design system (V3) | `tests/test_design.py` |
+| Fermeture sans erreur Tk, 4 scénarios (V4) | `tests/fermeture_gui.py` |
+| Collections à groupes, explorateur EXIF, lieux, migration des métadonnées (V4) | `tests/test_v4.py` |
+| Carnets de voyages et documents HTML / ODT / DOCX / PDF (V4) | `tests/test_carnets.py`, démonstration `tests/demo_carnets.py` |
+| Catalogues et mise en page (V4) | `tests/test_catalogues.py`, démonstration `tests/demo_catalogues.py` |
+| Recherche visuelle : pertinence, reprise, lecture seule, absence de réseau (V4) | `tests/test_visuel.py`, jeu `tests/demo_visuel.py`, mesures `tests/mesure_visuel.py` |
 | Contrôle de cohérence sur la photothèque de démonstration | `iphotor.py --verifier` |
 
 Les tests travaillent dans un dossier temporaire, sur une photothèque de démonstration générée
@@ -819,6 +878,11 @@ nécessitent un affichage. Résultats et performances mesurées :
 > sans retirer de vérification, mais les suites d'interface n'ont pas été relancées depuis ; l'auteur
 > a essayé l'interface sur les paquets d'essai. Les fonctions 2.7 à 2.17 n'ont pas encore de tests.
 > Détail dans [reports/v3/RAPPORT_TESTS.md](reports/v3/RAPPORT_TESTS.md).
+>
+> **V4** : les tests sans interface de chaque étape réussissent (`test_v4`, `test_carnets`,
+> `test_catalogues`, `test_visuel`, `test_design`, `test_lib`). Comme décidé avec l'auteur, toutes les
+> suites d'interface (et la CI Windows) se feront à l'étape 7 ; en attendant, l'auteur essaie chaque
+> étape avec un paquet d'essai.
 
 <a id="video"></a>
 
@@ -867,9 +931,16 @@ python3 video/capture/capturer.py
 | 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
 | 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, installé par l'auteur, **pas encore essayé** |
 | 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | ✅ publiée en **3.0.0** (7 étapes, chacune essayée par l'auteur sur un paquet d'essai) ; suivi dans [reports/v3/](reports/v3/) |
-| 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 24/12/2026 (3.0.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |
+| 🛠 V4 étape 1 : stabilisation de la V3 | ✅ validée par l'auteur (paquet d'essai) ; suites d'interface à l'étape 7 |
+| 🧠 V4 étape 2 : collections intelligentes, explorateur EXIF | ✅ validée par l'auteur (paquet d'essai) |
+| 🧳 V4 étape 3 : carnets de voyages, documents | ✅ validée par l'auteur (paquet d'essai) |
+| 📚 V4 étape 4 : catalogues, carte par journées, plage horaire, 1 photo par page | ✅ validée par l'auteur (paquets `v4etape4` à `v4etape4d`) |
+| 🖼 V4 étape 5 : recherche visuelle locale | 🧪 développée, paquet `3.0.0+v4etape5` construit, **pas encore essayé** |
+| 📜 V4 étape 6 : licence MIT, documentation, captures | ⏳ à faire |
+| ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ⏳ à faire |
+| 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 24/12/2026 (V4, étape 5) ; guide des fonctionnalités : sections V4 écrites, sections 2.6 à 2.17 à compléter |
 | 🧪 Suite de tests | ⚠ tests sans interface réussis ; tests d'interface réparés, à relancer ; tests 2.7 à 2.17 à écrire |
-| 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |
+| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4, à confirmer par la CI ; aucune archive annoncée avant qu'elle soit construite et essayée |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 
 La liste complète et détaillée des prochaines étapes est dans
@@ -878,5 +949,5 @@ La liste complète et détaillée des prochaines étapes est dans
 ---
 
 <p align="center">
-  Licence : aucune licence n'est encore précisée par l'auteur.
+  Licence : aucune licence n'est encore en vigueur ; la licence MIT sera ajoutée à l'étape 6 de la V4.
 </p>

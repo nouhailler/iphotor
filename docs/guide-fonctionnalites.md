@@ -324,6 +324,43 @@ sélectionnées), sinon sur la vue ou sur toute la source. Trois niveaux :
 Les empreintes calculées sont conservées : une nouvelle analyse est bien plus rapide. Les
 derniers résultats se rouvrent avec *Outils › Derniers résultats de doublons*.
 
+### Recherche visuelle (V4)
+
+*Outils › Recherche visuelle…*, panneau latéral (*ANALYSE*), ou clic droit sur une photo ›
+*Photos ressemblantes…*. Elle retrouve des photos qui se ressemblent sans connaître leur nom, leur
+date ou leur lieu : une même photo recadrée ou recompressée, les prises d'une même scène, des
+ambiances ou des paysages voisins.
+
+**Tout est calculé sur l'ordinateur.** Aucune photo ni aucune empreinte n'est envoyée. La fonction
+est **désactivée par défaut** (case *Activer la recherche visuelle*) : tant qu'elle l'est, rien n'est
+calculé et iphotor démarre comme avant.
+
+| Modèle | Ce qu'il compare | Besoin |
+|---|---|---|
+| *Empreinte visuelle (intégrée)* | couleurs, disposition, contours | rien de plus que Pillow |
+| *DINOv2 (modèle local)* | contenu de l'image : rapproche aussi des scènes semblables | modules facultatifs `onnxruntime` et `numpy` (Debian : `sudo apt install python3-onnxruntime python3-numpy`) ; modèle de 24 Mo téléchargé une fois (*Télécharger le modèle…*), vérifié par son empreinte SHA-256. Modèle DINOv2 de Meta, licence Apache 2.0 |
+
+1. **Indexer** : iphotor calcule l'empreinte de chaque photo, en arrière-plan ; l'application reste
+   utilisable. *Arrêter* interrompt ; le prochain *Indexer* reprend où il s'était arrêté et ne
+   recalcule que les photos nouvelles ou modifiées. *Tout réindexer* recommence ; *Voir les photos
+   non analysées* montre les fichiers introuvables ou dans un format non pris en charge.
+2. **Chercher** : *Photo sélectionnée* (la photo choisie dans la grille) ou *Image sur le disque…*
+   (n'importe quelle image, qui n'est que lue et jamais importée). Réglages : nombre de résultats,
+   *Exclure la photo source*.
+3. Chaque résultat porte un **pourcentage** et une appréciation : 100 % pour une image identique,
+   0 % pour une photo aussi éloignée que la photo « moyenne » de la source. *Identique ou presque*,
+   *très proche*, *proche*, *ressemblance*, *lointaine*. Clic : la photo en grand ;
+   *Afficher dans la grille* : les résultats comme une vue.
+
+L'index visuel est un fichier à part dans le cache d'iphotor (`visuel.sqlite3`, à côté de l'index
+des métadonnées). *Supprimer l'index visuel…* n'efface que ce fichier : **aucune photo n'est
+supprimée ni modifiée**.
+
+**Limites.** L'empreinte intégrée ne comprend pas le sujet : deux plages de couleurs différentes
+peuvent l'échapper, une photo éclaircie ou retournée peut descendre dans le classement. DINOv2
+reconnaît mieux les scènes, mais n'est pas une recherche par mots (on ne peut pas taper « chat ») ;
+il est plus lent (environ 0,1 s par photo, plusieurs cœurs du processeur).
+
 ## 9. Statistiques
 
 ![Statistiques](captures/v2/06_statistiques.png)
