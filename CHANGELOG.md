@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié]
 
-### V3 « Photo Library Studio » — étapes 1 à 4 (en cours, non publiées)
+### V3 « Photo Library Studio » — étapes 1 à 5 (en cours, non publiées)
 
 Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 parties). Détail dans
 `reports/v3/`.
@@ -59,6 +59,16 @@ Refonte graphique demandée par l'auteur le 24/12 (cahier des charges en 13 part
 - La présentation d'iphotor (avantages, fonctionnalités, formats, confidentialité, plateformes)
   reste accessible plus bas, sous *Découvrir iphotor*.
 - Panneau : *Événements* et *Tags* se déplient comme *Albums* depuis la colonne d'icônes et l'accueil.
+
+#### Visionneuse (étape 5)
+- **Entièrement sombre**, dans les deux thèmes (palette `VIEWER` du design system).
+- **Barre supérieure discrète** posée sur la photo (‹ ›, position, nom, actions en icônes avec
+  info-bulles, ✕), qui **s'efface après 2 s** sans mouvement de souris.
+- Nouveaux boutons **Diaporama** (à partir de la photo affichée) et **Rotation** (affichage seulement).
+- **Panneau d'informations escamotable** à droite (touche **I**) : appareil, objectif, focale,
+  ouverture, vitesse, ISO, dimensions, format, GPS, lieu, emplacement ; seulement les champs
+  réellement lus ; *Toutes les informations EXIF…* ouvre la fenêtre complète. Choix mémorisé.
+- Pourcentage de zoom affiché en bas à droite.
 
 #### Corrigé
 - Erreur `main thread is not in main loop` possible à la fermeture (A19) : nettoyage mémoire fait par

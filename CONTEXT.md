@@ -536,7 +536,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
-| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 4 faites (1 à 3 commitées), étapes 5 à 7 à faire ; tests à la fin de l'étape 7 | § 8.9 |
+| 1 | **V3 « Photo Library Studio »** | — | étapes 1 à 5 faites (1 à 4 commitées), étapes 6 et 7 à faire ; tests à la fin de l'étape 7 | § 8.9 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1148,7 +1148,12 @@ perte de fonction (cahier des charges en 13 parties, traduit dans
    `HomePage.invalidate` ; présentation conservée sous *Découvrir iphotor* ; A19 : correctif probable
    (`gc.collect()` à la fermeture). **Aucun test exécuté** (demande de l'auteur : tous les tests à la
    fin de l'étape 7, A22 compris) ; 5 vérifications ajoutées à `test_accueil.py`, non lancées.
-5. Visionneuse immersive, panneau EXIF escamotable.
+   Commité (`ced474e`).
+5. ✅ Visionneuse (24/12) : fenêtre sombre dans les deux thèmes (`ds.VIEWER`, styles `Viewer*` /
+   `VPanel*`), barre supérieure posée sur la photo qui s'efface après 2 s (`_wake_bar`, `_sleep_bar`),
+   boutons Diaporama et Rotation (`EXTRA_ACTIONS`), panneau d'informations à droite (touche I,
+   `toggle_panel`, `_fill_panel`, `Settings.viewer_panel`) avec lieu GeoNames si installé ; la touche I
+   ouvre le panneau, la fenêtre EXIF complète reste accessible. **Aucun test exécuté.**
 6. Modules secondaires (statistiques, carte, doublons, comparaison, recherche avancée, chronologie,
    historiques), dialogues thémés à la place des `messagebox`, fenêtre *Réglages*.
 7. Consolidation : tests (anomalies A1, A3, A4, A12 à A14 à réparer sans affaiblir un test), captures

@@ -560,7 +560,7 @@ survolée par le pointeur dans la fenêtre principale.
 | 🔢 Pagination (défilement continu décoché) | <kbd>Ctrl</kbd>+<kbd>G</kbd>, <kbd>Page préc.</kbd> / <kbd>Page suiv.</kbd>, <kbd>Ctrl</kbd>+<kbd>Début</kbd> / <kbd>Ctrl</kbd>+<kbd>Fin</kbd> | aller à une page, page précédente / suivante, première / dernière |
 | 🖼 Vignette survolée ou visionneuse | <kbd>Espace</kbd> | aperçu plein écran (Espace referme) |
 | | <kbd>M</kbd> | photos proches sur la carte |
-| | <kbd>F</kbd> · <kbd>T</kbd> · <kbd>N</kbd> · <kbd>I</kbd> | favori · tags · note personnelle · informations EXIF |
+| | <kbd>F</kbd> · <kbd>T</kbd> · <kbd>N</kbd> · <kbd>I</kbd> | favori · tags · note personnelle · informations EXIF (dans la visionneuse : panneau d'informations, d'où s'ouvre la fenêtre complète) |
 | | <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd> | copier l'image / son chemin / vers un dossier |
 | 🔍 Visionneuse | <kbd>←</kbd> <kbd>→</kbd>, <kbd>Début</kbd> <kbd>Fin</kbd> | photo précédente / suivante, première / dernière |
 | | <kbd>R</kbd> · <kbd>F11</kbd> | tourner l'affichage d'un quart de tour · plein écran |
@@ -850,7 +850,7 @@ python3 video/capture/capturer.py
 | 🔖 Légende des pastilles, menus qui se referment | ⚠ publié en 2.15.1, utilisé par l'auteur sans remarque, **pas vérifié point par point** |
 | 🕘 Historique de toutes les bibliothèques | ✅ essayé par l'auteur en 2.16.0 |
 | 📂 Historique des dossiers | ⚠ publié en 2.17.0 pour essai, installé par l'auteur, **pas encore essayé** |
-| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | 🚧 en cours : audit, design system, écran principal et accueil en tableau de bord faits (non publiés) ; suivi dans [reports/v3/](reports/v3/) |
+| 🎨 V3 « Photo Library Studio » (refonte graphique sombre) | 🚧 en cours : audit, design system, écran principal, accueil en tableau de bord et visionneuse faits (non publiés) ; suivi dans [reports/v3/](reports/v3/) |
 | 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 23/12/2026 (2.17.0) ; guide des fonctionnalités à compléter (2.6 à 2.17) |
 | 🧪 Suite de tests | ⚠ à relancer ; 3 vérifications d'interface et `test_stats` à corriger ; tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ❌ fabrication en échec depuis la 2.5.0 (cause probable identifiée) |

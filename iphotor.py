@@ -1239,6 +1239,7 @@ class Settings:
         self.tile_legend: bool = True        # 2.15.1 : légende des pastilles au-dessus de la grille
         self.sidebar_collapsed: bool = False  # V3 : panneau latéral réduit à une colonne d'icônes
         self.grid_sections: bool = True      # V3 : en-têtes de mois dans la grille triée par date
+        self.viewer_panel: bool = False      # V3 : panneau d'informations de la visionneuse ouvert
         self.home_startup: bool = False      # 2.5 : page d'accueil à chaque démarrage
         self.offline_thumbs: bool = True     # 2.7 : préparer toutes les vignettes (consultation hors ligne)
         self.map_tiles: bool = True          # 2.9.3 : fond de carte OpenStreetMap (tuiles mises en cache)
@@ -1282,6 +1283,7 @@ class Settings:
             self.tile_legend = bool(data.get("tile_legend", True))
             self.sidebar_collapsed = bool(data.get("sidebar_collapsed", False))
             self.grid_sections = bool(data.get("grid_sections", True))
+            self.viewer_panel = bool(data.get("viewer_panel", False))
             self.home_startup = bool(data.get("home_startup", False))
             self.offline_thumbs = bool(data.get("offline_thumbs", True))
             self.map_tiles = bool(data.get("map_tiles", True))
@@ -1313,7 +1315,7 @@ class Settings:
                            "thumb_size": self.thumb_size, "continuous": self.continuous, "continuous_215": True,
                            "toolbar": self.toolbar, "home_startup": self.home_startup,
                            "tile_legend": self.tile_legend, "sidebar_collapsed": self.sidebar_collapsed,
-                           "grid_sections": self.grid_sections,
+                           "grid_sections": self.grid_sections, "viewer_panel": self.viewer_panel,
                            "offline_thumbs": self.offline_thumbs, "map_tiles": self.map_tiles,
                            "map_radius_km": self.map_radius_km, "map_days": self.map_days,
                            "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted},
@@ -3716,6 +3718,18 @@ class Theme:
         self._img("ghost_hover", btn("ghost_hover", None))
         self._img("ghost_pressed", btn("ghost_pressed", None))
         self._img("ghost_focus", rounded_image(n, n, R, c["panel"], c["accent"], 1.4, bg=c["panel"]))
+        # V3 (étape 5) : boutons de la visionneuse, toujours sombres (ds.VIEWER), sur la barre et sur le panneau
+        V = ds.VIEWER
+        for surf in ("bar", "panel"):
+            b = V[surf]
+            self._img(f"v{surf}", rounded_image(n, n, R, b, None, bg=b))
+            self._img(f"v{surf}_hover", rounded_image(n, n, R, V["hover"] if surf == "bar" else V["pressed"], None, bg=b))
+            self._img(f"v{surf}_pressed", rounded_image(n, n, R, V["pressed"], None, bg=b))
+            self._img(f"v{surf}_focus", rounded_image(n, n, R, b, V["accent"], 1.4, bg=b))
+            self._img(f"v{surf}_on", rounded_image(n, n, R, V["chip_bg"], None, bg=b))
+        self._img("vbtn", rounded_image(n, n, R, V["surface"], None, bg=V["panel"]))
+        self._img("vbtn_hover", rounded_image(n, n, R, V["pressed"], None, bg=V["panel"]))
+        self._img("vbtn_focus", rounded_image(n, n, R, V["surface"], V["accent"], 1.4, bg=V["panel"]))
         # Sélecteur de mode (contrôle segmenté)
         self._img("track", rounded_image(n, n, R + 1, c["field"], c["separator"], 1, bg=c["panel"]))
         self._img("seg", rounded_image(n, n, R - 1, c["field"], None, bg=c["field"]))
@@ -3797,9 +3811,20 @@ class Theme:
             ce(f"Iph.{surf}.ptrough", "image", I[f"ptrough_{surf}"], border=4, sticky="nsew")
             ce(f"Iph.{surf}.pbar", "image", I[f"pbar_{surf}"], border=4, sticky="nsew")
 
+        for surf in ("bar", "panel"):          # V3 (étape 5) : visionneuse
+            ce(f"Iph.V{surf}.bg", "image", I[f"v{surf}"], ("pressed", I[f"v{surf}_pressed"]),
+               ("selected", I[f"v{surf}_on"]), ("active", I[f"v{surf}_hover"]), ("focus", I[f"v{surf}_focus"]),
+               border=8, padding=3, sticky="nsew")
+        ce("Iph.Vbtn.bg", "image", I["vbtn"], ("pressed", I["vpanel_pressed"]), ("active", I["vbtn_hover"]),
+           ("focus", I["vbtn_focus"]), border=8, padding=3, sticky="nsew")
+
         def btn_layout(element):
             return [(element, {"sticky": "nsew", "children": [
                 ("Button.padding", {"sticky": "nsew", "children": [("Button.label", {"sticky": "nsew"})]})]})]
+
+        st.layout("ViewerIcon.TButton", btn_layout("Iph.Vbar.bg"))
+        st.layout("VPanelIcon.TButton", btn_layout("Iph.Vpanel.bg"))
+        st.layout("VPanel.TButton", btn_layout("Iph.Vbtn.bg"))
 
         st.layout("TButton", btn_layout("Iph.Button.bg"))
         st.layout("Accent.TButton", btn_layout("Iph.Accent.bg"))
@@ -3872,6 +3897,26 @@ class Theme:
         }
         for name, (bg, fg, font) in labels.items():
             st.configure(name, background=c[bg], foreground=c[fg], font=f[font])
+        # V3 (étape 5) : visionneuse sombre dans les deux thèmes
+        V = ds.VIEWER
+        for name, bg in (("Viewer.TFrame", "bar"), ("VPanel.TFrame", "panel")):
+            st.configure(name, background=V[bg])
+        for name, (bg, fg, font) in {
+                "Viewer.TLabel": ("bar", "text", "base"), "ViewerMuted.TLabel": ("bar", "muted", "base"),
+                "ViewerSmall.TLabel": ("bar", "muted", "small"), "ViewerTitle.TLabel": ("bar", "text", "title"),
+                "ViewerStrong.TLabel": ("bar", "text", "bold"), "ViewerFav.TLabel": ("bar", "favorite", "bold"),
+                "ViewerChip.TLabel": ("chip_bg", "chip_text", "small"), "ViewerWarn.TLabel": ("bar", "warning", "small"),
+                "VPanel.TLabel": ("panel", "text", "base"), "VPanelMuted.TLabel": ("panel", "muted", "small"),
+                "VPanelHead.TLabel": ("panel", "muted", "caption"), "VPanelTitle.TLabel": ("panel", "text", "bold"),
+                "VPanelWarn.TLabel": ("panel", "warning", "small")}.items():
+            st.configure(name, background=V[bg], foreground=V[fg], font=f[font])
+        st.configure("ViewerChip.TLabel", padding=(px(8), px(2)))
+        for name in ("ViewerIcon.TButton", "VPanelIcon.TButton"):
+            st.configure(name, foreground=V["text"], padding=(px(6), px(5)), width=0, relief="flat", borderwidth=0,
+                         font=f["base"], anchor="center")
+            st.map(name, foreground=[("disabled", V["faint"])])
+        st.configure("VPanel.TButton", foreground=V["text"], padding=(px(12), px(4)), width=0, relief="flat",
+                     borderwidth=0, font=f["base"], anchor="center")
         st.configure("Chip.TLabel", padding=(px(8), px(2)))
         for name in ("TButton", "Accent.TButton", "Ghost.TButton", "Icon.TButton"):
             st.configure(name, font=f["base"], anchor="center", relief="flat", borderwidth=0)
@@ -4185,12 +4230,17 @@ class PhotoViewer:
         ("fav", "Favori", "heart", "Ajouter aux favoris / retirer (F)"),
         ("tags", "Tags", "tag", "Tags de la photo (T)"),
         ("note", "Note", "file", "Note personnelle (N)"),
-        ("exif", "Infos", "info", "Informations EXIF (I)"),
+        ("exif", "Infos", "info", "Panneau d'informations : appareil, réglages, lieu (I)"),
         ("map", "Carte", "pin", "Photos proches sur la carte (M)"),
         ("copy", "Copier", "copy", "Copier l'image dans le presse-papiers (Ctrl+C)"),
         ("path", "Chemin", "file", "Copier le chemin du fichier (Ctrl+Maj+C)"),
         ("to", "Copier vers…", "folder_arrow", "Copier vers un dossier (Ctrl+S)"),
         ("open", "Ouvrir", "external", "Ouvrir avec l'application par défaut"),
+    )
+    # V3 (étape 5) : ajoutées à la barre de la visionneuse
+    EXTRA_ACTIONS = (
+        ("slideshow", "Diaporama", "play", "Diaporama à partir de cette photo"),
+        ("rotate", "Rotation", "refresh", "Tourner l'affichage d'un quart de tour (R) — le fichier n'est pas modifié"),
     )
 
     def __init__(self, app: "MainWindow"):
@@ -4222,64 +4272,109 @@ class PhotoViewer:
         self._hires_for = None
         self._path = ""
 
-        # Barre d'outils : navigation à gauche, actions sur la photo à droite
-        bar = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_M, SPACE_S))
-        bar.pack(side="top", fill="x")
-        self.btn_prev = ttk.Button(bar, image=(icons.get("chev_left", 18, "text"), "disabled",
-                                               icons.get("chev_left", 18, "faint")),
-                                   style="Icon.TButton", command=self.prev)
-        self.btn_prev.pack(side="left")
-        Tooltip(self.btn_prev, "Photo précédente (←)")
-        self.btn_next = ttk.Button(bar, image=(icons.get("chev_right", 18, "text"), "disabled",
-                                               icons.get("chev_right", 18, "faint")),
-                                   style="Icon.TButton", command=self.next)
-        self.btn_next.pack(side="left", padx=(2, 0))
-        Tooltip(self.btn_next, "Photo suivante (→)")
-        self.pos_label = ttk.Label(bar, text="", style="Muted.TLabel")
-        self.pos_label.pack(side="left", padx=(SPACE_M, 0))
-        self.action_buttons: dict[str, ttk.Button] = {}
-        for action, label, icon, tip in reversed(self.ACTIONS):
-            b = ttk.Button(bar, text=label, image=icons.get(icon, 16, "secondary"), compound="left",
-                           style="Ghost.TButton",
-                           command=self.open_external if action == "open" else (lambda a=action: self._act(a)))
-            b.pack(side="right", padx=(2, 0))
-            Tooltip(b, tip)
-            self.action_buttons[action] = b
-        self.btn_fav = self.action_buttons["fav"]
-        self.btn_open = self.action_buttons["open"]
-        ttk.Separator(self.win, orient="horizontal").pack(side="top", fill="x")
+        V = ds.VIEWER
+        ic = lambda name, size=18, color=V["text"]: icons.get(name, size, color)
+        self.win.configure(bg=V["bar"])          # V3 (étape 5) : fenêtre entièrement sombre, dans les deux thèmes
 
         # Informations (sous la photo)
-        info = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_M, SPACE_XL, SPACE_L))
+        info = ttk.Frame(self.win, style="Viewer.TFrame", padding=(SPACE_XL, SPACE_M, SPACE_XL, SPACE_L))
         info.pack(side="bottom", fill="x")
-        ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
-        head = ttk.Frame(info, style="Panel.TFrame")
+        tk.Frame(self.win, height=1, bg=V["border"]).pack(side="bottom", fill="x")
+        head = ttk.Frame(info, style="Viewer.TFrame")
         head.pack(fill="x")
-        self.info_fav = ttk.Label(head, text=" Favori", image=icons.get("heart_fill", 14, "favorite"),
-                                  compound="left", style="FavChip.TLabel")
-        self.info_annot = ttk.Label(head, text="", image=icons.get("tag", 14, "accent_soft_text"),
-                                    compound="left", style="Chip.TLabel")
-        self.info_title = ttk.Label(head, text="", style="Title.TLabel")
+        self.info_fav = ttk.Label(head, text=" Favori", image=ic("heart_fill", 14, V["favorite"]),
+                                  compound="left", style="ViewerFav.TLabel")
+        self.info_annot = ttk.Label(head, text="", image=ic("tag", 14, V["chip_text"]),
+                                    compound="left", style="ViewerChip.TLabel")
+        self.info_title = ttk.Label(head, text="", style="ViewerTitle.TLabel")
         self.info_title.pack(side="left", fill="x", expand=True, anchor="w")
-        self.info_details = ttk.Label(info, text="", style="Muted.TLabel", justify="left")
+        self.info_details = ttk.Label(info, text="", style="ViewerMuted.TLabel", justify="left")
         self.info_details.pack(anchor="w", pady=(SPACE_XS, 0))
-        self.info_comment = ttk.Label(info, text="", style="Small.TLabel", justify="left")
+        self.info_comment = ttk.Label(info, text="", style="ViewerSmall.TLabel", justify="left")
         self.info_comment.pack(anchor="w", pady=(2, 0))
         # 2.9.3 : où se trouve le fichier sur le disque, et dans quels albums est la photo
-        self.info_loc = ttk.Label(info, text="", style="Small.TLabel", justify="left", wraplength=px(1300))
+        self.info_loc = ttk.Label(info, text="", style="ViewerSmall.TLabel", justify="left", wraplength=px(1300))
         self.info_loc.pack(anchor="w", pady=(2, 0))
-        self.info_note = ttk.Label(info, text="", style="Panel.TLabel", justify="left", wraplength=px(900),
-                                   image=icons.get("file", 14, "accent"), compound="left")
+        self.info_note = ttk.Label(info, text="", style="Viewer.TLabel", justify="left", wraplength=px(900),
+                                   image=ic("file", 14, V["accent"]), compound="left")
         # Photo introuvable : où elle se trouvait (texte sélectionnable par Chemin › copier)
-        self.info_where = ttk.Label(info, text="", style="Small.TLabel", justify="left", wraplength=px(1100),
-                                    image=icons.get("warning", 14, "missing"), compound="left")
+        self.info_where = ttk.Label(info, text="", style="ViewerWarn.TLabel", justify="left", wraplength=px(1100),
+                                    image=ic("warning", 14, V["warning"]), compound="left")
 
-        # Image : fond neutre sombre, la photo reste l'élément central
+        # V3 (étape 5) : panneau d'informations escamotable, à droite (touche I)
+        self.panel = ttk.Frame(self.win, style="VPanel.TFrame", width=px(310))
+        self.panel.pack_propagate(False)
+        self.panel_sep = tk.Frame(self.win, width=1, bg=V["border"])
+        ph = ttk.Frame(self.panel, style="VPanel.TFrame", padding=(SPACE_L, SPACE_M, SPACE_S, SPACE_S))
+        ph.pack(side="top", fill="x")
+        ttk.Label(ph, text="INFORMATIONS", style="VPanelHead.TLabel").pack(side="left")
+        b = ttk.Button(ph, image=ic("close", 14), style="VPanelIcon.TButton", takefocus=False,
+                       command=lambda: self.toggle_panel(False))
+        b.pack(side="right")
+        Tooltip(b, "Masquer le panneau (I)")
+        pf = ttk.Frame(self.panel, style="VPanel.TFrame", padding=(SPACE_L, SPACE_S, SPACE_L, SPACE_L))
+        pf.pack(side="bottom", fill="x")
+        self.btn_all_exif = ttk.Button(pf, text="Toutes les informations EXIF…", style="VPanel.TButton",
+                                       image=ic("info", 16), compound="left",
+                                       command=lambda: self.photo is not None and self.app.show_exif(self.photo, self.win))
+        self.btn_all_exif.pack(side="top", fill="x")
+        self.btn_panel_map = ttk.Button(pf, text="Photos proches sur la carte", style="VPanel.TButton",
+                                        image=ic("pin", 16), compound="left", command=lambda: self._act("map"))
+        self.panel_body = ttk.Frame(self.panel, style="VPanel.TFrame", padding=(SPACE_L, SPACE_XS, SPACE_L, 0))
+        self.panel_body.pack(side="top", fill="both", expand=True)
+        self.panel_body.columnconfigure(1, weight=1)
+        self.panel_visible = False
+        self._exif_cache: dict = {}
+        self._exif_for = None
+
+        # Image : fond sombre, la photo reste l'élément central
         self.canvas = tk.Canvas(self.win, bg=COLORS["viewer_bg"], highlightthickness=0)
         self.canvas._viewer = True
         self.canvas.pack(side="top", fill="both", expand=True)
         self.canvas.bind("<Configure>", self._on_resize)
         self.win.bind("<Configure>", self._on_win_resize, add="+")
+
+        # V3 (étape 5) : barre supérieure discrète, posée sur la photo ; elle s'efface après 2 s d'inactivité
+        bar = self.topbar = ttk.Frame(self.win, style="Viewer.TFrame", padding=(SPACE_M, SPACE_XS))
+        self.btn_prev = ttk.Button(bar, image=(ic("chev_left"), "disabled", ic("chev_left", 18, V["faint"])),
+                                   style="ViewerIcon.TButton", command=self.prev, takefocus=False)
+        self.btn_prev.pack(side="left")
+        Tooltip(self.btn_prev, "Photo précédente (←)")
+        self.btn_next = ttk.Button(bar, image=(ic("chev_right"), "disabled", ic("chev_right", 18, V["faint"])),
+                                   style="ViewerIcon.TButton", command=self.next, takefocus=False)
+        self.btn_next.pack(side="left", padx=(2, 0))
+        Tooltip(self.btn_next, "Photo suivante (→)")
+        self.pos_label = ttk.Label(bar, text="", style="ViewerSmall.TLabel")
+        self.pos_label.pack(side="left", padx=(SPACE_M, 0))
+        self.btn_close = ttk.Button(bar, image=ic("close"), style="ViewerIcon.TButton", command=self.close,
+                                    takefocus=False)
+        self.btn_close.pack(side="right")
+        Tooltip(self.btn_close, "Fermer la visionneuse (Échap)")
+        tk.Frame(bar, width=1, height=px(22), bg=V["border"]).pack(side="right", padx=SPACE_S)
+        self.action_buttons: dict[str, ttk.Button] = {}
+        groups = (("exif",), ("open", "to", "path", "copy"), ("slideshow", "rotate"), ("map", "note", "tags", "fav"))
+        spec = {a: (lab, icon, tip) for a, lab, icon, tip in self.ACTIONS + self.EXTRA_ACTIONS}
+        for k, group in enumerate(groups):
+            if k:
+                tk.Frame(bar, width=1, height=px(22), bg=V["border"]).pack(side="right", padx=SPACE_S)
+            for action in group:
+                label, icon, tip = spec[action]
+                cmd = {"open": self.open_external, "rotate": self.rotate, "slideshow": self.start_slideshow,
+                       "exif": self.toggle_panel}.get(action, lambda a=action: self._act(a))
+                b = ttk.Button(bar, image=ic(icon), style="ViewerIcon.TButton", command=cmd, takefocus=False)
+                b.pack(side="right", padx=(2, 0))
+                Tooltip(b, tip)
+                self.action_buttons[action] = b
+        self.btn_fav = self.action_buttons["fav"]
+        self.btn_open = self.action_buttons["open"]
+        self.top_title = ttk.Label(bar, text="", style="ViewerStrong.TLabel")
+        self.top_title.pack(side="left", padx=(SPACE_M, 0), fill="x", expand=True)
+        self._bar_shown = False
+        self._bar_job = None
+        self._wake_bar()
+        self.win.bind("<Motion>", self._wake_bar, add="+")
+        if app.settings.viewer_panel:
+            self.toggle_panel(True, save=False)
 
         self._full = False          # plein écran (F11, ou aperçu ouvert par Espace)
         self.quick = False          # aperçu ouvert par Espace : Espace le referme
@@ -4324,18 +4419,170 @@ class PhotoViewer:
     def _on_win_resize(self, event) -> None:
         if event.widget is not self.win:
             return
-        compact = event.width < 1080
+        compact = event.width < px(760)          # V3 : boutons en icônes seules ; fenêtre étroite : sans titre
         if compact != self._compact:
             self._compact = compact
-            for b in self.action_buttons.values():
-                b.configure(compound="image" if compact else "left",
-                            style="Icon.TButton" if compact else "Ghost.TButton")
+            if compact:
+                self.top_title.pack_forget()
+            else:
+                self.top_title.pack(side="left", padx=(SPACE_M, 0), fill="x", expand=True)
 
     def apply_theme(self) -> None:
-        self.win.configure(bg=COLORS["panel"])
+        # V3 : barres et panneau restent sombres (ds.VIEWER) ; seul le fond de la photo suit le thème
         self.canvas.configure(bg=COLORS["viewer_bg"])
         if self.pil is not None:
             self._render()
+
+    # -- V3 (étape 5) : barre supérieure qui s'efface -------------------------------------
+    def _wake_bar(self, _event=None) -> None:
+        """Affiche la barre supérieure et relance le délai de 2 s avant qu'elle s'efface."""
+        if not self._bar_shown:
+            self.topbar.place(in_=self.canvas, x=0, y=0, relwidth=1.0)
+            self.topbar.lift()
+            self._bar_shown = True
+        if self._bar_job is not None:
+            self.win.after_cancel(self._bar_job)
+        self._bar_job = self.win.after(2000, self._sleep_bar)
+
+    def _sleep_bar(self) -> None:
+        self._bar_job = None
+        if not self.win.winfo_exists():
+            return
+        try:                                   # souris sur la barre : elle reste
+            w = self.win.winfo_containing(*self.win.winfo_pointerxy())
+        except (KeyError, tk.TclError):
+            w = None
+        if w is not None and (str(w) == str(self.topbar) or str(w).startswith(str(self.topbar) + ".")):
+            self._bar_job = self.win.after(2000, self._sleep_bar)
+            return
+        self.topbar.place_forget()
+        self._bar_shown = False
+
+    # -- V3 (étape 5) : diaporama et panneau d'informations ---------------------------------
+    def start_slideshow(self) -> None:
+        """Diaporama des photos de la visionneuse, à partir de la photo affichée."""
+        cur = self.photo
+        if cur is None:
+            return
+        app = self.app
+        if getattr(self, "detached", False) or app.view is None or app.view.kind in ("empty", "timeline"):
+            photos = [q for q in (app.photos.get(i) for i in self.ids) if q is not None]
+        else:
+            photos = app.scope_photos("view")      # mêmes photos, même ordre que la visionneuse
+        if not photos:
+            return
+        shown = [q for q in photos if not q.is_video] or photos     # comme SlideshowWindow
+        start = next((i for i, q in enumerate(shown) if q.id == cur.id and q.image_path == cur.image_path), 0)
+        self.close()
+        SlideshowWindow(app, photos, start)
+
+    def toggle_panel(self, on: Optional[bool] = None, save: bool = True) -> None:
+        """Ouvre ou ferme le panneau d'informations (I) ; le choix est mémorisé."""
+        on = (not self.panel_visible) if on is None else bool(on)
+        if on == self.panel_visible:
+            return
+        self.panel_visible = on
+        if on:
+            self.panel.pack(side="right", fill="y", before=self.canvas)
+            self.panel_sep.pack(side="right", fill="y", before=self.canvas)
+            self._fill_panel()
+        else:
+            self.panel.pack_forget()
+            self.panel_sep.pack_forget()
+        self.action_buttons["exif"].state(["selected"] if on else ["!selected"])
+        if save:
+            self.app.settings.viewer_panel = on
+            self.app.settings.save()
+
+    def _panel_rows(self, rows: list, note: str = "", gps: bool = False) -> None:
+        body = self.panel_body
+        for w in body.winfo_children():
+            w.destroy()
+        r = 0
+        for label, value in rows:
+            ttk.Label(body, text=label, style="VPanelMuted.TLabel", anchor="nw").grid(
+                row=r, column=0, sticky="nw", padx=(0, SPACE_M), pady=(px(5), 0))
+            ttk.Label(body, text=value, style="VPanel.TLabel", justify="left", wraplength=px(185)).grid(
+                row=r, column=1, sticky="nw", pady=(px(4), 0))
+            r += 1
+        if note:
+            ttk.Label(body, text=note, style="VPanelWarn.TLabel", justify="left", wraplength=px(270)).grid(
+                row=r, column=0, columnspan=2, sticky="nw", pady=(SPACE_M, 0))
+        if gps and not self.btn_panel_map.winfo_ismapped():
+            self.btn_panel_map.pack(side="top", fill="x", pady=(SPACE_S, 0))
+        elif not gps and self.btn_panel_map.winfo_ismapped():
+            self.btn_panel_map.pack_forget()
+
+    # Champs du résumé de read_exif repris dans le panneau, dans cet ordre (libellé du panneau)
+    PANEL_FIELDS = (("Appareil", "Appareil"), ("Objectif", "Objectif"), ("Focale", "Focale"),
+                    ("Ouverture", "Ouverture"), ("Temps de pose", "Vitesse"), ("Sensibilité", "ISO"),
+                    ("Dimensions", "Dimensions"), ("Format", "Format"))
+
+    def _fill_panel(self) -> None:
+        """Champs du panneau : ceux réellement lus (index, puis EXIF du fichier en arrière-plan)."""
+        if not self.panel_visible:
+            return
+        p = self.photo
+        if p is None:
+            self._panel_rows([], "Photo introuvable dans l'index." if self.ids else "")
+            return
+        app = self.app
+        base = [("Nom", safe_text(p.filename or p.label))]
+        if p.date is not None:
+            base.append(("Date", format_date(p.date)))
+        path = app.source_file(p, original=True)
+        token = (self.request_no, p.id, p.image_path)
+        self._exif_for = token
+        if not path:
+            where = last_known_location(app.library, p)
+            self._panel_rows(base + ([("Emplacement", where)] if where else []),
+                             "Fichier introuvable sur le disque : informations EXIF indisponibles.")
+            return
+        cached = self._exif_cache.get(path)
+        if cached is not None:
+            self._show_exif_rows(base, path, *cached)
+            return
+        self._panel_rows(base + [("Emplacement", safe_text(path))], "Lecture des informations…")
+        lib_gps = app.photo_library_gps(p.id) if (p.source != "folder" and app.mode == MODE_LIBRARY) else None
+        places = lieuxlib.is_installed(PLACES_DIR)
+
+        def work():
+            data = read_exif(path)
+            gps = data.get("gps") or lib_gps
+            place, gaz = None, None
+            if gps and places:
+                gaz = getattr(app, "_gazetteer", None) or lieuxlib.Gazetteer(PLACES_DIR)
+                place = gaz.nearest(gps[0], gps[1])
+            return data, gps, place, gaz
+
+        def done(result, error):
+            if error is not None:
+                result = ({"summary": [], "error": str(error)}, lib_gps, None, None)
+            data, gps, place, gaz = result
+            if gaz is not None and getattr(app, "_gazetteer", None) is None:
+                app._gazetteer = gaz
+            if len(self._exif_cache) > 60:
+                self._exif_cache.clear()
+            self._exif_cache[path] = (data, gps, place)
+            if self._exif_for == token and self.win.winfo_exists() and self.panel_visible:
+                self._show_exif_rows(base, path, data, gps, place)
+
+        app._run_background(work, done)
+
+    def _show_exif_rows(self, base: list, path: str, data: dict, gps, place) -> None:
+        summary = dict(data.get("summary") or [])
+        rows = list(base)
+        taken = summary.get("Date de prise de vue")
+        if taken:
+            rows = [r for r in rows if r[0] != "Date"] + [("Prise de vue", taken)]
+        rows += [(label, summary[key]) for key, label in self.PANEL_FIELDS if summary.get(key)]
+        if gps:
+            rows.append(("GPS", f"{gps[0]:.5f}, {gps[1]:.5f}"))
+        if place:
+            rows.append(("Lieu", f"{place[0]} ({place[1]}, {place[2]})"))
+        rows.append(("Emplacement", safe_text(path)))
+        note = data.get("error") or ("" if len(rows) > len(base) + 1 else "Aucune information EXIF dans ce fichier.")
+        self._panel_rows(rows, note, gps=bool(gps))
 
     # -- actions sur la photo affichée ---------------------------------------------
     def _act(self, action: str) -> None:
@@ -4345,7 +4592,7 @@ class PhotoViewer:
         app = self.app
         {"copy": lambda: app.copy_image(p, self.win), "path": lambda: app.copy_path(p),
          "to": lambda: app.copy_photo_to(p, self.win), "fav": lambda: app.toggle_favorite(p, self.win),
-         "tags": lambda: app.edit_tags(p, self.win), "exif": lambda: app.show_exif(p, self.win),
+         "tags": lambda: app.edit_tags(p, self.win), "exif": self.toggle_panel,    # V3 : panneau (I)
          "note": lambda: app.edit_note(p, self.win), "map": lambda: app.map_around(p, self.win)}[action]()
 
     def _on_menu(self, event) -> None:
@@ -4360,8 +4607,8 @@ class PhotoViewer:
             self.info_annot.config(text="")
             return
         fav = self.app.is_favorite(p)
-        self.btn_fav.config(image=self.app.icons.get("heart_fill" if fav else "heart", 16,
-                                                     "favorite" if fav else "secondary"),
+        self.btn_fav.config(image=self.app.icons.get("heart_fill" if fav else "heart", 18,
+                                                     ds.VIEWER["favorite"] if fav else ds.VIEWER["text"]),
                             text="Favori ✓" if fav else "Favori")
         tags = self.app.tags_of(p)
         self.info_annot.config(text=" " + "  ·  ".join(tags) if tags else "")
@@ -4383,6 +4630,7 @@ class PhotoViewer:
         self.win.lift()
         self.win.focus_force()
         self.show_index(index)
+        self._wake_bar()
 
     def show_index(self, index: int) -> None:
         if not self.ids:
@@ -4394,8 +4642,10 @@ class PhotoViewer:
         self.btn_next.state(["!disabled"] if index < len(self.ids) - 1 else ["disabled"])
         noun = "Image" if self.photo is not None and self.photo.source == "folder" else "Photo"
         self.pos_label.config(text=f"{noun} {format_count(index + 1)} sur {format_count(len(self.ids))}")
+        self.top_title.config(text=safe_text(self.photo.filename or self.photo.label) if self.photo else "")
         self._update_info()
         self._load_current()
+        self._fill_panel()
         if not getattr(self, "detached", False):       # visionneuse de la carte : la grille ne bouge pas
             self.app.sync_page_to_index(index)
 
@@ -4442,6 +4692,9 @@ class PhotoViewer:
         self.pil = None
         self.tkimg = None
         self.canvas.delete("all")
+        if self._bar_job is not None:
+            self.win.after_cancel(self._bar_job)
+            self._bar_job = None
         self.win.withdraw()
         if not getattr(self, "detached", False):
             self.app.viewer_closed()
@@ -4775,8 +5028,9 @@ class PhotoViewer:
             label = f"{round(self.zoom * 100)} %"
             w = self.app.font_small.measure(label) + px(20)
             hz = max(px(24), self.app.font_small.metrics("linespace") + px(6))
-            self.canvas.create_image(cw - pad, pad, image=self.app.pill_image(w, hz), anchor="ne")
-            self.canvas.create_text(cw - pad - w // 2, pad + hz // 2, text=label, fill=COLORS["on_overlay"],
+            # V3 : en bas à droite (la barre supérieure passe au-dessus du haut de la photo)
+            self.canvas.create_image(cw - pad, ch - pad, image=self.app.pill_image(w, hz), anchor="se")
+            self.canvas.create_text(cw - pad - w // 2, ch - pad - hz // 2, text=label, fill=COLORS["on_overlay"],
                                     font=self.app.font_small)
         note = getattr(self, "note", "")
         if note:
@@ -17156,12 +17410,13 @@ class MainWindow:
             "Sur la vignette survolée (ou dans la visionneuse) :\n"
             "  Ctrl+C : copier l'image dans le presse-papiers\n  Ctrl+Maj+C : copier le chemin du fichier\n"
             "  Ctrl+S : copier vers un dossier\n  F : ajouter aux favoris / retirer\n  T : tags\n"
-            "  I : informations EXIF\n  N : note\n  B : panier d'export\n"
+            "  I : informations EXIF (dans la visionneuse : panneau d'informations)\n  N : note\n  B : panier d'export\n"
             "  M : photos proches sur la carte\n  Espace : aperçu plein écran (Espace ou Échap pour revenir)\n"
             "  Clic droit : menu de la photo\n\n"
             "Visionneuse :\n"
             "  ← / → (ou Espace) : photo précédente / suivante\n  Début / Fin : première / dernière photo\n"
             "  R : tourner l'affichage d'un quart de tour (le fichier n'est pas modifié)\n"
+            "  I : afficher ou masquer le panneau d'informations\n"
             "  F11 : plein écran\n  M : photos proches sur la carte\n  Échap : fermer",
             parent=self.root)
 

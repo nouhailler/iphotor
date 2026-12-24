@@ -104,6 +104,21 @@ STUDIO_LIGHT = {
     "slideshow_error": "#F08A8F",
 }
 
+# V3 (étape 5) : visionneuse entièrement sombre dans les deux thèmes (barres, panneau d'informations).
+# Valeurs tirées du thème sombre ; contraste du texte vérifié sur « bar » et « panel ».
+VIEWER = {
+    "bg": STUDIO_DARK["viewer_bg"],          # fond de la photo
+    "bar": STUDIO_DARK["bg"],                # barre supérieure, informations sous la photo
+    "panel": STUDIO_DARK["bg2"],             # panneau d'informations (droite)
+    "surface": STUDIO_DARK["surface"],       # boutons du panneau
+    "hover": STUDIO_DARK["surface"], "pressed": STUDIO_DARK["surface_hover"],
+    "border": STUDIO_DARK["separator"],
+    "text": STUDIO_DARK["text"], "muted": STUDIO_DARK["muted"], "faint": STUDIO_DARK["faint"],
+    "accent": STUDIO_DARK["accent"], "favorite": STUDIO_DARK["favorite"], "warning": STUDIO_DARK["warning"],
+    "error": STUDIO_DARK["error"],
+    "chip_bg": STUDIO_DARK["accent_soft"], "chip_text": STUDIO_DARK["accent_soft_text"],
+}
+
 PALETTES = {"light": STUDIO_LIGHT, "dark": STUDIO_DARK}
 THEMES = ("light", "dark")
 DEFAULT_THEME = "dark"          # V3 : thème par défaut au premier lancement (réglage existant respecté)

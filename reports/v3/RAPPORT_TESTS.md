@@ -100,11 +100,12 @@ la demande de l'auteur (fin de session).
 **Non fait à l'étape 3, à la demande de l'auteur (arrêt des tests)** : mesure du temps de dessin de la
 grille avant / après (critère ≤ 50 ms ; script prêt mais non lancé) et trace complète de A19.
 
-## 2 ter. Étape 4 (accueil) : aucun test exécuté
+## 2 ter. Étapes 4 et 5 (accueil, visionneuse) : aucun test exécuté
 
 À la demande de l'auteur (24/12), aucun test n'est lancé pendant les étapes 4 à 6 : il essaie
 lui-même chaque paquet, et toutes les suites, mesures (A22), vérifications d'A19 et captures « après »
-sont reportées à la fin de l'étape 7. Vérifié seulement : compilation (`py_compile`) d'`iphotor.py`,
+sont reportées à la fin de l'étape 7. Étape 5 : compilation, noms et attributs de `PhotoViewer`, contraste
+de la palette de la visionneuse (calcul). Étape 4, vérifié seulement : compilation (`py_compile`) d'`iphotor.py`,
 `iphotorlib/accueil.py` et `tests/test_accueil.py`, et absence de nom inconnu dans le code ajouté.
 Vérifications ajoutées à `test_accueil.py` (5), **non lancées**.
 

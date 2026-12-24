@@ -209,3 +209,63 @@ terminée ; leur destructeur appelle alors Tcl hors du fil principal. Correctif 
 
 - A22 (mesure du temps de dessin de la grille) : avec tous les tests, à l'étape 7.
 - Captures de l'étape 4 : non faites (tests et captures à l'étape 7).
+
+## Étape 5 — Visionneuse (24/12/2026)
+
+Comme à l'étape 4, **aucun test exécuté** (demande de l'auteur) ; vérifié : compilation, absence de
+nom inconnu et d'attribut lu sans être défini dans `PhotoViewer`, contraste des couleurs de la
+visionneuse (calcul WCAG : texte 15,9 et 14,5 ; texte secondaire 8,1 et 7,3 ; accent 6,0 et 5,4 ; sur
+la barre et sur le panneau).
+
+### 1. Fenêtre sombre dans les deux thèmes
+
+- Nouvelle palette fixe `ds.VIEWER` (`iphotorlib/design.py`), tirée du thème sombre : barres
+  `#151922`, panneau `#1B222D`, fond de la photo `viewer_bg`.
+- Styles dédiés (`Theme`) : `Viewer.TFrame`, `VPanel.TFrame`, `Viewer*.TLabel`, `VPanel*.TLabel`,
+  boutons `ViewerIcon.TButton`, `VPanelIcon.TButton`, `VPanel.TButton` (éléments arrondis dessinés sur
+  les fonds sombres, état « sélectionné » pour le bouton du panneau). Les icônes de la visionneuse
+  sont dessinées en couleurs fixes : elles restent lisibles en thème clair.
+- Les informations sous la photo (titre, détails, commentaire, emplacement, albums, note, dernier
+  emplacement connu) sont conservées, sur fond sombre.
+
+### 2. Barre supérieure discrète
+
+- Posée sur la photo (`place`) : ‹ ›, position *Photo n sur N*, nom du fichier, actions en icônes avec
+  info-bulles (raccourcis rappelés), ✕.
+- Elle **s'efface après 2 s sans mouvement de souris** et revient au moindre mouvement ; elle reste
+  tant que la souris est dessus. La photo ne bouge pas quand elle apparaît ou disparaît.
+- Groupes : Favori, Tags, Note, Carte · **Rotation**, **Diaporama** (nouveaux) · Copier, Chemin,
+  Copier vers…, Ouvrir · Informations.
+- Le pourcentage de zoom passe en bas à droite (la barre couvre le haut de la photo).
+- Flèches ‹ › sur les bords de la photo : inchangées.
+
+### 3. Panneau d'informations escamotable
+
+- À droite, ouvert ou fermé par la touche **I** ou le bouton *Informations* ; le choix est mémorisé
+  (`Settings.viewer_panel`).
+- Champs, seulement s'ils sont réellement lus : nom, date (ou date de prise de vue EXIF), appareil,
+  objectif, focale, ouverture, vitesse, ISO, dimensions, format, GPS (fichier, sinon position tenue par
+  Photos), **lieu** (ville la plus proche, si la liste GeoNames est déjà installée ; rien n'est
+  téléchargé), emplacement sur le disque.
+- Lecture par `read_exif` en arrière-plan, une fois par fichier (mémoire de 60 fichiers) ; une
+  réponse arrivée après un changement de photo est ignorée.
+- Boutons *Toutes les informations EXIF…* (fenêtre complète existante) et *Photos proches sur la
+  carte* (si GPS).
+- Fichier introuvable : nom, date et dernier emplacement connu, avec un message.
+
+### 4. Diaporama et rotation
+
+- *Diaporama* : les photos de la visionneuse (la vue de la grille, ou la suite de la carte ou de
+  l'accueil), à partir de la photo affichée ; la visionneuse se ferme.
+- *Rotation* : la fonction existante (touche R, affichage seulement, le fichier n'est pas modifié).
+
+### 5. Comportements conservés
+
+Raccourcis (← → Pg↑ Pg↓ Retour arrière, Espace, F11, R, Échap, Début, Fin, Ctrl+C, Ctrl+Maj+C,
+Ctrl+S, F, T, N, M, + − 0 1, Entrée pour une vidéo), zoom à la molette, double-clic, déplacement,
+menu contextuel, visionneuse détachée de la carte et de l'accueil (`detached`, `on_close`), aperçu
+rapide (`quick`), retour de la grille à son état à la fermeture.
+
+**Changement de comportement** : la touche **I** et le bouton *Informations* ouvrent désormais le
+panneau au lieu de la fenêtre *Informations EXIF* ; celle-ci reste accessible depuis le panneau, le
+menu contextuel et la grille.
