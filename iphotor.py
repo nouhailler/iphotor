@@ -141,8 +141,8 @@ try:
     from iphotorlib import exifexplorer as exiflib  # noqa: E402   V4 : explorateur EXIF
     from iphotorlib import voyage as voyagelib, projets as projetslib  # noqa: E402   V4 : carnets de voyages
     from iphotorlib import documents as doclib, cartefixe  # noqa: E402   V4 : documents, carte figée
-    from iphotorlib.documents import carnet as _carnet, docx as _docx, html as _html, images as _images, \
-        odt as _odt, pdf as _pdf  # noqa: E402,F401   (sous-modules chargés : doclib.html, doclib.odt…)
+    from iphotorlib.documents import carnet as _carnet, catalogue as _catalogue, docx as _docx, html as _html, \
+        images as _images, odt as _odt, pdf as _pdf  # noqa: E402,F401   (sous-modules : doclib.html, doclib.odt…)
     from iphotorlib import nuages as nuageslib  # noqa: E402
     from iphotorlib import tiles as tilelib  # noqa: E402
     from iphotorlib import lieux as lieuxlib  # noqa: E402
@@ -8013,6 +8013,46 @@ class ExifExplorerWindow:
                     t.insert(parent, "end", text=f"   {lbl}", values=(pct(pa), pct(pb)))
 
 
+class CarnetFromMapDialog(_Dialog):
+    """V4 : carnet de voyage à partir de l'itinéraire affiché sur la carte."""
+
+    def __init__(self, app: "MainWindow", parent, name: str, n_photos: int, n_days: int):
+        super().__init__(app, parent, "Carnet de voyage — iphotor", "Créer le carnet de voyage",
+                         f"{plural(n_photos, 'photo géolocalisée', 'photos géolocalisées')} sur "
+                         f"{plural(n_days, 'journée')}, d'après l'itinéraire affiché.", icon="file")
+        self.result: Optional[tuple] = None
+        b = self.body
+        ttk.Label(b, text="NOM DU CARNET", style="Section.TLabel").pack(anchor="w")
+        self.name = tk.StringVar(value=name)
+        e = ttk.Entry(b, textvariable=self.name, width=52)
+        e.pack(fill="x", pady=(SPACE_XS, SPACE_L))
+        e.focus_set()
+        e.select_range(0, "end")
+        self.nogps = tk.BooleanVar(value=True)
+        ttk.Checkbutton(b, text="Ajouter les photos sans coordonnées prises ces jours-là", variable=self.nogps).pack(
+            anchor="w")
+        ttk.Label(b, text="Elles rejoignent leur journée dans le carnet, sans position sur la carte. Les vidéos sont "
+                          "ignorées.", style="Small.TLabel", wraplength=px(520), justify="left").pack(
+            anchor="w", padx=(px(24), 0), pady=(0, SPACE_L))
+        ttk.Label(b, text="La fenêtre « Carnets de voyages » s'ouvre ensuite sur ce carnet : textes de chaque journée, "
+                          "légendes, ordre des photos, puis « Exporter… » en ODT, PDF ou Word (DOCX), une journée par "
+                          "page. Aucune photo n'est copiée ni modifiée dans vos sources.", style="Small.TLabel",
+                  wraplength=px(520), justify="left").pack(anchor="w")
+        self.buttons("Créer le carnet", self.ok)
+        self.win.bind("<Return>", lambda _e: self.ok())
+        self.win.bind("<Escape>", lambda _e: self.win.destroy())
+        self._grab()
+        self.win.wait_window()
+
+    def ok(self) -> None:
+        name = self.name.get().strip()
+        if not name:
+            messagebox.showwarning("Carnet de voyage", "Donnez un nom au carnet.", parent=self.win)
+            return
+        self.result = (name, bool(self.nogps.get()))
+        self.win.destroy()
+
+
 class NewVoyageDialog(_Dialog):
     """V4 : création d'un voyage à partir de la sélection ou de la vue affichée (une période de la
     chronologie, une collection, un album, un résultat de recherche par pays, l'itinéraire de la carte…)."""
@@ -8076,7 +8116,8 @@ class VoyageWindow:
     """V4 : carnets de voyages. Liste des voyages, journées et photos, textes du carnet, aperçu et export
     (HTML, ODT, DOCX, PDF). Textes et légendes vivent dans projets.sqlite3, jamais dans les photos."""
 
-    PER_ROW = (("1 photo par ligne", 1), ("2 photos par ligne", 2), ("3 photos par ligne", 3))
+    PER_ROW = (("1 photo par page (grande)", doclib.carnet.PER_PAGE), ("1 photo par ligne", 1),
+               ("2 photos par ligne", 2), ("3 photos par ligne", 3))
 
     def __init__(self, app: "MainWindow"):
         self.app = app
@@ -8276,8 +8317,8 @@ class VoyageWindow:
         if not lieuxlib.is_installed(PLACES_DIR):
             ttk.Label(f, text="Noms des arrêts : téléchargez d'abord les noms de lieux depuis la carte.",
                       style="Small.TLabel", wraplength=px(300), justify="left").pack(anchor="w", padx=(px(24), 0))
-        per = ttk.Combobox(f, state="readonly", width=22, values=[lbl for lbl, _n in self.PER_ROW])
-        per.set(next((lbl for lbl, n in self.PER_ROW if n == int(opts.get("per_row", 2))), self.PER_ROW[1][0]))
+        per = ttk.Combobox(f, state="readonly", width=26, values=[lbl for lbl, _n in self.PER_ROW])
+        per.set(next((lbl for lbl, n in self.PER_ROW if n == int(opts.get("per_row", 2))), self.PER_ROW[2][0]))
         per.pack(anchor="w", pady=(SPACE_S, SPACE_L))
         b = ttk.Button(f, text="Ajouter des photos…", command=self.add_photos, image=self.app.icons.get("album_add", 16),
                        compound="left")
@@ -8535,6 +8576,649 @@ class VoyageWindow:
         tmp = tempfile.mkdtemp(prefix="iphotor-apercu-")
         self.app.export_voyage(self.vid, "html", os.path.join(tmp, "carnet"), self.win,
                                lambda path: osutil.open_external(path))
+
+    def close(self) -> None:
+        self._flush()
+        self.win.destroy()
+
+
+class NewCatalogueDialog(_Dialog):
+    """V4 : nouveau catalogue (ou ajout de photos) : sélection, vue affichée (collection, album, période,
+    jour, pays, itinéraire…) ou voyage ; choix du modèle."""
+
+    def __init__(self, app: "MainWindow", parent, add: bool = False):
+        super().__init__(app, parent, "Catalogue — iphotor", "Ajouter des photos au catalogue" if add else "Nouveau catalogue",
+                         "Le catalogue ne contient que des références : aucune photo n'est copiée ni modifiée.",
+                         icon="photos")
+        self.result: Optional[tuple] = None
+        b = self.body
+        self.name = tk.StringVar()
+        self.model = None
+        if not add:
+            ttk.Label(b, text="TITRE DU CATALOGUE", style="Section.TLabel").pack(anchor="w")
+            e = ttk.Entry(b, textvariable=self.name, width=48)
+            e.pack(fill="x", pady=(SPACE_XS, SPACE_L))
+            e.focus_set()
+        ttk.Label(b, text="PHOTOS", style="Section.TLabel").pack(anchor="w")
+        n_sel, n_view = app.scope_count("selection"), app.scope_count("view")
+        try:
+            self.voyages = app.projets.voyages()
+        except (sqlite3.Error, OSError, RuntimeError):
+            self.voyages = []
+        self.scope = tk.StringVar(value="selection" if n_sel else "view" if n_view else "voyage")
+        rb = ttk.Radiobutton(b, text=f"La sélection ({format_count(n_sel)})", value="selection", variable=self.scope,
+                             command=self._suggest)
+        rb.pack(anchor="w", pady=(SPACE_XS, 0))
+        if not n_sel:
+            rb.state(["disabled"])
+        title = app.view.title if app.view.kind not in ("empty", "timeline") else ""
+        rb = ttk.Radiobutton(b, text=f"La vue affichée{f' « {title} »' if title else ''} ({format_count(n_view)})",
+                             value="view", variable=self.scope, command=self._suggest)
+        rb.pack(anchor="w")
+        if not n_view:
+            rb.state(["disabled"])
+        row = ttk.Frame(b, style="Panel.TFrame")
+        row.pack(anchor="w", fill="x")
+        rb = ttk.Radiobutton(row, text="Un voyage :", value="voyage", variable=self.scope, command=self._suggest)
+        rb.pack(side="left")
+        self.voyage = ttk.Combobox(row, state="readonly", width=34,
+                                   values=[f"{v['name']} ({format_count(v['count'])})" for v in self.voyages])
+        self.voyage.pack(side="left", padx=(SPACE_S, 0))
+        self.voyage.bind("<<ComboboxSelected>>", lambda e: (self.scope.set("voyage"), self._suggest()))
+        if self.voyages:
+            self.voyage.current(0)
+        else:
+            rb.state(["disabled"])
+            self.voyage.state(["disabled"])
+        ttk.Label(b, text="Pour une collection, un album, une période, un jour, un pays ou un itinéraire, affichez-le "
+                          "d'abord dans la fenêtre principale. Les vidéos sont ignorées.", style="Small.TLabel",
+                  wraplength=px(540), justify="left").pack(anchor="w", pady=(SPACE_S, SPACE_L))
+        if not add:
+            ttk.Label(b, text="MODÈLE", style="Section.TLabel").pack(anchor="w")
+            labels = [doclib.catalogue.TEMPLATES[k]["label"] for k in doclib.catalogue.TEMPLATE_ORDER]
+            self.model = ttk.Combobox(b, state="readonly", width=24, values=labels)
+            self.model.current(0)
+            self.model.pack(anchor="w", pady=(SPACE_XS, SPACE_XS))
+            self.desc = ttk.Label(b, text="", style="Small.TLabel")
+            self.desc.pack(anchor="w")
+            self.model.bind("<<ComboboxSelected>>", lambda e: self._model_desc())
+            self._model_desc()
+        self._suggest()
+        self.buttons("Ajouter" if add else "Créer le catalogue", self.ok)
+        self.win.bind("<Return>", lambda e: self.ok())
+        self.win.bind("<Escape>", lambda e: self.win.destroy())
+        self._grab()
+        self.win.wait_window()
+
+    def _template(self) -> str:
+        return doclib.catalogue.TEMPLATE_ORDER[self.model.current()] if self.model is not None else ""
+
+    def _model_desc(self) -> None:
+        self.desc.config(text=doclib.catalogue.TEMPLATES[self._template()]["description"])
+
+    def _suggest(self) -> None:
+        if self.model is not None and self.scope.get() == "voyage" and self.voyages:
+            self.model.current(doclib.catalogue.TEMPLATE_ORDER.index("voyage"))
+            self._model_desc()
+        if self.name.get().strip():
+            return
+        v = self.app.view
+        if self.scope.get() == "view" and v.kind not in ("empty", "timeline", "all") and v.title:
+            self.name.set(v.title[:60])
+        elif self.scope.get() == "voyage" and self.voyages and self.voyage.current() >= 0:
+            self.name.set(self.voyages[self.voyage.current()]["name"])
+
+    def ok(self) -> None:
+        sc = self.scope.get()
+        if sc == "voyage":
+            if not self.voyages or self.voyage.current() < 0:
+                return
+            src = ("voyage", self.voyages[self.voyage.current()]["id"])
+        elif not self.app.scope_count(sc):
+            messagebox.showwarning("Catalogue", "Aucune photo dans ce choix.", parent=self.win)
+            return
+        else:
+            src = (sc, None)
+        self.result = (self.name.get().strip(), src, self._template())
+        self.win.destroy()
+
+
+class CatalogueWindow:
+    """V4 : générateur de catalogues. Liste des catalogues, photos dans l'ordre (réordonner, écarter, légendes
+    propres), réglages du modèle et des informations, aperçu et export (HTML, ODT, DOCX, PDF). Légendes et
+    réglages vivent dans projets.sqlite3, jamais dans les photos."""
+
+    def __init__(self, app: "MainWindow"):
+        self.app = app
+        self.store = app.projets
+        self.cid: Optional[int] = None
+        self.cat: Optional[dict] = None
+        self._rows: dict = {}
+        self._commit: Optional[Callable] = None
+        self._thumb = None
+        self._loading = False
+        cl = doclib.catalogue
+        self.sw = sw = StudioWindow(app, "catalogues", "Catalogues", "Catalogues", "photos", (1320, 840), (980, 560))
+        self.win = sw.win
+        sw.set_subtitle("Six modèles, informations au choix, export en page web, ODT, DOCX ou PDF. Les photos sont "
+                        "copiées en taille réduite et sans métadonnées ; les originaux ne sont jamais modifiés.")
+        sw.action("Nouveau catalogue…", self.new_catalogue, icon="photos", primary=True,
+                  tip="Créer un catalogue à partir de la sélection, de la vue affichée ou d'un voyage")
+        sw.footer("Les informations absentes ne sont jamais inventées : elles sont omises, ou marquées « non renseigné » "
+                  "dans les fiches techniques.")
+        self.btn_export = sw.foot_action("Exporter…", self.export_menu, icon="export", primary=True)
+        self.btn_preview = sw.foot_action("Aperçu", self.preview, icon="external",
+                                          tip="Le document tel qu'il sera exporté : PDF si LibreOffice est installé, "
+                                              "sinon page web")
+        pane = ttk.PanedWindow(sw.body, orient="horizontal")
+        pane.pack(fill="both", expand=True, padx=SPACE_XL, pady=SPACE_M)
+        # catalogues
+        left = ttk.Frame(pane, style="Panel.TFrame")
+        pane.add(left, weight=0)
+        ttk.Label(left, text="CATALOGUES", style="Section.TLabel").pack(anchor="w", pady=(0, SPACE_XS))
+        self.clist = ttk.Treeview(left, columns=("n",), show="tree", selectmode="browse", style="Item.Treeview")
+        self.clist.column("#0", width=px(220), stretch=True)
+        self.clist.column("n", width=px(52), anchor="e", stretch=False)
+        self.clist.pack(fill="both", expand=True)
+        self.clist.bind("<<TreeviewSelect>>", self._on_catalogue)
+        row = ttk.Frame(left, style="Panel.TFrame")
+        row.pack(fill="x", pady=(SPACE_S, 0))
+        self.btn_dup = ttk.Button(row, text="Dupliquer", command=self.duplicate)
+        self.btn_dup.pack(side="left")
+        self.btn_delete = ttk.Button(row, text="Supprimer…", command=self.delete)
+        self.btn_delete.pack(side="left", padx=(SPACE_S, 0))
+        # photos
+        mid = ttk.Frame(pane, style="Panel.TFrame")
+        pane.add(mid, weight=1)
+        self.ptitle = ttk.Label(mid, text="PHOTOS", style="Section.TLabel")
+        self.ptitle.pack(anchor="w", pady=(0, SPACE_XS))
+        tf = ttk.Frame(mid, style="Panel.TFrame")
+        tf.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(tf, columns=("date", "state"), show="tree", selectmode="extended",
+                                 style="Item.Treeview")
+        self.tree.column("#0", width=px(300), stretch=True)
+        self.tree.column("date", width=px(130), anchor="w", stretch=False)
+        self.tree.column("state", width=px(70), anchor="e", stretch=False)
+        self.tree.tag_configure("excluded", foreground=COLORS["faint"])
+        sb = ttk.Scrollbar(tf, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.tree.bind("<<TreeviewSelect>>", self._on_photo)
+        self.tree.bind("<Alt-Up>", lambda e: (self.move(-1), "break")[1])
+        self.tree.bind("<Alt-Down>", lambda e: (self.move(1), "break")[1])
+        self.tree.bind("<Delete>", lambda e: self.toggle_excluded())
+        bar = ttk.Frame(mid, style="Panel.TFrame")
+        bar.pack(fill="x", pady=(SPACE_S, 0))
+        for text, cmd, tip in (("↑", lambda: self.move(-1), "Monter (Alt+↑)"), ("↓", lambda: self.move(1), "Descendre (Alt+↓)"),
+                               ("Début", lambda: self.move(-10 ** 6), "Placer en tête"),
+                               ("Fin", lambda: self.move(10 ** 6), "Placer à la fin")):
+            bt = ttk.Button(bar, text=text, width=6 if len(text) > 1 else 3, command=cmd)
+            bt.pack(side="left", padx=(0, SPACE_XS))
+            Tooltip(bt, tip)
+        self.sort_btn = ttk.Menubutton(bar, text="Trier")
+        sm = tk.Menu(self.sort_btn, tearoff=False)
+        sm.add_command(label="Par date de prise de vue", command=lambda: self.sort("date"))
+        sm.add_command(label="Par nom de fichier", command=lambda: self.sort("name"))
+        self.sort_btn["menu"] = sm
+        self.sort_btn.pack(side="left", padx=(SPACE_S, 0))
+        ttk.Button(bar, text="Écarter / reprendre", command=self.toggle_excluded).pack(side="left", padx=(SPACE_S, 0))
+        ttk.Button(bar, text="Ajouter…", command=self.add_photos).pack(side="right")
+        ttk.Button(bar, text="Retirer…", command=self.remove).pack(side="right", padx=(0, SPACE_S))
+        # réglages
+        right = ttk.Frame(pane, style="Panel.TFrame", padding=(SPACE_L, 0, 0, 0))
+        pane.add(right, weight=0)
+        self.nb = ttk.Notebook(right)
+        self.nb.pack(fill="both", expand=True)
+        self.page_layout = ttk.Frame(self.nb, style="Panel.TFrame", padding=SPACE_M)
+        self.page_fields = ttk.Frame(self.nb, style="Panel.TFrame", padding=SPACE_M)
+        self.page_photo = ttk.Frame(self.nb, style="Panel.TFrame", padding=SPACE_M)
+        self.nb.add(self.page_layout, text="  Mise en page  ")
+        self.nb.add(self.page_fields, text="  Informations  ")
+        self.nb.add(self.page_photo, text="  Photo  ")
+        self._build_layout(cl)
+        self._build_fields(cl)
+        self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.bind("<Escape>", lambda e: self.close())
+        self.refresh_list()
+
+    # -- réglages : mise en page -------------------------------------------------------------------
+    def _build_layout(self, cl) -> None:
+        f = self.page_layout
+        self.v = {k: tk.StringVar() for k in ("title", "subtitle", "footer", "columns")}
+        self.b = {k: tk.BooleanVar() for k in ("cover", "number_photos", "page_numbers", "landscape", "maps")}
+        ttk.Label(f, text="MODÈLE", style="Section.TLabel").pack(anchor="w")
+        self.model = ttk.Combobox(f, state="readonly", width=26,
+                                  values=[cl.TEMPLATES[k]["label"] for k in cl.TEMPLATE_ORDER])
+        self.model.pack(anchor="w", pady=(SPACE_XS, 0))
+        self.model.bind("<<ComboboxSelected>>", lambda e: self._change_model())
+        self.model_desc = ttk.Label(f, text="", style="Small.TLabel", wraplength=px(290), justify="left")
+        self.model_desc.pack(anchor="w", pady=(px(2), SPACE_M))
+        for key, label, hint in (("title", "TITRE", ""), ("subtitle", "SOUS-TITRE", "Vide : période et nombre de photos"),
+                                 ("footer", "PIED DE PAGE", "Répété en bas de chaque page")):
+            ttk.Label(f, text=label, style="Section.TLabel").pack(anchor="w")
+            e = ttk.Entry(f, textvariable=self.v[key], width=34)
+            e.pack(fill="x", pady=(SPACE_XS, 0))
+            e.bind("<FocusOut>", lambda _e: self._flush())
+            e.bind("<Return>", lambda _e: self._flush())
+            if hint:
+                ttk.Label(f, text=hint, style="Small.TLabel").pack(anchor="w")
+            ttk.Frame(f, style="Panel.TFrame", height=SPACE_S).pack()
+        ttk.Label(f, text="INTRODUCTION", style="Section.TLabel").pack(anchor="w")
+        self.intro = tk.Text(f, height=4, width=34, wrap="word", font=self.app.fonts["base"], relief="flat",
+                             bg=COLORS["field"], fg=COLORS["text"], insertbackground=COLORS["text"], padx=px(6),
+                             pady=px(4), highlightthickness=1, highlightbackground=COLORS["field_border"],
+                             highlightcolor=COLORS["accent"])
+        self.intro.pack(fill="x", pady=(SPACE_XS, SPACE_M))
+        self.intro.bind("<FocusOut>", lambda _e: self._flush())
+        row = ttk.Frame(f, style="Panel.TFrame")
+        row.pack(anchor="w", fill="x")
+        ttk.Label(row, text="Colonnes", style="Panel.TLabel").pack(side="left")
+        sp = ttk.Spinbox(row, from_=1, to=4, width=3, textvariable=self.v["columns"], state="readonly",
+                         command=self._save_options)
+        sp.pack(side="left", padx=(SPACE_S, SPACE_L))
+        ttk.Label(row, text="Vignettes", style="Panel.TLabel").pack(side="left")
+        self.size = ttk.Combobox(row, state="readonly", width=10, values=[lbl for _k, lbl in cl.SIZES])
+        self.size.pack(side="left", padx=(SPACE_S, 0))
+        self.size.bind("<<ComboboxSelected>>", lambda e: self._save_options())
+        row = ttk.Frame(f, style="Panel.TFrame")
+        row.pack(anchor="w", pady=(SPACE_S, 0))
+        ttk.Radiobutton(row, text="Portrait", value=False, variable=self.b["landscape"],
+                        command=self._save_options).pack(side="left")
+        ttk.Radiobutton(row, text="Paysage", value=True, variable=self.b["landscape"],
+                        command=self._save_options).pack(side="left", padx=(SPACE_M, 0))
+        for key, label in (("cover", "Page de couverture (titre, photo, introduction)"),
+                           ("number_photos", "Numéroter les photos"), ("page_numbers", "Numéroter les pages"),
+                           ("maps", "Cartes des étapes (modèle Voyage, tuiles en cache)")):
+            ttk.Checkbutton(f, text=label, variable=self.b[key], command=self._save_options).pack(anchor="w",
+                                                                                                  pady=px(2))
+
+    def _build_fields(self, cl) -> None:
+        f = self.page_fields
+        ttk.Label(f, text="INFORMATIONS AFFICHÉES SOUS CHAQUE PHOTO", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(f, text="Une information inconnue n'est jamais inventée.", style="Small.TLabel").pack(
+            anchor="w", pady=(0, SPACE_S))
+        self.fvars = {}
+        for key, label in cl.FIELDS:
+            var = tk.BooleanVar()
+            self.fvars[key] = var
+            ttk.Checkbutton(f, text=label, variable=var, command=self._save_options).pack(anchor="w", pady=px(2))
+        ttk.Label(f, text="Titre : titre de la photo dans la bibliothèque. Légende : la vôtre (onglet Photo), sinon le "
+                          "commentaire de la bibliothèque. Lieu : nom de lieu Apple, sinon coordonnées. Pays et ville : "
+                          "liste locale des villes (GeoNames), si elle est installée.", style="Small.TLabel",
+                  wraplength=px(290), justify="left").pack(anchor="w", pady=(SPACE_M, 0))
+
+    def _show_options(self) -> None:
+        cl = doclib.catalogue
+        o = self.cat["options"]
+        self._loading = True
+        try:
+            t = o.get("template") if o.get("template") in cl.TEMPLATES else "classique"
+            self.model.current(cl.TEMPLATE_ORDER.index(t))
+            self.model_desc.config(text=cl.TEMPLATES[t]["description"])
+            self.v["title"].set(self.cat["name"])
+            self.v["subtitle"].set(o.get("subtitle") or "")
+            self.v["footer"].set(o.get("footer") or "")
+            self.v["columns"].set(str(int(o.get("columns") or 3)))
+            self.size.set(dict(cl.SIZES).get(o.get("size"), "Moyennes"))
+            for k, var in self.b.items():
+                var.set(bool(o.get(k)))
+            self.intro.delete("1.0", "end")
+            self.intro.insert("1.0", o.get("intro") or "")
+            for k, var in self.fvars.items():
+                var.set(k in (o.get("fields") or []))
+        finally:
+            self._loading = False
+
+    def _read_options(self) -> dict:
+        cl = doclib.catalogue
+        o = dict(self.cat["options"])
+        o.update(subtitle=self.v["subtitle"].get().strip(), footer=self.v["footer"].get().strip(),
+                 intro=self.intro.get("1.0", "end-1c").strip(),
+                 columns=max(1, min(4, int(self.v["columns"].get() or 3))),
+                 size=next((k for k, lbl in cl.SIZES if lbl == self.size.get()), "moyenne"),
+                 fields=[k for k, _l in cl.FIELDS if self.fvars[k].get()])
+        for k, var in self.b.items():
+            o[k] = bool(var.get())
+        return o
+
+    def _save_options(self) -> None:
+        if self._loading or self.cat is None:
+            return
+        o = self._read_options()
+        if o != self.cat["options"]:
+            self.store.set_catalogue_options(self.cid, o)
+            self.cat["options"] = o
+        name = self.v["title"].get().strip()
+        if name and name != self.cat["name"]:
+            self.store.rename_catalogue(self.cid, name)
+            self.cat["name"] = name
+            if self.clist.exists(f"c{self.cid}"):
+                self.clist.item(f"c{self.cid}", text=f" {name}")
+
+    def _change_model(self) -> None:
+        if self.cat is None:
+            return
+        cl = doclib.catalogue
+        t = cl.TEMPLATE_ORDER[self.model.current()]
+        o = cl.template_options(t, self._read_options())
+        self.store.set_catalogue_options(self.cid, o)
+        self.cat["options"] = o
+        self._show_options()
+        self.app._set_status(f"Modèle {cl.TEMPLATES[t]['label']} : colonnes, taille des vignettes et informations "
+                             "reprennent ses réglages.")
+
+    # -- liste des catalogues ----------------------------------------------------------------------
+    def refresh_list(self, select: Optional[int] = None) -> None:
+        t = self.clist
+        t.delete(*t.get_children())
+        try:
+            cs = self.store.catalogues()
+        except (sqlite3.Error, OSError, RuntimeError) as exc:
+            t.insert("", "end", text=f" Catalogues illisibles : {exc}")
+            return
+        for item in cs:
+            t.insert("", "end", iid=f"c{item['id']}", text=f" {item['name']}", values=(format_count(item["count"]),),
+                     image=self.app.icons.get("photos", 16))
+        target = select if select is not None else self.cid
+        if target is not None and t.exists(f"c{target}"):
+            t.selection_set(f"c{target}")
+            t.see(f"c{target}")
+        elif cs:
+            t.selection_set(f"c{cs[0]['id']}")
+        else:
+            self.cid, self.cat = None, None
+            self.tree.delete(*self.tree.get_children())
+            self.ptitle.config(text="PHOTOS")
+        state = ["!disabled"] if cs else ["disabled"]
+        for b in (self.btn_dup, self.btn_delete, self.btn_export, self.btn_preview):
+            b.state(state)
+
+    def _on_catalogue(self, _e=None) -> None:
+        sel = self.clist.selection()
+        if not sel:
+            return
+        self._flush()
+        self.cid = int(sel[0][1:])
+        self.cat = self.store.catalogue(self.cid)
+        if self.cat is None:
+            return
+        self._show_options()
+        self.load_photos()
+
+    def load_photos(self, keep: tuple = ()) -> None:
+        t = self.tree
+        t.delete(*t.get_children())
+        self._rows = {}
+        rows = self.store.catalogue_photos(self.cid)
+        n = 0
+        cover = tuple(self.cat["options"].get("cover_key") or ()) or None
+        for r in rows:
+            iid = f"{r['scope']}|{r['key']}"
+            self._rows[iid] = r
+            if not r["excluded"]:
+                n += 1
+            r["_n"] = "" if r["excluded"] else f"{n}. "
+            title = r["caption"] or (r["info"] or {}).get("title") or r["filename"]
+            date = storage.local_datetime(r["ts"]).strftime("%d/%m/%Y %H:%M") if r["ts"] else "sans date"
+            state = "écartée" if r["excluded"] else ("couverture" if (r["scope"], r["key"]) == cover else "")
+            t.insert("", "end", iid=iid, text=f" {r['_n']}{title}",
+                     values=(date, state), tags=("excluded",) if r["excluded"] else ())
+        kept = len(rows) - sum(1 for r in rows if r["excluded"])
+        self.ptitle.config(text=f"PHOTOS — {format_count(kept)} retenue{'s' if kept > 1 else ''}"
+                                + (f" sur {format_count(len(rows))}" if kept != len(rows) else ""))
+        sel = [k for k in keep if t.exists(k)]
+        if sel:
+            t.selection_set(sel)
+            t.see(sel[0])
+
+    # -- photo ---------------------------------------------------------------------------------------
+    def _selected(self) -> list:
+        return [i for i in self.tree.selection() if i in self._rows]
+
+    def _flush(self) -> None:
+        if self._commit is not None:
+            try:
+                self._commit()
+            except (sqlite3.Error, tk.TclError):
+                pass
+        try:
+            self._save_options()
+        except (sqlite3.Error, tk.TclError):
+            pass
+
+    def _on_photo(self, _e=None) -> None:
+        sel = self._selected()
+        if self._commit is not None:
+            try:
+                self._commit()
+            except (sqlite3.Error, tk.TclError):
+                pass
+        self._commit = None
+        for w in self.page_photo.winfo_children():
+            w.destroy()
+        f = self.page_photo
+        if len(sel) != 1:
+            ttk.Label(f, text=f"{format_count(len(sel))} photos sélectionnées : ↑ ↓, Début, Fin, Écarter et Retirer "
+                              "agissent sur toutes." if sel else "Choisissez une photo dans la liste.",
+                      style="Muted.TLabel", wraplength=px(280), justify="left").pack(anchor="w")
+            return
+        iid = sel[0]
+        r = self._rows[iid]
+        info = r["info"] or {}
+        prev = ttk.Label(f, style="Panel.TLabel", text="Chargement…")
+        prev.pack(anchor="w", pady=(0, SPACE_S))
+        self._load_preview(prev, r["path"])
+        ttk.Label(f, text=r["filename"], style="Title.TLabel", wraplength=px(280)).pack(anchor="w")
+        lines = [v for v in (doclib.catalogue.value(k, r, info) for k in ("title", "date", "place", "country_city",
+                                                                         "camera", "lens", "dimensions")) if v]
+        ttk.Label(f, text="\n".join(lines) or "Aucune information connue", style="Muted.TLabel", wraplength=px(280),
+                  justify="left").pack(anchor="w", pady=(SPACE_XS, SPACE_M))
+        ttk.Label(f, text="LÉGENDE DANS LE CATALOGUE", style="Section.TLabel").pack(anchor="w")
+        cap = tk.StringVar(value=r["caption"] or "")
+        e = ttk.Entry(f, textvariable=cap, width=34)
+        e.pack(fill="x", pady=(SPACE_XS, 0))
+        hint = "Gardée par iphotor : la photo n'est pas modifiée."
+        if info.get("comment"):
+            hint += f" Vide : « {info['comment'][:60]} » (commentaire de la bibliothèque)."
+        ttk.Label(f, text=hint, style="Small.TLabel", wraplength=px(280), justify="left").pack(anchor="w")
+        ttk.Button(f, text="Utiliser comme couverture", image=self.app.icons.get("photos", 16), compound="left",
+                   command=lambda: self.set_cover(r)).pack(anchor="w", pady=(SPACE_M, 0))
+
+        def commit():
+            c = cap.get().strip()
+            if c != (r["caption"] or ""):
+                self.store.set_catalogue_caption(self.cid, r["scope"], r["key"], c)
+                r["caption"] = c
+                if self.tree.exists(iid):
+                    self.tree.item(iid, text=f" {r['_n']}{c or info.get('title') or r['filename']}")
+        self._commit = commit
+        e.bind("<Return>", lambda _e: commit())
+        self.nb.select(self.page_photo)
+
+    def _load_preview(self, label, path: str) -> None:
+        size = px(260)
+
+        def work():
+            with Image.open(path) as im:
+                im = ImageOps.exif_transpose(im)
+                im.thumbnail((size, size))
+                return im.convert("RGB")
+
+        def done(img, error):
+            if not label.winfo_exists():
+                return
+            if error is not None or img is None:
+                label.config(text="Aperçu indisponible (fichier introuvable ?)")
+                return
+            self._thumb = ImageTk.PhotoImage(img, master=self.win)
+            label.config(image=self._thumb, text="")
+        self.app._run_background(work, done)
+
+    def set_cover(self, r: dict) -> None:
+        o = dict(self.cat["options"], cover_key=[r["scope"], r["key"]], cover=True)
+        self.store.set_catalogue_options(self.cid, o)
+        self.cat["options"] = o
+        self.b["cover"].set(True)
+        self.load_photos(keep=tuple(self._selected()))
+
+    # -- ordre, exclusion, retrait ---------------------------------------------------------------------
+    def move(self, delta: int) -> None:
+        sel = self._selected()
+        if not sel or self.cid is None:
+            return
+        self._flush()
+        refs = [(self._rows[i]["scope"], self._rows[i]["key"]) for i in self.tree.get_children()]
+        chosen = [(self._rows[i]["scope"], self._rows[i]["key"]) for i in sel]
+        rest = [x for x in refs if x not in chosen]
+        first = min(refs.index(x) for x in chosen)
+        pos = max(0, min(len(rest), first + delta if abs(delta) < 10 ** 6 else (0 if delta < 0 else len(rest))))
+        new = rest[:pos] + chosen + rest[pos:]
+        if new != refs:
+            self.store.reorder_catalogue(self.cid, new)
+            self.load_photos(keep=tuple(sel))
+
+    def sort(self, by: str) -> None:
+        if self.cid is None:
+            return
+        self._flush()
+        self.store.sort_catalogue(self.cid, by)
+        self.load_photos(keep=tuple(self._selected()))
+
+    def toggle_excluded(self) -> None:
+        sel = self._selected()
+        if not sel:
+            return
+        self._flush()
+        on = not all(self._rows[i]["excluded"] for i in sel)
+        for i in sel:
+            r = self._rows[i]
+            self.store.set_catalogue_excluded(self.cid, r["scope"], r["key"], on)
+        self.load_photos(keep=tuple(sel))
+
+    def remove(self) -> None:
+        sel = self._selected()
+        if not sel:
+            return
+        if not messagebox.askyesno("Catalogue", f"Retirer {plural(len(sel), 'photo')} du catalogue ?\n"
+                                   "Les photos elles-mêmes ne sont pas touchées.", parent=self.win):
+            return
+        self._commit = None
+        self.store.remove_from_catalogue(self.cid, [(self._rows[i]["scope"], self._rows[i]["key"]) for i in sel])
+        self.load_photos()
+        self.refresh_list()
+
+    # -- catalogues ----------------------------------------------------------------------------------------
+    def _items(self, src: tuple) -> list:
+        kind, ref = src
+        if kind == "voyage":
+            return self.app.voyage_as_catalogue_items(ref)
+        return self.app.catalogue_items(self.app.scope_photos(kind))
+
+    def new_catalogue(self) -> None:
+        d = NewCatalogueDialog(self.app, self.win)
+        if not d.result:
+            return
+        name, src, template = d.result
+        items = self._items(src)
+        if not items:
+            messagebox.showinfo("Catalogue", "Aucune photo (les vidéos sont ignorées).", parent=self.win)
+            return
+        if not name:
+            s = voyagelib.summary(voyagelib.build_days(items))
+            name = "Catalogue " + (voyagelib.period_label(s) if s["start"] else "sans date")
+        self._flush()
+        cid = self.store.create_catalogue(name, items, doclib.catalogue.template_options(template))
+        self.cid = cid
+        self.refresh_list(cid)
+        self.app._set_status(f"Catalogue « {name} » créé : {plural(len(items), 'photo')}.")
+
+    def add_photos(self) -> None:
+        if self.cid is None:
+            return
+        d = NewCatalogueDialog(self.app, self.win, add=True)
+        if not d.result:
+            return
+        self._flush()
+        n = self.store.add_to_catalogue(self.cid, self._items(d.result[1]))
+        self.load_photos()
+        self.refresh_list()
+        self.app._set_status(f"{plural(n, 'photo ajoutée', 'photos ajoutées')} au catalogue.")
+
+    def duplicate(self) -> None:
+        if self.cat is None:
+            return
+        self._flush()
+        rows = self.store.catalogue_photos(self.cid)
+        cid = self.store.create_catalogue(f"{self.cat['name']} (copie)", rows, self.cat["options"])
+        for r in rows:
+            if r["excluded"]:
+                self.store.set_catalogue_excluded(cid, r["scope"], r["key"], True)
+        self.refresh_list(cid)
+
+    def delete(self) -> None:
+        if self.cat is None:
+            return
+        if not messagebox.askyesno("Supprimer le catalogue", f"Supprimer le catalogue « {self.cat['name']} », ses "
+                                   "légendes et ses réglages ?\n\nAucune photo n'est supprimée : le catalogue ne contient "
+                                   "que des références.", parent=self.win):
+            return
+        self._commit = None
+        self.store.delete_catalogue(self.cid)
+        self.cid, self.cat = None, None
+        self.refresh_list()
+
+    # -- aperçu et export ------------------------------------------------------------------------------------
+    def export_menu(self) -> None:
+        if self.cid is None:
+            return
+        m = tk.Menu(self.win, tearoff=False)
+        pdf_ok = doclib.pdf.available()
+        for code, label, _ext in doclib.FORMATS:
+            text = label + ("" if code != "pdf" or pdf_ok else " — LibreOffice absent")
+            m.add_command(label=f"  {text}…", command=lambda c=code: self.export(c),
+                          state="normal" if code != "pdf" or pdf_ok else "disabled")
+        b = self.btn_export
+        m.tk_popup(b.winfo_rootx(), b.winfo_rooty() - px(4) - m.winfo_reqheight())
+
+    def export(self, fmt: str) -> None:
+        self._flush()
+        if self.cat is None:
+            return
+        safe = doclib.catalogue.safe_name(self.cat["name"])
+        start = self.app.settings.copy_dest if os.path.isdir(self.app.settings.copy_dest or "") else os.path.expanduser("~")
+        if fmt == "html":
+            folder = filedialog.askdirectory(parent=self.win, title="Dossier où créer le catalogue (page web)",
+                                             initialdir=start, mustexist=True)
+            if not folder:
+                return
+            dest = unique_path(folder, f"Catalogue - {safe}")
+        else:
+            ext = dict((c, e) for c, _l, e in doclib.FORMATS)[fmt]
+            dest = filedialog.asksaveasfilename(parent=self.win, title="Enregistrer le catalogue", initialdir=start,
+                                                initialfile=f"{safe}{ext}", defaultextension=ext,
+                                                filetypes=[(dict((c, l) for c, l, _e in doclib.FORMATS)[fmt], f"*{ext}")])
+            if not dest:
+                return
+
+        def done(path):
+            if self.win.winfo_exists() and messagebox.askyesno(
+                    "Catalogue", f"Catalogue créé :\n{safe_text(path)}\n\nL'ouvrir maintenant ?", parent=self.win):
+                osutil.open_external(path)
+        self.app.export_catalogue(self.cid, fmt, dest, self.win, done)
+
+    def preview(self) -> None:
+        """Aperçu fidèle : le PDF tel qu'il sera exporté (même document ODT) si LibreOffice est installé,
+        sinon la page web. Fichiers créés dans un dossier temporaire."""
+        self._flush()
+        if self.cid is None:
+            return
+        tmp = tempfile.mkdtemp(prefix="iphotor-apercu-")
+        if doclib.pdf.available():
+            dest = os.path.join(tmp, doclib.catalogue.safe_name(self.cat["name"]) + ".pdf")
+            self.app.export_catalogue(self.cid, "pdf", dest, self.win, osutil.open_external)
+        else:
+            self.app.export_catalogue(self.cid, "html", os.path.join(tmp, "catalogue"), self.win, osutil.open_external)
 
     def close(self) -> None:
         self._flush()
@@ -9099,6 +9783,8 @@ class GeoWindow:
         self.route: list = []                  # itinéraire : étapes (une par jour)
         self.route_note = ""
         self.day_only: Optional[int] = None    # itinéraire : un jour isolé
+        self.hours: Optional[tuple] = None     # V4 : plage horaire (minutes depuis minuit : début, fin)
+        self._days_node: Optional[tuple] = None   # V4 : dernière période choisie dans la liste « Journées »
         self._day_of: dict = {}                # id(point) → indice du jour
         self._play_job = None
         self._play_t = None
@@ -9224,6 +9910,26 @@ class GeoWindow:
         self.chips = tk.Frame(self.route_bar, bg=COLORS["panel"])
         self.chips._panel = True
         self.chips.pack(side="left")
+        hours = ttk.Frame(self.route_bar, style="Panel.TFrame")
+        hours.pack(side="left", padx=(SPACE_L, 0))
+        ttk.Label(hours, text="Heures : de", style="Panel.TLabel").pack(side="left")
+        self.hour_from = ttk.Combobox(hours, width=6, values=["—"] + [f"{h:02d}:00" for h in range(24)])
+        self.hour_to = ttk.Combobox(hours, width=6, values=["—"] + [f"{h:02d}:00" for h in range(1, 25)])
+        self.hour_from.set("—")
+        self.hour_to.set("—")
+        self.hour_from.pack(side="left", padx=SPACE_S)
+        ttk.Label(hours, text="à", style="Panel.TLabel").pack(side="left")
+        self.hour_to.pack(side="left", padx=(SPACE_S, 0))
+        for b in (self.hour_from, self.hour_to):
+            b.bind("<<ComboboxSelected>>", lambda e, b=b: (b.selection_clear(), self._hours_changed()))
+            b.bind("<Return>", lambda e: self._hours_changed())
+            b.bind("<FocusOut>", lambda e: self._hours_changed())
+            Tooltip(b, "Plage horaire de l'itinéraire et du carnet : 14, 14:30 ou 14h30 ; « — » : sans limite")
+        self.carnet_btn = ttk.Button(self.route_bar, text="Créer le carnet…", style="Accent.TButton",
+                                     image=app.icons.get("file", 16, "white"), compound="left", command=self.make_carnet)
+        self.carnet_btn.pack(side="right", padx=(SPACE_M, 0))
+        Tooltip(self.carnet_btn, "Carnet de voyage des jours affichés (un jour isolé, ou tous) : textes, légendes, "
+                                 "puis export en ODT, PDF ou Word, page après page")
         self.play_btn = ttk.Button(self.route_bar, text="▶ Lecture", command=self.toggle_play)
         self.play_btn.pack(side="right")
         Tooltip(self.play_btn, "Rejouer le voyage photo par photo (le trajet avance, la carte suit)")
@@ -9256,6 +9962,16 @@ class GeoWindow:
         body = tk.PanedWindow(self.win, orient="horizontal", sashwidth=5, bg=COLORS["panel"], bd=0)
         body.pack(fill="both", expand=True, padx=SPACE_L, pady=SPACE_S)
         left = ttk.Frame(body, style="Panel.TFrame")
+        # V4 : la liste se range par lieux ou par journées ; clic sur une journée : son itinéraire
+        mode_row = ttk.Frame(left, style="Panel.TFrame", padding=(0, 0, 0, SPACE_S))
+        mode_row.pack(side="top", fill="x")
+        ttk.Label(mode_row, text="Classer par", style="Muted.TLabel").pack(side="left", padx=(0, SPACE_S))
+        self.list_mode = tk.StringVar(value="lieux")
+        self._day_nodes: dict = {}
+        for value, text in (("lieux", "Lieux"), ("jours", "Journées")):
+            rb = ttk.Radiobutton(mode_row, text=text, value=value, variable=self.list_mode, command=self.rebuild)
+            rb.pack(side="left", padx=(0, SPACE_M))
+        Tooltip(rb, "Une journée ou un mois : son itinéraire sur la carte et ses photos ; puis « Créer le carnet… »")
         self.places_box = ttk.Frame(left, style="Panel.TFrame", padding=(0, 0, 0, SPACE_S))
         self.places_msg = ttk.Label(self.places_box, text="", style="Small.TLabel", wraplength=px(300),
                                     justify="left")
@@ -9637,6 +10353,8 @@ class GeoWindow:
         else:
             src = list(self.visible)
         dated = [t for t in src if t[2].date is not None]
+        if self.hours:
+            dated = [t for t in dated if self._in_hours(t[2].date)]
         if len(dated) > self.ROUTE_MAX:
             self.route_note = (f"Itinéraire : trop de photos ({format_count(len(dated))}) — choisissez une période, "
                                "un lieu dans la liste ou un groupe sur la carte.")
@@ -9685,8 +10403,11 @@ class GeoWindow:
                 where = " dans la sélection" if self.sel_points else ""
                 base = (f"Itinéraire{where} : {what}, {plural(nb, 'photo')}, {plural(stops, 'arrêt')}, "
                         f"≈ {km:.1f} km entre arrêts à vol d'oiseau, {when}").replace(".", ",")
+            elif not self.visible:
+                base = ("Itinéraire : aucune photo géolocalisée ici. Les coordonnées viennent de l'analyse des "
+                        "métadonnées (Outils) ou de la bibliothèque Photos.")
             else:
-                base = "Itinéraire : aucune photo datée dans la sélection."
+                base = "Itinéraire : aucune photo datée parmi les photos géolocalisées."
         self.count_label.config(text=base)
 
     def _route_color(self, i: int) -> str:
@@ -9698,7 +10419,7 @@ class GeoWindow:
         bar = self.route_bar
         for wdg in self.chips.winfo_children():
             wdg.destroy()
-        if not self.route_var.get() or not self.route:
+        if not self.route_var.get() or (not self.route and not self.hours):
             bar.pack_forget()
             return
         bar.pack(fill="x", after=self.filter_bar)
@@ -10522,6 +11243,7 @@ class GeoWindow:
         self.redraw()
 
     def select_points(self, pts: list, name: str, keep_route: bool = False) -> None:
+        self._days_node = None
         self.sel_points = list(pts)
         self._sel_ids = set(map(id, pts))
         self.sel_name = name
@@ -10728,6 +11450,9 @@ class GeoWindow:
 
     # -- liste de gauche -----------------------------------------------------------------------
     def rebuild(self) -> None:
+        if self.list_mode.get() == "jours":
+            self._rebuild_days()
+            return
         if self._names:
             self._rebuild_names()
             return
@@ -10737,6 +11462,178 @@ class GeoWindow:
             self.tree.insert("", "end", iid=f"c{i}", text=" " + c.name, values=(format_count(len(c.points)),),
                              image=self.app.icons.get("dot", 12, "accent"))
         self.selected = None
+
+    def _day_places(self, pts: list) -> str:
+        """Villes traversées dans la journée, dans l'ordre (noms GeoNames locaux, s'ils sont chargés)."""
+        if not self._names:
+            return ""
+        seq = []
+        for p in sorted(pts, key=lambda q: q.date or 0):
+            n = self._names.get(id(p))
+            if n and (not seq or seq[-1] != n[0]):
+                seq.append(n[0])
+        if not seq:
+            return ""
+        uniq = list(dict.fromkeys(seq))
+        return seq[0] if len(uniq) == 1 else f"{seq[0]} → {seq[-1]}" if len(uniq) == 2 else \
+            f"{seq[0]} → … → {seq[-1]} ({len(uniq)} villes)"
+
+    def _rebuild_days(self) -> None:
+        """V4 : années › mois › journées des photos visibles ; clic : l'itinéraire de la période choisie."""
+        t = self.tree
+        t.delete(*t.get_children())
+        self._day_nodes = {}
+        self.selected = None
+        tree: dict = {}
+        undated = []
+        for _x, _y, p in self.visible:
+            try:
+                lt = time.localtime(p.date) if p.date is not None else None
+            except (OverflowError, OSError, ValueError):
+                lt = None
+            if lt is None:
+                undated.append(p)
+                continue
+            tree.setdefault(lt.tm_year, {}).setdefault(lt.tm_mon, {}).setdefault(lt.tm_mday, []).append(p)
+        ic = self.app.icons
+        for y in sorted(tree, reverse=True):
+            months = tree[y]
+            ypts = [p for m in months.values() for ps in m.values() for p in ps]
+            yid = f"Y{y}"
+            t.insert("", "end", iid=yid, text=f" {y}", values=(format_count(len(ypts)),), image=ic.get("event", 14, "accent"))
+            self._day_nodes[yid] = (ypts, f"Année {y}")
+            for m in sorted(months):
+                mpts = [p for ps in months[m].values() for p in ps]
+                mid = f"{yid}.{m}"
+                mname = f"{voyagelib.MONTHS[m - 1].capitalize()} {y}"
+                t.insert(yid, "end", iid=mid, text=f" {voyagelib.MONTHS[m - 1].capitalize()}",
+                         values=(format_count(len(mpts)),))
+                self._day_nodes[mid] = (mpts, mname)
+                for d in sorted(months[m]):
+                    dpts = months[m][d]
+                    wd = voyagelib.WEEKDAYS[_dt.date(y, m, d).weekday()].capitalize()
+                    where = self._day_places(dpts)
+                    did = f"{mid}.{d}"
+                    t.insert(mid, "end", iid=did, text=f" {wd} {d}" + (f" · {where}" if where else ""),
+                             values=(format_count(len(dpts)),))
+                    self._day_nodes[did] = (dpts, voyagelib.day_label((y, m, d)).capitalize()
+                                            + (f" — {where}" if where else ""))
+        if undated:
+            t.insert("", "end", iid="ND", text=" Sans date", values=(format_count(len(undated)),),
+                     image=ic.get("event", 14, "faint"))
+            self._day_nodes["ND"] = (undated, "Photos sans date")
+        if len(tree) == 1:
+            t.item(f"Y{next(iter(tree))}", open=True)
+
+    def show_days(self, pts: list, title: str) -> Optional[bool]:
+        """V4 : itinéraire d'une journée (ou d'un mois, d'une année) : trajet, carte cadrée, photos dans le
+        bandeau ; les puces J1…Jn isolent ensuite un jour."""
+        if not pts:
+            return
+        shown = [p for p in pts if self._in_hours(p.date)] if self.hours else pts
+        if not shown:
+            return False
+        if self.hours:
+            title = f"{title}, {self._hours_text()}"
+        self._stop_play()
+        self.route_var.set(True)
+        if self._ready:
+            self.open_group(shown, title, zoom_in=False)
+        else:
+            self.select_points(shown, title)
+        self._days_node = (pts, title if not self.hours else title.rsplit(", ", 1)[0])
+        self.day_only = None
+        self._update_route_bar()
+        self._update_route_label()
+        self.redraw()
+
+    @staticmethod
+    def _parse_hour(text: str, end: bool = False) -> Optional[int]:
+        """« 14 », « 14:30 », « 14h30 », « 14 h » → minutes depuis minuit ; « — » ou vide → None."""
+        t = (text or "").strip().lower().replace(" ", "").replace("h", ":")
+        if t in ("", "—", "-"):
+            return None
+        hh, _sep, mm = t.partition(":")
+        h, m = int(hh), int(mm or 0)
+        if not (0 <= h <= 24 and 0 <= m < 60) or (h == 24 and m):
+            raise ValueError(text)
+        return h * 60 + m
+
+    def _in_hours(self, ts: Optional[float]) -> bool:
+        if not self.hours:
+            return True
+        if ts is None:
+            return False
+        try:
+            lt = time.localtime(ts)
+        except (OverflowError, OSError, ValueError):
+            return False
+        m, (a, b) = lt.tm_hour * 60 + lt.tm_min, self.hours
+        return a <= m < b if a <= b else (m >= a or m < b)     # plage qui passe minuit : 22:00 → 02:00
+
+    def _hours_text(self) -> str:
+        if not self.hours:
+            return ""
+        a, b = self.hours
+        return f"de {a // 60:02d}:{a % 60:02d} à {b // 60:02d}:{b % 60:02d}"
+
+    def _hours_changed(self) -> None:
+        try:
+            a = self._parse_hour(self.hour_from.get())
+            b = self._parse_hour(self.hour_to.get())
+        except ValueError:
+            self.app._set_status("Heure non comprise : écrivez 14, 14:30 ou 14h30.")
+            return
+        new = None if a is None and b is None else (a or 0, 24 * 60 if b is None else b)
+        if new == self.hours:
+            return
+        old, self.hours = self.hours, new
+        node = self._days_node
+        if node is not None:
+            if self.show_days(*node) is False:
+                self.hours = old
+                messagebox.showinfo("Itinéraire", f"Aucune photo {self._hours_text_for(new)} pour cette période.",
+                                    parent=self.win)
+                self._show_hours()
+            return
+        self._build_route()
+        self._update_route_bar()
+        self.redraw()
+
+    def _hours_text_for(self, hours: Optional[tuple]) -> str:
+        cur, self.hours = self.hours, hours
+        try:
+            return self._hours_text()
+        finally:
+            self.hours = cur
+
+    def _show_hours(self) -> None:
+        a, b = self.hours or (None, None)
+        self.hour_from.set("—" if a is None else f"{a // 60:02d}:{a % 60:02d}")
+        self.hour_to.set("—" if b is None else f"{b // 60:02d}:{b % 60:02d}")
+
+    def make_carnet(self) -> None:
+        """V4 : carnet de voyage des jours affichés de l'itinéraire (un jour isolé, ou tous)."""
+        if not self.route:
+            messagebox.showinfo("Carnet de voyage", "Choisissez d'abord une journée (liste « Journées ») ou un groupe "
+                                "de photos datées : le carnet reprend l'itinéraire affiché.", parent=self.win)
+            return
+        shown = [self.route[i] for i in self._days_shown()]
+        pts = [p for d in shown for _x, _y, p in d["pts"]]
+        days = [d["day"] for d in shown]
+        label = voyagelib.period_label({"start": days[0], "end": days[-1]})
+        where = self._day_places(pts)
+        city = where.split(" → ")[0] if where else ""
+        label = label[3:] if label.startswith("le ") else label
+        suggested = f"{city}, {label}" if city else f"Voyage {label}"
+        if self.hours:
+            suggested += f" ({self._hours_text()})"
+        d = CarnetFromMapDialog(self.app, self.win, suggested, len(pts), len(days))
+        if not d.result:
+            return
+        name, with_nogps = d.result
+        self.app.voyage_from_map(name, [p.key for p in pts], set(days), with_nogps, self.win,
+                                 in_hours=self._in_hours if self.hours else None)
 
     def _rebuild_names(self) -> None:
         """Accordéon : pays › région › ville, triés par nombre de photos."""
@@ -10788,6 +11685,11 @@ class GeoWindow:
     def _on_tree(self, _e=None) -> None:
         sel = self.tree.selection()
         if not sel:
+            return
+        if self.list_mode.get() == "jours":
+            node = self._day_nodes.get(sel[0])
+            if node:
+                self.show_days(*node)
             return
         if self._names:
             node = self._node_points.get(sel[0])
@@ -12530,6 +13432,7 @@ class MainWindow:
         m_tools.add_command(label="Statistiques", command=self.open_stats)
         m_tools.add_command(label="Explorateur EXIF", command=self.open_exif_explorer)
         m_tools.add_command(label="Carnets de voyages…", command=self.open_voyages)
+        m_tools.add_command(label="Catalogues…", command=self.open_catalogues)
         m_tools.add_command(label="Nuages de mots-clés et de commentaires…", command=self.open_clouds,
                             accelerator="Ctrl+K")
         m_tools.add_separator()
@@ -12980,6 +13883,7 @@ class MainWindow:
         ("COLLECTIONS", ("sec:smart", "sec:saved", "run:coll")),
         ("ANALYSE", ("run:stats", "run:exif", "run:dups", "run:compare")),
         ("CARTOGRAPHIE", ("run:map", "run:route", "run:voyages")),
+        ("PUBLICATION", ("run:catalogues",)),
     )
     CTREE_GROUPS = (("HISTORIQUES", ("hist", "fhist")), ("COLLECTIONS", ("va:", "sec:valbums")))
 
@@ -12998,8 +13902,11 @@ class MainWindow:
             "run:map": ("Carte", "pin", self.open_map, "Carte des photos géolocalisées"),
             "run:voyages": ("Carnets de voyages", "file", self.open_voyages,
                             "Voyages par journée, textes et légendes, export en page web, ODT, DOCX ou PDF"),
+            "run:catalogues": ("Catalogues", "photos", self.open_catalogues,
+                               "Six modèles de catalogue, informations au choix, export en page web, ODT, DOCX ou PDF"),
             "run:route": ("Itinéraire de la vue", "route", lambda: self.map_of_view(route=True),
-                          "Tracer sur la carte l'itinéraire des photos affichées"),
+                          "Itinéraire des photos affichées sur la carte ; sans photo affichée : la carte par "
+                          "journées, pour choisir un jour et en faire un carnet"),
         }
 
     def _open_collections(self) -> None:
@@ -18510,6 +19417,184 @@ class MainWindow:
             out.append(ref)
         return out
 
+    # -- V4 : catalogues ------------------------------------------------------------------------
+    def open_catalogues(self) -> None:
+        w = getattr(self, "_catalogue_win", None)
+        if w is None or not w.win.winfo_exists():
+            self._catalogue_win = CatalogueWindow(self)
+        else:
+            w.win.lift()
+
+    def _photo_places(self, keys: list) -> dict:
+        """Lieux déjà nommés (cache photo_place de metadata.sqlite3) : {clé: {city, region, country}}."""
+        if not keys or not os.path.isfile(self.meta_path()):
+            return {}
+        out = {}
+        try:
+            con = self.meta_index().connect()
+            try:
+                for i in range(0, len(keys), 900):
+                    chunk = keys[i:i + 900]
+                    for r in con.execute(f"SELECT key, city, region, country FROM photo_place WHERE key IN "
+                                         f"({','.join('?' * len(chunk))})", chunk):
+                        out[r[0]] = {k: v for k, v in (("city", r[1]), ("region", r[2]), ("country", r[3])) if v}
+            finally:
+                con.close()
+        except sqlite3.Error:
+            pass
+        return out
+
+    def catalogue_items(self, photos: list) -> list[dict]:
+        """Références des photos pour un catalogue, avec les informations connues (titre, commentaire,
+        réglages, dimensions, lieu Apple, lieu GeoNames déjà calculé). Vidéos exclues. Lecture seule."""
+        photos = [p for p in photos if not p.is_video]
+        items = self.voyage_items(photos)
+        recs = self.build_records(photos, for_stats=True)
+        keys = [self.meta_key(p) for p in photos]
+        places = self._photo_places(keys)
+        for it, rec, p, mk in zip(items, recs, photos, keys):
+            stem = os.path.splitext(p.filename or "")[0]
+            title = (p.caption or "").strip()
+            if title in (stem, p.filename):
+                title = ""                       # un nom de fichier n'est pas un titre
+            info = {k: rec.get(k) for k in ("make", "model", "lens", "focal", "focal35", "aperture", "exposure", "iso",
+                                             "width", "height")}
+            info.update(title=title, comment=(p.comment or "").strip(), place=rec.get("place") or "")
+            info.update(places.get(mk, {}))
+            it["info"] = {k: v for k, v in info.items() if v not in (None, "")}
+            it["caption"] = ""                   # légende propre au catalogue : saisie par l'utilisateur
+        return items
+
+    def voyage_as_catalogue_items(self, vid: int) -> list[dict]:
+        """Photos retenues d'un voyage, avec leurs légendes ; informations complétées par l'index de la
+        source ouverte quand il les connaît."""
+        rows = self.projets.photos(vid, include_excluded=False)
+        keys = [r["key"] if self.mode == MODE_LIBRARY else path_key(r["path"] or "") for r in rows]
+        metas = self.meta_records(keys)
+        places = self._photo_places(keys)
+        out = []
+        for r, mk in zip(rows, keys):
+            m = metas.get(mk, {})
+            info = {k: m.get(k) for k in ("make", "model", "lens", "focal", "focal35", "aperture", "exposure", "iso",
+                                          "width", "height")}
+            info.update(places.get(mk, {}))
+            out.append({"scope": r["scope"], "key": r["key"], "path": r["path"], "filename": r["filename"],
+                        "size": r["size"], "ts": r["ts"], "lat": r["lat"], "lon": r["lon"], "caption": r["caption"],
+                        "info": {k: v for k, v in info.items() if v not in (None, "")}})
+        return out
+
+    def _place_of(self) -> Optional[Callable]:
+        """(lat, lon) -> (ville, région, pays) par la liste locale GeoNames, si elle est installée."""
+        if not lieuxlib.is_installed(PLACES_DIR):
+            return None
+        gaz = getattr(self, "_gazetteer", None) or lieuxlib.Gazetteer(PLACES_DIR)
+        self._gazetteer = gaz
+        return gaz.nearest
+
+    def export_catalogue(self, cid: int, fmt: str, dest: str, parent, done: Optional[Callable] = None) -> None:
+        """Génère le catalogue dans un thread. Photos copiées en taille réduite sans métadonnées ; cartes
+        depuis les tuiles en cache ; rien n'est écrit dans les sources."""
+        cat = self.projets.catalogue(cid)
+        if cat is None:
+            return
+        try:
+            mexport.check_destination(dest, self._protected_roots())
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Catalogue", str(exc), parent=parent)
+            return
+        photos = self.projets.catalogue_photos(cid, include_excluded=False)
+        if not photos:
+            messagebox.showinfo("Catalogue", "Le catalogue ne contient aucune photo retenue.", parent=parent)
+            return
+        tile_dir = os.path.join(CACHE_DIR, "tuiles")
+        pal = ds.PALETTES["light"]
+        app = self
+
+        def work(task):
+            def progress(n, total, text):
+                task.done, task.total, task.text = n, total, text
+            r = doclib.catalogue.export(cat, photos, fmt, dest, tile_dir, app._place_of(), progress, task.cancel,
+                                        colors={"accent": pal["accent_fill"], "text_color": pal["text"],
+                                                "muted": pal["muted"]})
+            return r["path"], r["prepared"], r["photos"]
+
+        def finished(res, error):
+            if error is not None:
+                messagebox.showerror("Catalogue", f"Le catalogue n'a pas pu être créé :\n{error}", parent=parent)
+                return
+            path, n_ok, n_all = res
+            miss = n_all - n_ok
+            self._set_status(f"Catalogue « {cat['name']} » créé : {safe_text(path)}"
+                             + (f" — {plural(miss, 'photo introuvable', 'photos introuvables')}" if miss else ""))
+            if done:
+                done(path)
+        TaskDialog(self, parent, "Catalogue", f"Création du catalogue « {cat['name']} »", work, finished,
+                   icon="photos")
+
+    def photos_for_map_keys(self, keys: list) -> list:
+        """Photos (objets Photo) désignées par leurs clés de métadonnées (points de la carte)."""
+        if not keys or self.photos is None:
+            return []
+        if self.mode == MODE_LIBRARY:
+            out = []
+            ks = list(dict.fromkeys(keys))
+            for i in range(0, len(ks), 5000):
+                chunk = tuple(ks[i:i + 5000])
+                out += self.photos.page(View("keys", keys=chunk), 0, len(chunk) + 10)
+            return out
+        wanted = set(keys)
+        return [p for p in self.folder.photos if path_key(p.image_path) in wanted]
+
+    def photos_in_days(self, days: set) -> list:
+        """Photos de la source prises ces jours-là (date de l'index, avec une marge ; filtrées ensuite sur la
+        date de prise de vue)."""
+        if not days or self.photos is None:
+            return []
+        t0 = time.mktime((*min(days), 0, 0, 0, 0, 0, -1)) - 86400
+        t1 = time.mktime((*max(days), 0, 0, 0, 0, 0, -1)) + 2 * 86400
+        if self.mode == MODE_LIBRARY:
+            v = View("date", start=storage.unix_to_apple(t0), end=storage.unix_to_apple(t1))
+            return self.photos.page(v, 0, self.photos.count(v) + 10)
+        a0, a1 = storage.unix_to_apple(t0), storage.unix_to_apple(t1)
+        return [p for p in self.folder.photos if p.date is not None and a0 <= p.date < a1]
+
+    def voyage_from_map(self, name: str, keys: list, days: set, with_nogps: bool, parent,
+                        in_hours: Optional[Callable] = None) -> None:
+        """V4 : voyage créé depuis l'itinéraire de la carte (photos des points, et si demandé les photos sans
+        coordonnées des mêmes jours), puis ouvert dans « Carnets de voyages »."""
+        photos = self.photos_for_map_keys(keys)
+        if with_nogps:
+            photos += self.photos_in_days(days)
+        uniq, seen = [], set()
+        for p in photos:
+            k = self._key(p)
+            if p.is_video or k in seen:
+                continue
+            seen.add(k)
+            uniq.append(p)
+        items = self.voyage_items(uniq)
+        wanted = set(keys)
+        out = [it for p, it in zip(uniq, items)
+               if self.meta_key(p) in wanted or (voyagelib.day_of(it.get("ts")) in days
+                                                 and (in_hours is None or in_hours(it.get("ts"))))]
+        if not out:
+            messagebox.showinfo("Carnet de voyage", "Aucune photo trouvée pour ces journées dans la source ouverte.",
+                                parent=parent)
+            return
+        try:
+            vid = self.projets.create(name, out)
+        except (sqlite3.Error, OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("Carnet de voyage", f"Le carnet n'a pas pu être créé :\n{exc}", parent=parent)
+            return
+        nogps = sum(1 for it in out if not voyagelib.has_gps(it))
+        self.open_voyages()
+        w = self._voyage_win
+        w.refresh_list(vid)
+        w.win.lift()
+        self._set_status(f"Carnet « {name} » créé : {plural(len(out), 'photo')}"
+                         + (f" (dont {format_count(nogps)} sans coordonnées)" if nogps else "")
+                         + ". « Exporter… » le produit en ODT, PDF ou Word.")
+
     def export_voyage(self, vid: int, fmt: str, dest: str, parent, done: Optional[Callable] = None) -> None:
         """Génère le carnet (HTML : dest est un dossier à créer ; sinon le fichier) dans un thread.
         Les photos sont copiées en taille réduite sans métadonnées ; rien n'est écrit dans les sources."""
@@ -18753,6 +19838,18 @@ class MainWindow:
             items.append((p.label, path, self.meta_key(p)))
         CompareWindow(self, items)
 
+    def map_by_days(self) -> None:
+        """V4 : toute la carte, liste rangée par journées : clic sur un jour → son itinéraire."""
+        self.open_map()
+        win = getattr(self, "_map_win", None)
+        if win is not None and win.win.winfo_exists():
+            if win.restrict or win.focus:
+                win.clear_context()
+            win.list_mode.set("jours")
+            win.rebuild()
+            self._set_status("Carte : choisissez une journée dans la liste pour voir son itinéraire, puis « Créer le "
+                             "carnet… ».")
+
     def map_points(self) -> Optional[tuple]:
         """(points, photos pas encore analysées, points venant de la base Photos) ; None si rien à montrer.
         Date d'un point : date de prise de vue EXIF, sinon date de l'index."""
@@ -18857,10 +19954,28 @@ class MainWindow:
         self._run_background(lambda: read_exif(path), done)
 
     def map_of_view(self, route: bool = False) -> None:
-        """Carte des seules photos de la vue affichée (album, événement, résultat…) ; route : avec l'itinéraire."""
+        """Carte des seules photos de la vue affichée (album, événement, résultat…) ; route : avec l'itinéraire.
+        Chronologie : la grille montre des périodes, pas des photos ; on prend celles de l'année ou du mois
+        affiché (comme « Voir les N photos »)."""
+        v = self.view
+        if route and (v.kind == "empty" or (v.kind == "timeline" and v.level == "years")):
+            self.map_by_days()
+            return
+        if v.kind == "timeline":
+            if v.level == "years":
+                what = "l'itinéraire" if route else "la carte"
+                messagebox.showinfo("Carte", "Choisissez d'abord une année ou un mois dans la chronologie : "
+                                    f"{what} portera sur les photos de cette période.", parent=self.root)
+                return
+            self.timeline_photos()
         photos = self.scope_photos("view")
+        if not photos and route:
+            self.map_by_days()
+            return
         if not photos:
-            messagebox.showinfo("Carte", "Aucune photo dans la vue affichée.", parent=self.root)
+            messagebox.showinfo("Carte", "Aucune photo dans la vue affichée. Affichez d'abord des photos : un album, "
+                                "une période de la chronologie, une collection, un résultat de recherche…",
+                                parent=self.root)
             return
         self.open_map(restrict=(f"Vue « {self.view.title or 'affichée'} »", {self.meta_key(p) for p in photos}))
         win = getattr(self, "_map_win", None)

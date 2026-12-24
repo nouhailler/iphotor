@@ -168,6 +168,23 @@ sont les coordonnées : iphotor n'invente pas de lieu.
 | *Copier les coordonnées* | Coordonnées du groupe dans le presse-papiers |
 | *Ouvrir dans OpenStreetMap…* | Ouvre le navigateur après confirmation explicite, car la position est alors envoyée au site |
 
+**Journées et carnet depuis la carte (V4).** Au-dessus de la liste de gauche, *Classer par* propose
+*Lieux* ou *Journées*. Avec *Journées*, la liste range les photos géolocalisées par année, mois et jour,
+avec les villes traversées si les noms de lieux sont installés. Un clic sur un jour trace son
+itinéraire et met ses photos dans le bandeau ; un clic sur un mois ou une année trace tous ses jours,
+et les puces J1, J2… isolent un jour. *Heures : de … à …*, dans la barre de l'itinéraire, limite
+le jour à une plage horaire (14, 14:30 ou 14h30 ; une plage peut passer minuit) : itinéraire, bandeau
+et carnet ne gardent que ces photos. **Créer le carnet…**, dans la barre de l'itinéraire, crée un
+carnet de voyage avec les jours affichés (le jour isolé, ou tous). On peut y ajouter les photos sans
+coordonnées prises ces jours-là. La fenêtre *Carnets de voyages* s'ouvre alors sur ce carnet : textes,
+légendes, puis *Exporter…* en ODT, PDF ou Word, une journée par page.
+
+**Itinéraire de la vue** (groupe CARTOGRAPHIE du panneau latéral) trace l'itinéraire des photos
+affichées dans la grille : un album, un jour, une collection, un résultat de recherche… Dans la
+chronologie, il porte sur l'année ou le mois affiché. Sans photo affichée, il ouvre la carte rangée
+par *Journées*. Seules les photos **géolocalisées** apparaissent ; leurs coordonnées viennent de
+l'analyse des métadonnées (*Outils*) ou de la bibliothèque Photos.
+
 ### Carnets de voyages (V4)
 
 *Outils › Carnets de voyages…*, ou *Carnets de voyages* dans le groupe CARTOGRAPHIE du panneau
@@ -185,7 +202,7 @@ contient que des **références** : aucune photo n'est copiée ni modifiée dans
 
 | Élément | Ce qu'on y règle |
 |---|---|
-| *Présentation du carnet* | Texte d'introduction ; cartes, noms des arrêts, réglages des photos ; 1, 2 ou 3 photos par ligne ; *Ajouter des photos…* |
+| *Présentation du carnet* | Texte d'introduction ; cartes, noms des arrêts, réglages des photos ; 1, 2 ou 3 photos par ligne, ou **1 photo par page** (centrée, marges réduites, copie plus nette) ; *Ajouter des photos…* |
 | Une journée | Titre facultatif et récit (une ligne vide sépare deux paragraphes) ; *Voir ces photos dans la grille* |
 | Une photo | Légende du carnet ; *Écarter cette photo du carnet* ; *Plus tôt / Plus tard* (ordre dans la journée) ; *Retirer du voyage* |
 
@@ -212,6 +229,60 @@ métadonnées** : ni EXIF ni coordonnées GPS. Les cartes du carnet sont compos�
 des tuiles **déjà en cache** : rien n'est téléchargé pendant l'export. Une zone jamais affichée
 dans la carte d'iphotor apparaît en fond uni, avec une note dans le carnet. L'attribution
 « © les contributeurs d'OpenStreetMap » figure sur les cartes et dans le pied du carnet.
+
+### Catalogues (V4)
+
+*Outils › Catalogues…*, ou *Catalogues* dans le groupe PUBLICATION du panneau latéral. Un catalogue
+présente une sélection de photos sous forme de document. Il ne contient que des **références** :
+aucune photo n'est copiée ni modifiée dans les sources.
+
+*Nouveau catalogue…* part de l'une de ces sources :
+- **la sélection** ;
+- **la vue affichée** : collection, album, période ou jour de la chronologie, recherche par pays,
+  photos d'un itinéraire de la carte… ;
+- **un voyage** des carnets de voyages, avec ses légendes.
+
+On y choisit aussi l'un des six modèles :
+
+| Modèle | Présentation |
+|---|---|
+| Classique | Grille de photos avec légendes et dates |
+| Éditorial | Grandes photos, titre au-dessus, texte dessous, mise en page aérée |
+| Chronologique | Une partie par année, puis mois et jours |
+| Géographique | Une partie par pays, puis régions et villes ; « Lieu inconnu » pour le reste |
+| Voyage | Une étape par journée, arrêts, cartes des étapes |
+| Technique | Une fiche par photo : la photo et ses informations EXIF détaillées |
+
+**Photos** (colonne du milieu). La liste suit l'ordre du document :
+- *↑ ↓* (ou Alt+↑ / Alt+↓), *Début*, *Fin* et *Trier* changent l'ordre ;
+- *Écarter / reprendre* (ou Suppr) retire une photo du document en la gardant dans le catalogue ;
+- *Retirer…* l'enlève du catalogue.
+
+Plusieurs photos peuvent être sélectionnées à la fois.
+
+**Onglet *Mise en page*** :
+- modèle ;
+- titre, sous-titre, introduction et pied de page (répété en bas de chaque page) ;
+- nombre de colonnes et taille des vignettes ;
+- portrait ou paysage ;
+- page de couverture ;
+- numérotation des photos et des pages.
+
+Changer de modèle reprend ses colonnes, sa taille de vignettes et ses informations. Les textes,
+l'orientation et la couverture sont conservés.
+
+**Onglet *Informations*** : les informations affichées pour chaque photo, parmi titre, légende, date et
+heure, lieu, pays et ville, appareil, objectif, focale, ouverture, vitesse, ISO, dimensions et nom du
+fichier. Une information inconnue n'est **jamais inventée** : elle est omise, ou marquée « non
+renseigné » dans les fiches du modèle Technique.
+
+**Onglet *Photo*** : aperçu, informations connues, **légende propre au catalogue** (gardée par iphotor,
+jamais écrite dans la photo) et *Utiliser comme couverture*.
+
+**Aperçu** produit le document tel qu'il sera exporté, dans un dossier temporaire : le PDF si
+LibreOffice est installé, sinon la page web. **Exporter…** propose les mêmes formats que les
+carnets : page web autonome, ODT, DOCX et PDF. Les photos y sont des copies réduites, sans
+métadonnées.
 
 ## 7. Comparaison
 

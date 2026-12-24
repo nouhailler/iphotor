@@ -13,6 +13,14 @@ from .modele import Block, Document, Image, Section
 from ..tiles import ATTRIBUTION
 
 
+PER_PAGE = -1       # valeur de l'option per_row : une photo par page
+
+
+def photo_size_px(per_row: int) -> int:
+    """Grand côté des copies réduites : plus grand quand la photo occupe plus de place."""
+    return 2600 if per_row == PER_PAGE else 2000 if per_row == 1 else 1400
+
+
 def photo_caption(p: dict) -> str:
     if p.get("caption"):
         return p["caption"]
@@ -29,6 +37,7 @@ def build(v: dict, days: list, prepared: dict, maps: Optional[dict] = None,
     maps = maps or {}
     s = voy.summary(days)
     per_row = int(opts.get("per_row", 2) or 2)
+    one_page = per_row == PER_PAGE           # V4 : une photo par page
     with_exif = bool(opts.get("exif"))
     with_maps = bool(opts.get("maps", True))
     with_stops = bool(opts.get("stops", True))
@@ -108,7 +117,8 @@ def build(v: dict, days: list, prepared: dict, maps: Optional[dict] = None,
         if stops:
             blocks.append(Block("note", text="Arrêts : " + " → ".join(stops)))
         if imgs:
-            blocks.append(Block("photos", images=imgs, per_row=per_row))
+            blocks.append(Block("photos", images=imgs, per_row=1 if one_page else per_row,
+                                style="page" if one_page else ""))
         missing = len(d["photos"]) - len(imgs)
         if missing:
             blocks.append(Block("note", text=f"{missing} photo{'s' if missing > 1 else ''} introuvable"
@@ -131,57 +141,23 @@ def export(v: dict, days: list, fmt: str, dest: str, tile_dir: str = "",
     """Crée le carnet au format fmt (html | odt | docx | pdf) dans dest (HTML : dossier à créer ; sinon le
     fichier). Photos ouvertes en lecture seule et copiées en taille réduite sans métadonnées ; cartes
     composées à partir des seules tuiles en cache. Renvoie {"path", "photos", "prepared", "maps"}."""
-    import shutil
-    import tempfile
-    from .. import cartefixe
-    from . import docx as docx_w, html as html_w, images, odt as odt_w, pdf as pdf_w
-
-    def step(done: int, total: int, text: str) -> None:
-        if cancel is not None and cancel.is_set():
-            raise RuntimeError("Export annulé.")
-        if progress:
-            progress(done, total, text)
+    from .sortie import Travail
     opts = v.get("options") or {}
-    colors = colors or {}
-    work = tempfile.mkdtemp(prefix="iphotor-carnet-")
-    try:
+    with Travail(progress, cancel, "iphotor-carnet-") as t:
         photos = [p for d in days for p in d["photos"]]
-        total = len(photos) + 2
-        prepared = {}
-        max_px = 1400 if int(opts.get("per_row", 2) or 2) > 1 else 2000
-        for i, p in enumerate(photos):
-            step(i, total, f"Préparation des photos : {i + 1} / {len(photos)}")
-            out = os.path.join(work, "photos", f"{i:05d}.jpg")
-            wh = images.prepare(p.get("path") or "", out, max_px)
-            if wh:
-                prepared[(p["scope"], p["key"])] = (out, wh[0], wh[1])
+        t.total = len(photos) + 2
+        prepared = t.prepare_photos(photos, photo_size_px(int(opts.get("per_row", 2) or 2)))
         maps = {}
         if opts.get("maps", True) and tile_dir is not None:
-            step(len(photos), total, "Cartes (tuiles déjà en cache, aucun téléchargement)…")
+            t.step(len(photos), "Cartes (tuiles déjà en cache, aucun téléchargement)…")
             seq = [[(p["lat"], p["lon"]) for p in sorted(d["photos"], key=lambda q: q.get("ts") or 0)
                     if voy.has_gps(p)] for d in days]
             jobs = [("all", seq, (1800, 1100))] + [(d["iso"], [s], (1700, 680)) for d, s in zip(days, seq)
                                                    if d["iso"] and s]
             for key, pts, size in jobs:
-                r = cartefixe.render(pts, tile_dir, size, scale=1.6)
-                if r is not None:
-                    path = os.path.join(work, "cartes", f"{key}.png")
-                    w, h = cartefixe.save(r, path)
-                    maps[key] = {"path": path, "w": w, "h": h, "tiles": r["tiles"], "missing": r["missing"]}
-        doc = build(v, days, prepared, maps, place_of, **colors)
-        step(total - 1, total, "Écriture du document…")
-        if fmt == "html":
-            os.makedirs(dest, exist_ok=False)
-            result = html_w.write(doc, dest)
-        elif fmt == "odt":
-            result = odt_w.write(doc, dest)
-        elif fmt == "docx":
-            result = docx_w.write(doc, dest)
-        elif fmt == "pdf":
-            step(total - 1, total, "Conversion en PDF par LibreOffice…")
-            result = pdf_w.convert(odt_w.write(doc, os.path.join(work, "carnet.odt")), dest)
-        else:
-            raise ValueError(f"Format inconnu : {fmt}")
+                m = t.map(key, pts, tile_dir, size)
+                if m is not None:
+                    maps[key] = m
+        doc = build(v, days, prepared, maps, place_of, **(colors or {}))
+        result = t.write(doc, fmt, dest)
         return {"path": result, "photos": len(photos), "prepared": len(prepared), "maps": maps}
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
