@@ -39,11 +39,22 @@ SIGNATURE, DINO = "signature", "dinov2"
 MODELS = (SIGNATURE, DINO)
 MODEL_LABELS = {SIGNATURE: "Empreinte visuelle (intégrée)", DINO: "DINOv2 (modèle local, facultatif)"}
 
-# Modèle DINOv2 : facebook/dinov2-small (Apache 2.0), poids ONNX quantifiés int8 publiés par onnx-community
-DINO_URL = "https://huggingface.co/onnx-community/dinov2-small/resolve/main/onnx/model_int8.onnx"
-DINO_SHA256 = "dfce54a839b491f395c516350ebb4a78f947e9170a6beac0f2bc5638e0f09d61"
+# Modèle DINOv2 : facebook/dinov2-small (Apache 2.0), poids ONNX quantifiés publiés par onnx-community.
+# Deux variantes de 24 Mo : int8 (la plus précise, préférée) et uint8. V4 (étape 7) : onnxruntime 1.21
+# (paquet Debian 13) ne sait pas exécuter l'int8 (ConvInteger sur poids int8) ; il exécute l'uint8.
+# Les vecteurs des deux variantes diffèrent un peu (cosinus médian 0,98) : chacune a sa clé d'index.
+_HF = "https://huggingface.co/onnx-community/dinov2-small/resolve/main/onnx/"
 DINO_SIZE = 24446700
-DINO_FILE = "dinov2-small-int8.onnx"
+DINO_VARIANTS = {   # variante : (fichier local, adresse, SHA-256, clé d'index des vecteurs)
+    "int8": ("dinov2-small-int8.onnx", _HF + "model_int8.onnx",
+             "dfce54a839b491f395c516350ebb4a78f947e9170a6beac0f2bc5638e0f09d61", "dinov2"),
+    "uint8": ("dinov2-small-uint8.onnx", _HF + "model_uint8.onnx",
+              "c179f8f7f592449c4c1bca4cd124a7538021428c5ffb89afde9503935b197efb", "dinov2-u8"),
+}
+DINO_ORDER = ("int8", "uint8")
+DINO_URL = DINO_VARIANTS["int8"][1]
+DINO_SHA256 = DINO_VARIANTS["int8"][2]
+DINO_FILE = DINO_VARIANTS["int8"][0]
 DINO_LICENSE = ("DINOv2 ViT-S/14 — Meta AI, licence Apache 2.0 (facebook/dinov2-small) ; conversion ONNX "
                 "onnx-community/dinov2-small.")
 DINO_SIZE_LABEL = "24 Mo"
@@ -72,25 +83,98 @@ def onnx_available() -> tuple[bool, str]:
     return True, f"onnxruntime {getattr(onnxruntime, '__version__', '')}, numpy {np.__version__}"
 
 
-def model_path(model_dir: str) -> str:
-    return os.path.join(model_dir, DINO_FILE)
+def model_path(model_dir: str, variant: str = "") -> str:
+    """Chemin du modèle : la variante demandée, sinon celle qui fonctionne ici, sinon l'int8."""
+    variant = variant or usable_variant(model_dir) or "int8"
+    return os.path.join(model_dir, DINO_VARIANTS[variant][0])
+
+
+def installed_variants(model_dir: str) -> list:
+    out = []
+    for v in DINO_ORDER:
+        p = os.path.join(model_dir, DINO_VARIANTS[v][0])
+        if os.path.isfile(p) and os.path.getsize(p) == DINO_SIZE:
+            out.append(v)
+    return out
 
 
 def model_installed(model_dir: str) -> bool:
-    p = model_path(model_dir)
-    return os.path.isfile(p) and os.path.getsize(p) == DINO_SIZE
+    """Un fichier de modèle est présent (il peut ne pas fonctionner avec cet onnxruntime : model_ready)."""
+    return bool(installed_variants(model_dir))
+
+
+_USABLE: dict = {}
+
+
+def _session_ok(path: str) -> bool:
+    """La session onnxruntime s'ouvre-t-elle sur ce fichier ? (opérations prises en charge par cette version)"""
+    try:
+        import onnxruntime as ort
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 1
+        ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])
+        return True
+    except Exception:
+        return False
+
+
+def usable_variant(model_dir: str) -> str:
+    """Première variante installée qui s'exécute avec l'onnxruntime présent ('' si aucune).
+    Le résultat est gardé tant que les fichiers ne changent pas (ouvrir une session prend ~0,3 s)."""
+    if not model_dir:
+        return ""
+    found = installed_variants(model_dir)
+    stamp = (model_dir, tuple((v, os.path.getmtime(os.path.join(model_dir, DINO_VARIANTS[v][0]))) for v in found))
+    if stamp not in _USABLE:
+        ok = ""
+        if found and onnx_available()[0]:
+            for v in found:
+                if _session_ok(os.path.join(model_dir, DINO_VARIANTS[v][0])):
+                    ok = v
+                    break
+        _USABLE[stamp] = ok
+    return _USABLE[stamp]
+
+
+def model_ready(model_dir: str) -> bool:
+    return bool(usable_variant(model_dir))
+
+
+def index_key(model: str, model_dir: str = "") -> str:
+    """Nom sous lequel les vecteurs sont rangés dans l'index : 'signature', 'dinov2' (int8) ou 'dinov2-u8'."""
+    if model != DINO:
+        return model
+    return DINO_VARIANTS[usable_variant(model_dir) or "int8"][3]
 
 
 def install_model(model_dir: str, user_agent: str, progress: Optional[Callable[[int, int, str], None]] = None,
                   cancel: Optional[threading.Event] = None) -> str:
-    """Télécharge le modèle DINOv2 (seul échange réseau de la recherche visuelle, sur demande explicite),
-    vérifie sa taille et son empreinte SHA-256, puis l'installe. Aucune photo n'est envoyée."""
+    """Installe le modèle DINOv2 (seul échange réseau de la recherche visuelle, sur demande explicite).
+    Essaie l'int8, puis l'uint8 si cet onnxruntime ne sait pas exécuter l'int8 ; chaque fichier est
+    vérifié (taille, SHA-256) ; un fichier qui ne s'exécute pas est retiré. Aucune photo n'est envoyée."""
+    can_test = onnx_available()[0]
+    last = None
+    for variant in DINO_ORDER:
+        path = os.path.join(model_dir, DINO_VARIANTS[variant][0])
+        if variant not in installed_variants(model_dir):
+            _download(model_dir, variant, user_agent, progress, cancel)
+        if not can_test or _session_ok(path):
+            _USABLE.clear()
+            return path
+        os.remove(path)
+        last = variant
+    _USABLE.clear()
+    raise RuntimeError(f"aucune variante du modèle ne s'exécute avec cet onnxruntime (dernière essayée : {last})")
+
+
+def _download(model_dir: str, variant: str, user_agent: str, progress, cancel) -> str:
+    fname, url, sha, _key = DINO_VARIANTS[variant]
     os.makedirs(model_dir, exist_ok=True)
-    dest = model_path(model_dir)
+    dest = os.path.join(model_dir, fname)
     tmp = dest + ".part"
     h = hashlib.sha256()
     done = 0
-    req = urllib.request.Request(DINO_URL, headers={"User-Agent": user_agent})
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent})
     try:
         with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as out:
             while True:
@@ -103,8 +187,9 @@ def install_model(model_dir: str, user_agent: str, progress: Optional[Callable[[
                 h.update(chunk)
                 done += len(chunk)
                 if progress:
-                    progress(done, DINO_SIZE, f"Téléchargement du modèle : {done / 1e6:.1f} / {DINO_SIZE / 1e6:.1f} Mo")
-        if done != DINO_SIZE or h.hexdigest() != DINO_SHA256:
+                    progress(done, DINO_SIZE, f"Téléchargement du modèle ({variant}) : "
+                                              f"{done / 1e6:.1f} / {DINO_SIZE / 1e6:.1f} Mo")
+        if done != DINO_SIZE or h.hexdigest() != sha:
             raise ValueError("le fichier téléchargé ne correspond pas au modèle attendu (empreinte SHA-256)")
         os.replace(tmp, dest)
     finally:
@@ -194,7 +279,14 @@ class Dino:
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads or max(1, min(4, (os.cpu_count() or 2) // 2))
         opts.inter_op_num_threads = 1
-        self.session = ort.InferenceSession(model_path(model_dir), opts, providers=["CPUExecutionProvider"])
+        self.variant = usable_variant(model_dir)
+        if not self.variant:
+            raise RuntimeError("le modèle DINOv2 installé ne s'exécute pas avec cet onnxruntime "
+                               "(retéléchargez-le : la variante compatible sera choisie)"
+                               if model_installed(model_dir) else "modèle DINOv2 non installé")
+        self.key = DINO_VARIANTS[self.variant][3]
+        self.session = ort.InferenceSession(model_path(model_dir, self.variant), opts,
+                                            providers=["CPUExecutionProvider"])
 
     def embed(self, img) -> list:
         np = self.np
@@ -220,6 +312,7 @@ class Embedder:
     def __init__(self, model: str, model_dir: str = ""):
         self.model = model
         self.dino = Dino(model_dir) if model == DINO else None
+        self.key = self.dino.key if self.dino is not None else model     # clé des vecteurs dans l'index
 
     def __call__(self, img) -> list:
         if Image is None:
@@ -442,7 +535,7 @@ def search(query: list, names: list, vectors, k: int = 24, exclude: Iterable[str
 
 
 # Au-delà de ce seuil (cosinus), deux images sont la même photo, à un recadrage ou une compression près.
-IDENTICAL = {SIGNATURE: 0.985, DINO: 0.97}
+IDENTICAL = {SIGNATURE: 0.985, DINO: 0.97, "dinov2-u8": 0.97}
 
 
 def similarity(score: float, model: str, baseline: float = 0.0) -> tuple[int, str]:

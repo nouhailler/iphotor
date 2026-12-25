@@ -83,12 +83,12 @@ Seuls ces trois échanges réseau existent, et chacun est désactivable ou se fa
 
 `packaging/build_windows.py` écrit `LICENSE.txt` et `LICENCES-TIERS.txt` dans l'archive. numpy, onnxruntime et LibreOffice ne sont **pas** embarqués : sous Windows, la recherche visuelle propose l'empreinte intégrée seulement.
 
-L'archive n'est toujours pas construite : la CI du 24/12 s'est arrêtée sur les tests d'interface (délai de 40 minutes dépassé), avant la fabrication. Aucune archive n'est annoncée.
+L'archive n'est toujours pas construite. Les CI des 24 et 25/12 se sont bloquées sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7), avant la fabrication. Depuis l'étape 7, la CI fabrique l'exécutable avant les tests d'interface ; elle n'a pas encore tourné. Aucune archive n'est annoncée.
 
-## 5. Points ouverts
+## 5. Points vérifiés à l'étape 7 (25/12/2026)
 
-- **onnxruntime de Debian (1.21)** : DINOv2 a été mesuré avec onnxruntime 1.24.3, installé par pip dans `~/.local` sur le poste de l'auteur, qui masque le paquet Debian. Le paquet `python3-onnxruntime` 1.21 est installé depuis le 25/12, mais le modèle n'a pas encore été chargé avec lui. À vérifier à l'étape 7 avec `python3 -s`.
-- **Pillow** : sur le poste de l'auteur, Python charge Pillow 12.2 installé par pip dans `/usr/local`, alors que le paquet Debian fournit la 11.1. Les essais de l'étape 7 doivent aussi couvrir Pillow 11.1. Le code évite déjà l'interface retirée par Pillow 12 (`_pixels` dans `visuel.py`).
+- **onnxruntime de Debian (1.21)** : le modèle DINOv2 **int8** ne s'y ouvre pas (`NOT_IMPLEMENTED : ConvInteger(10)`). iphotor utilise alors automatiquement la variante **uint8** du même modèle (`model_uint8.onnx`, même dépôt onnx-community, Apache 2.0, 24 446 700 octets, SHA-256 `c179f8f7f592449c4c1bca4cd124a7538021428c5ffb89afde9503935b197efb`). Elle tourne à 42 ms par image avec 1.21, et à 39 ms avec 1.24.3. Ses vecteurs diffèrent un peu de ceux de l'int8 (cosinus médian 0,984), d'où un index séparé (`dinov2-u8`). L'int8 reste préférée quand elle fonctionne. Défaut du paquet Debian, sans effet : environ 570 lignes « Schema error » sur la sortie d'erreur à chaque ouverture du modèle.
+- **Pillow 11.1 de Debian** : `python3 -s` n'écarte pas Pillow 12.2, installé dans `/usr/local`. Pour la pile Debian pure, il faut `python3 -S` avec `PYTHONPATH=/usr/lib/python3/dist-packages` : Pillow 11.1.0, numpy 2.2.4, onnxruntime 1.21. Les 9 suites sans interface y réussissent, DINOv2 compris. Les suites d'interface n'ont pas été relancées sur cette pile.
 
 ## Sources
 

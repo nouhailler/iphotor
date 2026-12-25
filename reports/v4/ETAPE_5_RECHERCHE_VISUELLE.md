@@ -160,6 +160,12 @@ Trois vérifications :
   - la pertinence de DINOv2, testée seulement si le modèle est présent (`IPHOTOR_VISUEL_MODELES`).
 - **Résultats** : `test_visuel` OK, 12 tests, dont DINOv2 avec le modèle présent ; sans le modèle, 11 OK et 1 test sauté. `test_design` et `test_lib` OK.
 
+## 8 bis. Ajout de l'étape 7 : variante uint8 pour l'onnxruntime de Debian
+
+Le modèle int8 décrit ici ne s'ouvre pas avec `python3-onnxruntime` 1.21 de Debian (`ConvInteger(10)` non implémenté). Depuis l'étape 7, `visuel.py` connaît deux variantes du même modèle : int8 (préférée) et uint8 (secours, SHA-256 vérifiée, index `dinov2-u8` séparé). Le détail est dans `ANOMALIES_RESTANTES.md` (A28) et dans `DEPENDANCES_ET_LICENCES.md` § 5. Les mesures de ce rapport sont celles de l'int8, avec onnxruntime 1.24.3.
+
+**Retour de l'auteur (25/12)** : sur sa photothèque de 83 000 photos, l'empreinte intégrée lui paraît « très très approximative ». Il indexe avec DINOv2 pour comparer.
+
 ## 9. Reste à faire, limites
 - **Interface** : à essayer avec le paquet. J'ai seulement piloté la page par script, sans regarder l'écran (la capture d'image est refusée sous Wayland). Points à vérifier :
   - la disposition de la page, en thème clair et en thème sombre ;

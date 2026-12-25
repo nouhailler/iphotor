@@ -74,15 +74,15 @@ def measure(folder: str, model: str) -> dict:
     t_load = time.time() - t_load
     items = [visuel.Item(os.path.basename(p), p) for p in paths]
     c0, w0 = time.process_time(), time.time()
-    stats = visuel.build(idx, items, model, emb, load_image)
+    stats = visuel.build(idx, items, emb.key, emb, load_image)
     cpu, wall = time.process_time() - c0, time.time() - w0
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # seconde passe : tout est réutilisé (rien n'est relu)
     w1 = time.time()
-    again = visuel.build(idx, items, model, emb, load_image)
+    again = visuel.build(idx, items, emb.key, emb, load_image)
     reuse = time.time() - w1
-    names, vecs = idx.load(model)
-    q = list(idx.vector(names[0], model))
+    names, vecs = idx.load(emb.key)
+    q = list(idx.vector(names[0], emb.key))
     t = time.time()
     for _ in range(20):
         visuel.search(q, names, vecs, 24, model=model)

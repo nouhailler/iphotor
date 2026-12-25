@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-3978D5"></a>
+  <a href="../../releases"><img alt="Version 4.0.0" src="https://img.shields.io/badge/version-4.0.0-3978D5"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2E7D32"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
@@ -17,7 +17,7 @@
   <img alt="Interface Tkinter" src="https://img.shields.io/badge/interface-Tkinter%20%2F%20ttk-555555">
   <img alt="Lecture seule" src="https://img.shields.io/badge/biblioth%C3%A8que-lecture%20seule-2E7D32">
   <img alt="Hors ligne" src="https://img.shields.io/badge/r%C3%A9seau-aucun-2E7D32">
-  <img alt="V4 en cours : étape 6 sur 7" src="https://img.shields.io/badge/V4-en%20cours%20%C2%B7%20%C3%A9tape%206%2F7-E8A33D">
+  <img alt="V4 « espaces photographiques »" src="https://img.shields.io/badge/V4-espaces%20photographiques-2E7D32">
 </p>
 
 <p align="center">
@@ -37,21 +37,22 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 📋 **Partage** : les photos peuvent être copiées dans le presse-papiers ou vers un dossier.
 - ⭐ **Organisation** : favoris, tags et notes personnelles, sans toucher aux photos.
 - 🔎 **Analyse** : recherche avancée, chronologie, doublons, statistiques, carte et EXIF.
-- 🧳 **Publication** *(V4, en cours)* : carnets de voyages et catalogues exportés en HTML, ODT, Word
+- 🧳 **Publication** *(V4)* : carnets de voyages et catalogues exportés en HTML, ODT, Word
   et PDF, toujours dans de nouveaux fichiers.
-- 🖼 **Recherche visuelle locale** *(V4, en cours)* : retrouver les photos qui se ressemblent, sans
+- 🖼 **Recherche visuelle locale** *(V4)* : retrouver les photos qui se ressemblent, sans
   rien envoyer.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
 > [!NOTE]
-> Version actuelle : **3.0.0** (V3 « Photo Library Studio »). Les nouveautés en détail sont dans le
+> Version actuelle : **4.0.0** (V4 « espaces photographiques »). Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
 >
-> La **V4 « espaces photographiques »** est en développement : étapes 0 à 6 faites sur 7, non
-> publiée. Voir [🚧 V4](#v4) ci-dessous et le suivi dans [reports/v4/](reports/v4/).
+> La **V4 « espaces photographiques »** est terminée : 7 étapes, toutes les suites de tests réussies
+> le 25/12/2026, rapport final dans [reports/v4/RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md).
+> Tant que la release **v4.0.0** n'est pas en ligne, la dernière release publiée reste la 3.0.0.
 
 ## 📑 Sommaire
 
@@ -77,13 +78,15 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 <a id="v4"></a>
 
-### 🚧 V4 « espaces photographiques » — en cours, non publiée
+### 🧭 Version 4.0 — espaces photographiques
 
-> [!WARNING]
-> Développement en cours : les étapes 0 à 6 sont faites sur 7. Les étapes 1 à 4 ont été validées par
-> l'auteur sur des paquets d'essai `3.0.0+v4etapeN` ; l'étape 5 est en cours d'essai et l'étape 6
-> attend sa validation. La version
-> publiée reste la **3.0.0** ; la V4 sortira en **4.0.0** après l'audit final (étape 7).
+> [!NOTE]
+> Étapes 1 à 5 essayées par l'auteur sur des paquets d'essai `3.0.0+v4etapeN`, étape 6 (licence et
+> documentation) commitée avec son accord, puis un audit
+> final (étape 7) : 120 tests unitaires et 250 contrôles d'interface réussis, 156 captures réelles,
+> exemples de documents exportés. Ce qui reste partiel ou limité est écrit noir sur blanc dans
+> [reports/v4/RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) et
+> [ANOMALIES_RESTANTES.md](reports/v4/ANOMALIES_RESTANTES.md).
 
 | | Espace | Où le trouver | État |
 |---|---|---|---|
@@ -93,9 +96,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 | 🧳 | **Carnets de voyages** : journées, arrêts, distances, récits, légendes, cartes figées tirées du cache ; export HTML, ODT, Word, PDF ; « 1 photo par page » centrée | *Outils › Carnets de voyages…*, groupe CARTOGRAPHIE | ✅ étape 3 |
 | 🗺 | **Carte par journées** : année › mois › jour, itinéraire d'une journée, **plage horaire**, *Créer le carnet…* directement depuis la carte | carte › *Classer par : Journées* | ✅ étape 4 |
 | 📚 | **Catalogues** : 6 modèles (classique, éditorial, chronologique, géographique, voyage, technique), 13 champs au choix, couverture, numérotation, aperçu fidèle | *Outils › Catalogues…*, groupe PUBLICATION | ✅ étape 4 |
-| 🖼 | **Recherche visuelle locale** : photos ressemblantes depuis une photo ou une image du disque ; empreinte intégrée, ou DINOv2 facultatif (numpy + onnxruntime, modèle de 24 Mo téléchargé une fois) ; index séparé, reprenable | *Outils › Recherche visuelle…*, groupe ANALYSE, clic droit › *Photos ressemblantes…* | 🧪 étape 5 : en cours d'essai par l'auteur |
-| 📜 | **Licence MIT** ([LICENSE](LICENSE)), guide complété (2.6 à 2.17, V3, V4), dépendances et licences, installation Debian et Windows | [📜 14. Licence](#licence), *Aide › À propos* | 🧪 étape 6 : faite, à valider (captures reportées à l'étape 7) |
-| ✅ | **Audit final** : toutes les suites de tests (Linux et Windows), rapports finaux, version 4.0.0 | — | ⏳ étape 7 |
+| 🖼 | **Recherche visuelle locale** : photos ressemblantes depuis une photo ou une image du disque ; empreinte intégrée, ou DINOv2 facultatif (numpy + onnxruntime, modèle de 24 Mo téléchargé une fois) ; index séparé, reprenable ; avec l'onnxruntime de Debian, la variante uint8 du modèle est choisie automatiquement | *Outils › Recherche visuelle…*, groupe ANALYSE, clic droit › *Photos ressemblantes…* | ✅ étape 5 ⚠ l'empreinte intégrée reste approximative sur de vraies photos ; DINOv2, qui reconnaît le contenu, est en cours d'essai sur une vraie photothèque |
+| 📜 | **Licence MIT** ([LICENSE](LICENSE)), guide complété (2.6 à 2.17, V3, V4), dépendances et licences, installation Debian et Windows | [📜 14. Licence](#licence), *Aide › À propos* | ✅ étape 6 |
+| ✅ | **Audit final** : toutes les suites de tests, nouvelle suite d'interface V4, CI Windows débloquée, captures réelles avant / après, exemples exportés, rapports finaux | [reports/v4/](reports/v4/) | ✅ étape 7 |
 
 > [!IMPORTANT]
 > Mêmes garanties qu'avant : aucune écriture dans les photothèques, les dossiers explorés, les
@@ -316,10 +319,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 
 #### Option A : paquet .deb (recommandé)
 
-Téléchargez `iphotor_3.0.0_all.deb` depuis la [page des releases](../../releases), puis :
+Téléchargez `iphotor_4.0.0_all.deb` depuis la [page des releases](../../releases), puis :
 
 ```bash
-sudo apt install ./iphotor_3.0.0_all.deb
+sudo apt install ./iphotor_4.0.0_all.deb
 ```
 
 `apt` installe automatiquement les dépendances. L'application apparaît dans le menu
@@ -904,17 +907,14 @@ Les tests travaillent dans un dossier temporaire, sur une photothèque de démon
 nécessitent un affichage. Résultats et performances mesurées :
 [docs/rapport-tests.md](docs/rapport-tests.md).
 
-> [!CAUTION]
-> État au 24 décembre 2026 (3.0.0) : les tests sans interface réussissent tous. Les tests
-> d'interface périmés (barre d'outils, albums Photos 5+, statistiques, pagination) ont été réparés
-> sans retirer de vérification, mais les suites d'interface n'ont pas été relancées depuis ; l'auteur
-> a essayé l'interface sur les paquets d'essai. Les fonctions 2.7 à 2.17 n'ont pas encore de tests.
-> Détail dans [reports/v3/RAPPORT_TESTS.md](reports/v3/RAPPORT_TESTS.md).
->
-> **V4** : les tests sans interface de chaque étape réussissent (`test_v4`, `test_carnets`,
-> `test_catalogues`, `test_visuel`, `test_design`, `test_lib`). Comme décidé avec l'auteur, toutes les
-> suites d'interface (et la CI Windows) se feront à l'étape 7 ; en attendant, l'auteur essaie chaque
-> étape avec un paquet d'essai.
+> [!NOTE]
+> État au 25 décembre 2026 (4.0.0), sous Debian 13 : `tests/run_tests.sh` réussit en entier
+> (294 s) — 120 tests unitaires et 250 contrôles d'interface (`regression_gui` 49/49,
+> `test_gui_v2` 67/67, `test_gui_21` 44/44, `test_accueil` 36/36, `test_gui_v4` 42/42,
+> fermetures 12/12), index cohérent. Les suites sans interface réussissent aussi avec les seuls
+> paquets Debian (Pillow 11.1, onnxruntime 1.21). Détail et performances jusqu'à 100 000 photos :
+> [reports/v4/TESTS_FINAL.md](reports/v4/TESTS_FINAL.md). Les fonctions 2.7 à 2.17 n'ont toujours
+> pas de tests dédiés.
 
 <a id="video"></a>
 
@@ -946,7 +946,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian 3.0.0 | ✅ publié dans la [release v3.0.0](../../releases) |
+| 🐧 Paquet Debian | ✅ 3.0.0 publié dans la [release v3.0.0](../../releases) ; 4.0.0 : à publier après validation de l'auteur |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -967,12 +967,12 @@ python3 video/capture/capturer.py
 | 🧠 V4 étape 2 : collections intelligentes, explorateur EXIF | ✅ validée par l'auteur (paquet d'essai) |
 | 🧳 V4 étape 3 : carnets de voyages, documents | ✅ validée par l'auteur (paquet d'essai) |
 | 📚 V4 étape 4 : catalogues, carte par journées, plage horaire, 1 photo par page | ✅ validée par l'auteur (paquets `v4etape4` à `v4etape4d`) |
-| 🖼 V4 étape 5 : recherche visuelle locale | 🧪 paquet `3.0.0+v4etape5` installé par l'auteur, **essai en cours** |
-| 📜 V4 étape 6 : licence MIT, documentation | 🧪 faite le 25/12, à valider ; captures reportées à l'étape 7 |
-| ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ⏳ à faire |
-| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 25/12/2026 (V4, étape 6) ; guide complété (2.6 à 2.17, V3, V4) ; captures à refaire à l'étape 7 |
-| 🧪 Suite de tests | ⚠ tests sans interface réussis ; tests d'interface réparés, à relancer ; tests 2.7 à 2.17 à écrire |
-| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4 ; la CI du 24/12 a réussi les tests unitaires mais s'est arrêtée sur les tests d'interface (40 min), avant la fabrication ; aucune archive annoncée |
+| 🖼 V4 étape 5 : recherche visuelle locale | ✅ essayée par l'auteur (83 000 photos) : empreinte intégrée jugée très approximative ; DINOv2 en cours d'indexation |
+| 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
+| ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
+| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 25/12/2026 (4.0.0) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
+| 🧪 Suite de tests | ✅ toutes les suites réussies le 25/12 sous Debian 13, nouvelle suite `test_gui_v4` ; ⚠ tests 2.7 à 2.17 à écrire |
+| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Non encore exécutée : aucune archive annoncée |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 
 La liste complète et détaillée des prochaines étapes est dans

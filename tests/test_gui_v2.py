@@ -164,7 +164,7 @@ def run_all(h: Harness) -> None:
         e.insert(0, "Photos RAW ou GPS")
         h.button(w, "Créer").invoke()
     dlg.load({"match": "any", "rules": [{"field": "gps", "op": "yes"}, {"field": "iso", "op": "ge", "value": "800"}]})
-    h.on_modal("Album intelligent", smart_it)
+    h.on_modal("Collection intelligente", smart_it)     # V4 : « Albums intelligents » → « Collections intelligentes »
     dlg.create_smart()
     h.wait(0.3)
     smart = app.collections.albums("smart")

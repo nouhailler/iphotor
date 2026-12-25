@@ -188,6 +188,39 @@ class Reseau(Base):
         self.assertFalse(visuel.model_installed(d))
         self.assertEqual(os.listdir(d), [])
 
+    def test_variante_compatible(self):
+        """V4 (étape 7) : si cet onnxruntime n'exécute pas l'int8 (cas d'onnxruntime 1.21 de Debian 13),
+        l'installation retire l'int8 et garde l'uint8 ; ses vecteurs ont leur propre clé d'index."""
+        d = os.path.join(self.tmp, "modeles-var")
+        fetched = []
+
+        def fake_download(model_dir, variant, ua, progress, cancel):
+            fetched.append(variant)
+            os.makedirs(model_dir, exist_ok=True)
+            with open(os.path.join(model_dir, visuel.DINO_VARIANTS[variant][0]), "wb") as fh:
+                fh.write(b"\0" * visuel.DINO_SIZE)
+
+        def fake_ok(path):
+            return path.endswith(visuel.DINO_VARIANTS["uint8"][0])
+        with mock.patch.object(visuel, "_download", fake_download), \
+                mock.patch.object(visuel, "_session_ok", fake_ok), \
+                mock.patch.object(visuel, "onnx_available", lambda: (True, "test")):
+            visuel._USABLE.clear()
+            path = visuel.install_model(d, "test")
+            self.assertEqual(fetched, ["int8", "uint8"])
+            self.assertTrue(path.endswith("dinov2-small-uint8.onnx"))
+            self.assertEqual(visuel.installed_variants(d), ["uint8"])       # l'int8 inutilisable est retiré
+            self.assertEqual(visuel.usable_variant(d), "uint8")
+            self.assertEqual(visuel.index_key(visuel.DINO, d), "dinov2-u8")
+            # onnxruntime récent : l'int8 est préféré et garde la clé « dinov2 » (index existants valables)
+            visuel._USABLE.clear()
+            fake_download(d, "int8", "", None, None)
+            with mock.patch.object(visuel, "_session_ok", lambda path: True):
+                self.assertEqual(visuel.usable_variant(d), "int8")
+                self.assertEqual(visuel.index_key(visuel.DINO, d), "dinov2")
+        visuel._USABLE.clear()
+        self.assertEqual(visuel.index_key(visuel.SIGNATURE, d), "signature")
+
 
 MODEL_DIR = os.environ.get("IPHOTOR_VISUEL_MODELES", "")
 

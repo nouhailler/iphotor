@@ -4,13 +4,13 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié] — V4 « espaces photographiques » (en cours)
+## [4.0.0] — 2026-12-25 — V4 « espaces photographiques »
 
 Développement de la V4 demandé par l'auteur le 24/12/2026 (cahier des charges :
-`reports/v4/CAHIER_DES_CHARGES_V4.md`), en 8 étapes (0 à 7) validées une à une. Étapes 0 à 6 faites ;
-étape 7 (audit final, tous les tests, captures, 4.0.0) à faire. Aucune écriture dans les
-sources, aucune suppression de photo, aucune photo envoyée. Paquets d'essai `3.0.0+v4etapeN`, pas de
-release. Suivi complet dans `reports/v4/`.
+`reports/v4/CAHIER_DES_CHARGES_V4.md`), en 8 étapes (0 à 7) validées une à une, avec des paquets
+d'essai `3.0.0+v4etapeN`. Aucune écriture dans les sources, aucune suppression de photo, aucune photo
+envoyée. Rapport final : `reports/v4/RAPPORT_FINAL.md` (46 critères d'acceptation sur 47 remplis,
+1 en partie) ; suivi complet dans `reports/v4/`.
 
 ### Ajouté
 - **Licence MIT** (étape 6) : fichier `LICENSE` (`Copyright (c) 2026 contact@swinux.ch`), badge et
@@ -66,22 +66,41 @@ release. Suivi complet dans `reports/v4/`.
   facultatifs) et Windows (lancement par Python en attendant l'archive) ; description du paquet
   Debian (Photos 1 à 10, V4, MIT).
 - Accueil : la plateforme Windows n'annonce plus un exécutable qui n'est pas encore publié.
+- **Audit final** (étape 7) : nouvelle suite d'interface `tests/test_gui_v4.py` (42 contrôles : panneau,
+  collections, EXIF, carnet et ses 4 exports, carte par journées, catalogue et ses 4 exports,
+  recherche visuelle, lecture seule) ; captures réelles 3.0.0 et 4.0.0 (`reports/v4/captures/`,
+  outil `reports/v4/outils/capturer_v4.py`) ; exemples de documents exportés (`reports/v4/exemples/`) ;
+  rapports finaux.
+- **Recherche visuelle sur l'onnxruntime de Debian** (étape 7) : le modèle DINOv2 int8 ne s'ouvre pas
+  avec onnxruntime 1.21 (`ConvInteger`). iphotor télécharge et choisit alors automatiquement la
+  variante uint8 du même modèle (empreinte SHA-256 vérifiée), avec son propre index (`dinov2-u8`).
+  L'int8 reste préférée quand elle fonctionne : un index déjà construit reste valable.
+- CI Windows : l'exécutable est fabriqué et essayé **avant** les tests d'interface, qui ont leur propre
+  limite de temps (25 min) ; l'archive n'est jointe à une release que si tout réussit.
 
 ### Corrigé
 - A5 : fabrication de l'exécutable Windows (module inscrit dans `sys.modules`) — à confirmer par la CI.
 - A6 : la section des collections intelligentes ne se rouvre plus à chaque modification.
 - A23, A24 : tests d'interface périmés réparés sans affaiblissement.
 - « Itinéraire de la vue » sans effet depuis la chronologie.
+- Test d'interface `test_gui_v2` bloqué après « B7 » (dialogue renommé « Collection intelligente ») :
+  cause de l'arrêt de la CI Windows au bout de 40 min. Le banc d'essai signale désormais un dialogue
+  attendu qui n'arrive pas au lieu de rester bloqué.
+- `perf_gui.py` : mesure des vignettes faussée par le défilement continu (pagination forcée).
+- Statistiques : la légende « partie foncée : photos géolocalisées » était fausse en thème sombre
+  (« partie grise »).
+- Onglets des fenêtres Catalogues et Nuages presque illisibles en thème sombre (styles d'onglets du thème).
 
 ### Problèmes connus
-- Suites d'interface non relancées (prévues à l'étape 7) ; espaces V4 essayés par l'auteur sur les
-  paquets d'essai des étapes 1 à 4 ; **étape 5 pas encore essayée**.
-- Recherche visuelle : pas de recherche par mots ; pertinence mesurée sur un jeu synthétique ; sous
-  Windows, empreinte intégrée seulement.
+- Recherche visuelle : l'empreinte intégrée est **très approximative** sur une vraie photothèque
+  (essai de l'auteur, 83 000 photos) ; la pertinence de DINOv2 n'est mesurée que sur un jeu
+  synthétique ; pas de recherche par mots ; sous Windows, empreinte intégrée seulement.
+- onnxruntime de Debian : environ 570 lignes « Schema error » sur la sortie d'erreur à l'ouverture du
+  modèle (défaut du paquet, sans effet) ; un index DINOv2 int8 n'est pas réutilisé par la variante uint8.
 - Informations des photos figées à l'ajout dans un carnet ou un catalogue.
-- Pas d'archive Windows : la CI du 24/12 a réussi les tests unitaires sous Windows mais s'est arrêtée
-  sur les tests d'interface (limite de 40 min), avant la fabrication.
-- Captures d'écran pas encore refaites (étape 7).
+- Pas d'archive Windows : les CI des 24 et 25/12 se sont bloquées sur `test_gui_v2` (corrigé) avant la
+  fabrication ; la nouvelle CI n'a pas encore tourné.
+- Images de `docs/captures/` encore en 2.x (une série réelle 4.0.0 est dans `reports/v4/captures/`).
 
 ## [3.0.0] — 2026-12-24
 

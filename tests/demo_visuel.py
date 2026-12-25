@@ -189,13 +189,14 @@ def evaluate(folder: str, truth: dict, model: str, model_dir: str = "") -> dict:
     idx.clear()
     items = [visuel.Item(n, os.path.join(folder, n)) for n in sorted(truth)]
     emb = visuel.Embedder(model, model_dir)
-    stats = visuel.build(idx, items, model, emb, load_image)
-    names, vecs = idx.load(model)
+    key = emb.key                       # V4 : 'dinov2' (int8) ou 'dinov2-u8' selon l'onnxruntime présent
+    stats = visuel.build(idx, items, key, emb, load_image)
+    names, vecs = idx.load(key)
     res = {"stats": stats, "identical": 0, "variants_found": 0, "variants_total": 0, "scene_p5": []}
     for base in BASES:
         fam = base.split("-")[0]
         qname = next(n for n in truth if truth[n][1] == base and n.startswith(base + "."))
-        q = idx.vector(qname, model)
+        q = idx.vector(qname, key)
         r = visuel.search(list(q), names, vecs, k=len(VARIANTS) + 1, exclude=[qname], model=model)
         hits = r.hits
         copy = next((s for k, s in hits if k == f"{base}-copie.png"), 0.0)
@@ -208,7 +209,7 @@ def evaluate(folder: str, truth: dict, model: str, model_dir: str = "") -> dict:
     for name, (fam, base) in truth.items():
         if fam is None or name not in names or "-" in name[len(base):]:
             continue                          # seulement les images d'origine comme requêtes
-        q = idx.vector(name, model)
+        q = idx.vector(name, key)
         same_base = [n for n in truth if truth[n][1] == base]
         hits = visuel.search(list(q), names, vecs, k=5, exclude=same_base, model=model).hits
         res["scene_p5"].append(sum(1 for k, _s in hits if truth[k][0] == fam) / 5)

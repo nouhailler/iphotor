@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")/.."
 echo "== Compilation"
-python3 -m py_compile iphotor.py iphotorlib/*.py tests/*.py
+python3 -m py_compile iphotor.py iphotorlib/*.py iphotorlib/*/*.py tests/*.py
 echo "== Tests unitaires"
 python3 -m unittest discover -s tests -p "test_lib.py" 2>&1 | tail -n 3
 python3 -m unittest discover -s tests -p "test_core.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"
@@ -26,6 +26,8 @@ echo "== Améliorations 2.1"
 python3 tests/test_gui_21.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|FAILED"
 echo "== Page d'accueil (2.5)"
 python3 tests/test_accueil.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^Ran|^OK|FAILED"
+echo "== Espaces V4 (collections, EXIF, carnets, carte par journées, catalogues, recherche visuelle)"
+python3 tests/test_gui_v4.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^Ran|^OK|FAILED"
 echo "== Fermetures (V4, A19)"
 python3 tests/fermeture_gui.py 3 2>&1 | grep -E "ÉCHEC|RÉSULTAT"
 echo "== Cohérence de l'index (démo)"

@@ -19,7 +19,7 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -46,20 +46,6 @@ jobs:
             python -m unittest discover -s tests -p $t
             if ($LASTEXITCODE -ne 0) { $echecs += $t }
           }
-          if ($echecs) { throw "Suites en échec : $($echecs -join ', ')" }
-
-      - name: Tests de l'interface
-        shell: pwsh
-        run: |
-          $echecs = @()
-          python tests/regression_gui.py
-          if ($LASTEXITCODE -ne 0) { $echecs += "regression_gui.py" }
-          foreach ($t in "test_gui_v2.py", "test_gui_21.py", "test_accueil.py") {
-            python -m unittest discover -s tests -p $t
-            if ($LASTEXITCODE -ne 0) { $echecs += $t }
-          }
-          python tests/fermeture_gui.py 3
-          if ($LASTEXITCODE -ne 0) { $echecs += "fermeture_gui.py" }
           if ($echecs) { throw "Suites en échec : $($echecs -join ', ')" }
 
       - name: Fabrication de l'exécutable
@@ -92,6 +78,25 @@ jobs:
           name: iphotor-windows
           path: dist/iphotor-*-windows-x64.zip
           if-no-files-found: error
+
+      # V4 (étape 7) : les tests d'interface viennent après la fabrication et l'essai de l'exécutable, avec
+      # leur propre limite de temps. En décembre 2026, une suite bloquée sur un dialogue (test_gui_v2,
+      # titre « Album intelligent » devenu « Collection intelligente ») avait épuisé les 40 minutes du
+      # travail et empêché la fabrication. L'archive n'est jointe à une release que si ces tests réussissent.
+      - name: Tests de l'interface
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          $echecs = @()
+          python tests/regression_gui.py
+          if ($LASTEXITCODE -ne 0) { $echecs += "regression_gui.py" }
+          foreach ($t in "test_gui_v2.py", "test_gui_21.py", "test_accueil.py", "test_gui_v4.py") {
+            python -m unittest discover -s tests -p $t
+            if ($LASTEXITCODE -ne 0) { $echecs += $t }
+          }
+          python tests/fermeture_gui.py 3
+          if ($LASTEXITCODE -ne 0) { $echecs += "fermeture_gui.py" }
+          if ($echecs) { throw "Suites en échec : $($echecs -join ', ')" }
 
       - name: Joindre l'archive à la release
         if: startsWith(github.ref, 'refs/tags/v')

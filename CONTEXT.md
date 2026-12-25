@@ -116,6 +116,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 2.16.0 | 23/12/2026 | `00633a6` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
 | 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
 | 3.0.0 | 24/12/2026 | voir `git log` | V3 « Photo Library Studio » : thème sombre, écran principal, accueil en tableau de bord, visionneuse, Réglages, boîtes thémées (§ 8.9, `reports/v3/`) ; release GitHub avec le `.deb` |
+| 4.0.0 | 25/12/2026 | étapes `566cfda` à `25ccde2`, puis l'étape 7 | V4 « espaces photographiques » : collections intelligentes, explorateur EXIF, carnets de voyages, catalogues, recherche visuelle locale, licence MIT (§ 8.10, `reports/v4/`) ; **release à faire sur accord de l'auteur** |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -563,12 +564,14 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 24 décembre 2026 au soir : 3.0.0 publiée, V4 en cours après l'étape 5)
+## 8. Reste à faire (état au 25 décembre 2026 : V4 terminée en 4.0.0, non publiée)
 
-> **Pour reprendre** : la priorité est la V4 (§ 8.10). L'auteur essaie le paquet
-> `3.0.0+v4etape5` (recherche visuelle, installé le 25/12 avec `python3-onnxruntime`) ; l'étape 6
-> (licence MIT et documentation) est faite et attend sa validation ; reste l'étape 7 (audit final,
-> tous les tests, captures, 4.0.0).
+> **Pour reprendre** : la V4 est terminée (§ 8.10, étape 7 faite le 25/12, `APP_VERSION = "4.0.0"`).
+> Le rapport final est `reports/v4/RAPPORT_FINAL.md`. Attendent l'accord de l'auteur : le commit de
+> l'étape 7, le push (qui lancera la CI Windows débloquée : A5, A26, A27 à confirmer), le paquet
+> `iphotor_4.0.0_all.deb`, l'étiquette `v4.0.0` et la release. L'auteur indexe ses 83 000 photos avec
+> DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
+> approximative ») : ses retours éventuels passent avant toute autre évolution.
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -599,7 +602,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
-| 1 | **V4 « espaces photographiques »** | 4.0.0 (visée) | étapes 0 à 6 faites ; étape 5 en essai, étape 6 à valider ; étape 7 à faire | **§ 8.10** |
+| 1 | **V4 « espaces photographiques »** | 4.0.0 | étapes 0 à 7 faites ; commit de l'étape 7, paquet et release sur accord | **§ 8.10** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1239,7 +1242,7 @@ perte de fonction (cahier des charges en 13 parties, traduit dans
 Décisions de l'auteur (24/12) : thème sombre par défaut au premier lancement ; groupes du panneau en
 intitulés au même niveau ; captures et tests de référence au début de l'étape 2 ; un commit par étape,
 sur accord.
-### 8.10 V4 « espaces photographiques » (priorité 1, en cours)
+### 8.10 V4 « espaces photographiques » (4.0.0, terminée le 25/12/2026)
 
 Demande de l'auteur du 24/12/2026 (cahier des charges écrit pour Codex, repris ici) : faire passer
 iphotor de la 3.0.0 à une V4 « studio photographique local » qui explore, analyse, retrouve, raconte
@@ -1278,6 +1281,12 @@ facultative ; (3) licence MIT.
 | `ETAPE_4_CATALOGUES.md` | étape 4, avec les reprises 5 bis à 5 quinquies (demandes de l'auteur pendant l'essai) |
 | `ETAPE_5_RECHERCHE_VISUELLE.md` | étape 5 : modèle, mesures, pertinence, absence de réseau |
 | `ETAPE_6_LICENCE_DOCUMENTATION.md` | étape 6 : licence MIT et sa diffusion, documentation, points relevés pour l'étape 7 |
+| `RAPPORT_FINAL.md` | étape 7 : terminé et testé / non testé / partiel / reporté / anomalies / limites ; critères du § 10 (46 sur 47, 1 en partie) ; livrables du § 11 |
+| `MATRICE_FINALE.md` | état réel de chaque fonction de la matrice de départ, avec la preuve (test ou essai) |
+| `TESTS_FINAL.md` | exécutions du 25/12 : `run_tests.sh` complet (code 0, 294 s sur le code final), pile Debian pure, `perf_gui` |
+| `ANOMALIES_RESTANTES.md` | A26 à A33 : corrigées, ouvertes, limites, non vérifié |
+| `CAPTURES_AVANT_APRES.md` | captures réelles 3.0.0 / 4.0.0 (`captures/`, outil `outils/capturer_v4.py`) |
+| `exemples/` | carnet et catalogues réellement exportés (images générées) |
 
 #### Étapes faites
 
@@ -1288,8 +1297,9 @@ facultative ; (3) licence MIT.
 | 2. Collections intelligentes, explorateur EXIF | `be61e53` | `3.0.0+v4etape2` | ✅ validée par l'auteur |
 | 3. Carnets de voyages, documents | `19940e7` | `3.0.0+v4etape3` | ✅ validée par l'auteur |
 | 4. Catalogues ; carte par journées, plage horaire, 1 photo par page | `3f151d6` | `3.0.0+v4etape4` à `4d` | ✅ validée par l'auteur (« C'est bon, commite ») |
-| 5. Recherche visuelle locale | `4b98afa` (avec README, CONTEXT, CHANGELOG) | `3.0.0+v4etape5` (637 408 octets, 35 modules vérifiés) | 🧪 installée par l'auteur le 25/12, **essai en cours** |
-| 6. Licence MIT et documentation | commit du 25/12 (sur accord) | — (aucun paquet construit) | 🧪 faite, à valider |
+| 5. Recherche visuelle locale | `4b98afa` (avec README, CONTEXT, CHANGELOG) | `3.0.0+v4etape5` (637 408 octets, 35 modules vérifiés) | ✅ essayée par l'auteur (empreinte jugée « très très approximative » sur 83 000 photos ; DINOv2 en cours d'indexation) |
+| 6. Licence MIT et documentation | `25ccde2` | — (aucun paquet construit) | ✅ commitée et poussée sur accord (« Commite et pousse ») |
+| 7. Audit final, 4.0.0 | non commitée (attend l'accord) | `4.0.0` à fabriquer sur accord | ✅ faite le 25/12 (`RAPPORT_FINAL.md`) |
 
 **Étape 1 — stabilisation** (`ETAPE_1_STABILISATION.md`) :
 - A5 (fabrication Windows : `sys.modules` avant `exec_module`), A25 (CI : `pwsh`, `$LASTEXITCODE`
@@ -1383,7 +1393,7 @@ bibliothèque ; *Voir les photos non analysées* ; recherche depuis la sélectio
 pertinence sur de vraies photos (le jeu de test est synthétique). Ses retours se traitent dans
 l'étape 5 (paquets `v4etape5b`…), puis commit sur son accord.
 
-#### Étape 6 — licence et documentation (faite le 25/12, à valider)
+#### Étape 6 — licence et documentation (faite le 25/12, commitée `25ccde2`)
 
 Faits : points 1 à 7 et 9 ci-dessous (`ETAPE_6_LICENCE_DOCUMENTATION.md`) ; `LICENSE` exact ;
 README (badge, § 14 Licence, installation, Windows par Python) ; `copyright` DEP-5 vérifié par
@@ -1416,7 +1426,42 @@ Le texte d'origine de l'étape :
    virtuel Xwayland/Xephyr comme en V3).
 9. README, CONTEXT, CHANGELOG à jour ; rapport d'étape `reports/v4/ETAPE_6_LICENCE_DOCUMENTATION.md`.
 
-#### Étape 7 — audit final (à faire)
+#### Étape 7 — audit final (faite le 25/12/2026, non commitée)
+
+**Ce qui a été fait** (détail dans `reports/v4/RAPPORT_FINAL.md` et `TESTS_FINAL.md`) :
+- `APP_VERSION = "4.0.0"` ; README, CHANGELOG (`## [4.0.0] — 2026-12-25`), CONTEXT à jour.
+- **A26** : `test_gui_v2` restait bloqué après B7 (dialogue « Album intelligent » renommé « Collection
+  intelligente » à l'étape 2) : c'était la cause des CI Windows arrêtées à 40 min (journal du
+  25/12 : dernier contrôle B7, puis 38 min sans rien). Test corrigé (67/67 en 40 s) ;
+  `gui_harness.on_modal` signale désormais un échec et ferme le dialogue modal au lieu de bloquer.
+- **A27** : `windows.yml` fabrique et essaie l'exécutable **avant** les tests d'interface (limite propre
+  de 25 min, travail à 60 min) ; l'archive n'est jointe à une release que si tout réussit. Pas encore
+  exécutée (pas de push).
+- **A28** : DINOv2 int8 ne s'ouvre pas avec l'onnxruntime 1.21 de Debian (`ConvInteger(10)`).
+  `iphotorlib/visuel.py` : `DINO_VARIANTS` (int8 préférée, uint8 de secours, SHA-256 chacune),
+  `usable_variant`, `index_key` (`dinov2` / `dinov2-u8` : vecteurs non mélangés, cosinus médian 0,984
+  entre les deux) ; `install_model` télécharge la variante suivante si la première ne s'ouvre pas.
+  Téléchargement de `model_uint8.onnx` approuvé par l'auteur. Test `test_variante_compatible`.
+  L'index int8 de l'auteur (onnxruntime de pip) reste valable.
+- **A29** : `perf_gui.py` forcé en pagination (il attendait toujours la limite en défilement continu).
+- **A32** : légende des statistiques « partie foncée » → « partie grise » (fausse en thème sombre).
+- **A34** : onglets `ttk.Notebook` (Catalogues, Nuages) stylés par le thème (ils restaient gris clair de Tk,
+  texte blanc, en thème sombre) — vu sur les captures.
+- Nouvelle suite **`tests/test_gui_v4.py`** (42 contrôles), ajoutée à `run_tests.sh` et à la CI ;
+  `run_tests.sh` compile aussi `iphotorlib/*/*.py`.
+- `run_tests.sh` complet sur Xephyr, sur le code final : code 0 en 294 s (120 tests, 250 contrôles d'interface) ;
+  suites sans interface aussi réussies sur la **pile Debian pure** (`python3 -S` +
+  `PYTHONPATH=/usr/lib/python3/dist-packages` : Pillow 11.1, numpy 2.2.4, onnxruntime 1.21).
+  Attention : Pillow 12.2 est dans `/usr/local`, `python3 -s` ne l'écarte pas.
+- `perf_gui` : 100 000 photos → première page 0,34 s, dessin de la grille 15 ms (A22), 252 Mo.
+- Captures réelles 3.0.0 / 4.0.0 (Xephyr de taille exacte) ; exemples exportés dans `reports/v4/exemples/`.
+
+**Ce qui reste** (sur accord de l'auteur) : commit de l'étape 7, push et lecture de la CI Windows
+(A5 : l'archive n'est annoncée que si elle est fabriquée et essayée), `.deb` 4.0.0, étiquette
+`v4.0.0`, release. À la publication, retirer du README la phrase « Tant que la release v4.0.0 n'est
+pas en ligne… » et la mention « 4.0.0 : à publier » de l'état du projet.
+
+Plan d'origine de l'étape (pour mémoire) :
 
 Relevé le 25/12 (à traiter ici) : la **CI Windows** du push du 24/12 (exécution 51677503442) a
 réussi compilation, portabilité et **tests unitaires**, puis les **tests d'interface** ont été annulés
@@ -1469,8 +1514,7 @@ Pillow 12.2 et onnxruntime 1.24.3 de pip).
   onnxruntime).
 - Dates EXIF en heure locale de l'appareil : la plage horaire et les journées d'un voyage entre
   fuseaux peuvent être décalées (§ 8.8).
-- `run_tests.sh` compile `iphotorlib/*.py` mais pas `iphotorlib/documents/*.py` (les tests les
-  importent tout de même) ; ruff signale un import inutile préexistant (`cartefixe`) et deux variables
+- ~~`run_tests.sh` ne compilait pas `iphotorlib/documents/*.py`~~ (corrigé à l'étape 7) ; ruff signale un import inutile préexistant (`cartefixe`) et deux variables
   inutilisées (`h`, `t`).
 - Le jeu de démonstration de la recherche visuelle, des carnets et des catalogues est entièrement
   généré (aucune photo réelle) : documenté dans chaque rapport d'étape.

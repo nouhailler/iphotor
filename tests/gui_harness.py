@@ -153,6 +153,16 @@ class Harness:
             elif tries[0] < 100:
                 tries[0] += 1
                 self.root.after(100, go)
+            else:
+                # V4 (étape 7) : le dialogue attendu n'est jamais venu. Avant, la suite restait bloquée
+                # indéfiniment sur le dialogue modal ouvert à la place (CI Windows arrêtée à 40 min) :
+                # c'est maintenant un échec signalé, et le dialogue modal est fermé pour continuer.
+                grab = self.root.grab_current()
+                other = grab.winfo_toplevel() if grab is not None else None
+                titles = [w.title() for w in self.toplevels("")] if hasattr(self, "toplevels") else []
+                self.check(f"dialogue « {prefix} » attendu", False, f"fenêtres ouvertes : {titles}")
+                if other is not None and other is not self.root:
+                    other.destroy()
         self.root.after(delay, go)
 
     def _close_messageboxes(self):

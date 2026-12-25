@@ -25,7 +25,12 @@ def main():
         root = ip.tk.Tk()
         root.geometry("1400x860")
         t0 = time.perf_counter()
-        app = ip.MainWindow(root, lm, cm, settings=ip.Settings())
+        st = ip.Settings()
+        # V4 (étape 7) : mesure par pages de 100, comme à sa création. En défilement continu (défaut depuis
+        # la 2.15), page_photos dépasse ce que l'écran montre et seules les vignettes visibles sont chargées :
+        # l'attente allait toujours au bout de la limite (60 s / 30 s), comme le parcours A12 de la V3.
+        st.continuous = False
+        app = ip.MainWindow(root, lm, cm, settings=st)
         t_page = None
         while time.perf_counter() - t0 < 60:
             root.update()

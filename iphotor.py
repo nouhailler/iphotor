@@ -160,7 +160,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "3.0.0"
+APP_VERSION = "4.0.0"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -4026,6 +4026,15 @@ class Theme:
         st.configure("Item.Treeview", rowheight=px(26))
         st.layout("Sidebar.Treeview", [("Treeview.field", {"sticky": "nswe", "border": "0", "children": [
             ("Treeview.padding", {"sticky": "nswe", "children": [("Treeview.treearea", {"sticky": "nswe"})]})]})])
+        # V4 (étape 7, A34) : onglets (Catalogues, Nuages) aux couleurs du thème ; avant, gris clair de Tk
+        # avec un texte blanc en thème sombre, presque illisible.
+        st.configure("TNotebook", background=c["panel"], borderwidth=0, bordercolor=c["separator"],
+                     lightcolor=c["panel"], darkcolor=c["panel"], tabmargins=(0, px(2), 0, 0))
+        st.configure("TNotebook.Tab", background=c["footer"], foreground=c["muted"], bordercolor=c["separator"],
+                     lightcolor=c["footer"], darkcolor=c["footer"], padding=(px(10), px(4)), font=f["small_bold"])
+        st.map("TNotebook.Tab", background=[("selected", c["panel"]), ("active", c["button_hover"])],
+               foreground=[("selected", c["text"]), ("active", c["text"])],
+               lightcolor=[("selected", c["panel"])], darkcolor=[("selected", c["panel"])])
         st.configure("TSeparator", background=c["separator"], lightcolor=c["separator"],
                      darkcolor=c["separator"], bordercolor=c["separator"])
         st.configure("Vertical.TScrollbar", width=12, arrowsize=0)
@@ -7387,7 +7396,7 @@ class StatsWindow:
             return ((before + " " if before else "")
                     + f"Renseigné pour {format_count(n)} des {format_count(an)} photos analysées ({pct} %).")
         section("Dans le temps")
-        geo_note = ("Barre bleue : toutes les photos ; partie foncée : photos géolocalisées. "
+        geo_note = ("Barre bleue : toutes les photos ; partie grise : photos géolocalisées. "
                     + (f"Années isolées écartées de l'axe (dates à vérifier) : "
                        f"{', '.join(map(str, s['suspect_years']))}." if s["suspect_years"] else ""))
         full(("Photos par année", geo_note, ("vbar", ch["years"], acc, "count", px(210), sec)))
@@ -8812,7 +8821,8 @@ class VisualWindow:
         job = app._visual_job
         running = job is not None and job["thread"].is_alive()
         dino_ok, detail = visuellib.onnx_available() if m == visuellib.DINO else (True, "")
-        installed = visuellib.model_installed(MODELS_DIR)
+        present = visuellib.model_installed(MODELS_DIR)
+        installed = dino_ok and visuellib.model_ready(MODELS_DIR)     # présent ET exécutable par cet onnxruntime
         if m == visuellib.DINO:
             if not dino_ok:
                 how = ("« pip install onnxruntime numpy »" if osutil.IS_WINDOWS
@@ -8820,6 +8830,10 @@ class VisualWindow:
                 note = ("Ce modèle a besoin des modules facultatifs onnxruntime et numpy, absents ici "
                         f"({detail}). Installez-les ({how}) puis relancez iphotor. L'empreinte intégrée fonctionne "
                         "sans eux.")
+            elif not installed and present:
+                note = ("Le modèle installé ne s'exécute pas avec cette version d'onnxruntime "
+                        f"({detail}). Cliquez sur « Télécharger » : la variante compatible "
+                        f"({visuellib.DINO_SIZE_LABEL}) sera installée à sa place, puis indexez de nouveau.")
             elif not installed:
                 note = (f"Le modèle ({visuellib.DINO_SIZE_LABEL}) n'est pas encore téléchargé. {visuellib.DINO_LICENSE} "
                         "Il est vérifié (empreinte SHA-256) puis gardé dans le cache : ensuite tout se fait hors ligne.")
@@ -8839,7 +8853,7 @@ class VisualWindow:
         self._usable = usable
         keys = app.visual_source_keys()
         try:
-            n_ok, n_bad = app.visual_index().counts(m, keys)
+            n_ok, n_bad = app.visual_index().counts(visuellib.index_key(m, MODELS_DIR), keys)
         except (sqlite3.Error, OSError):
             n_ok, n_bad = 0, 0
         total = len(keys)
@@ -8928,7 +8942,7 @@ class VisualWindow:
 
     def show_failed(self) -> None:
         try:
-            _ok, bad = self.app.visual_index().known(self.model.get())
+            _ok, bad = self.app.visual_index().known(visuellib.index_key(self.model.get(), MODELS_DIR))
         except (sqlite3.Error, OSError):
             return
         keys = set(bad) & self.app.visual_source_keys()
@@ -8956,6 +8970,8 @@ class VisualWindow:
                 return
             if error is not None:
                 messagebox.showerror("Modèle DINOv2", f"Téléchargement impossible :\n{error}", parent=self.win)
+            self.app._visual_embedders = {}        # la variante installée a pu changer
+            self.app._visual_cache = None
             self.refresh()
         TaskDialog(self.app, self.win, "Modèle DINOv2", "Téléchargement du modèle", work, done, icon="export")
 
@@ -19922,7 +19938,8 @@ class MainWindow:
                 def prog(d, n, label):
                     state["done"], state["total"] = d, n
                     state["text"] = f"{format_count(d)} / {format_count(n)} à calculer — {label}"
-                stats = visuellib.build(idx, items, model, emb, self._visual_loader(by_path), prog, cancel, reindex)
+                stats = visuellib.build(idx, items, emb.key, emb, self._visual_loader(by_path), prog, cancel,
+                                        reindex)
                 job["stats"] = stats
                 bad = stats["failed"] + stats["missing"]
                 head = (f"Arrêté : {format_count(stats['done'])} empreinte(s) calculée(s)" if stats["cancelled"] else
@@ -19952,15 +19969,16 @@ class MainWindow:
         lib_mode = self.mode == MODE_LIBRARY
 
         def work():
-            stamp = (idx.path, model, os.path.getmtime(idx.path) if idx.exists() else 0, len(keys))
+            key = visuellib.index_key(model, MODELS_DIR)      # V4 : variante du modèle DINOv2 (int8 / uint8)
+            stamp = (idx.path, key, os.path.getmtime(idx.path) if idx.exists() else 0, len(keys))
             cached = self._visual_cache
             if cached is not None and cached[0] == stamp:
                 names, vecs = cached[1], cached[2]
             else:
-                names, vecs = idx.load(model, keys)
+                names, vecs = idx.load(key, keys)
                 self._visual_cache = (stamp, names, vecs)
             img = None
-            vec = idx.vector(qkey, model) if qkey else None
+            vec = idx.vector(qkey, key) if qkey else None
             indexed = vec is not None
             if not qpath and vec is None:
                 raise ValueError("fichier de la photo introuvable")

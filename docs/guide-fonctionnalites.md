@@ -403,7 +403,13 @@ supprimée ni modifiée**.
 **Limites.** L'empreinte intégrée ne comprend pas le sujet : deux plages de couleurs différentes
 peuvent l'échapper, une photo éclaircie ou retournée peut descendre dans le classement. DINOv2
 reconnaît mieux les scènes, mais n'est pas une recherche par mots (on ne peut pas taper « chat ») ;
-il est plus lent (environ 0,1 s par photo, plusieurs cœurs du processeur).
+il est plus lent (environ 0,1 s par photo, plusieurs cœurs du processeur). Sur une vraie photothèque,
+l'empreinte intégrée reste approximative : pour retrouver des scènes, préférez DINOv2.
+
+**onnxruntime de Debian.** La version de Debian 13 (1.21) ne sait pas exécuter la variante int8 du
+modèle. *Télécharger le modèle…* installe alors la variante uint8 (même modèle, même taille),
+choisie automatiquement, avec son propre index. Si vous changez d'onnxruntime (pip ou Debian), il
+faudra peut-être réindexer.
 
 ## 9. Statistiques
 
