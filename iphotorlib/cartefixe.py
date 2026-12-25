@@ -31,38 +31,32 @@ def _font(size: int):
 
 
 def render(days: list, tile_dir: str, size: tuple = (1600, 1000), muted: bool = True,
-           scale: float = 1.0) -> Optional[dict]:
-    """days : [[(lat, lon), …] par journée, dans l'ordre]. Renvoie {"image": PIL.Image, "zoom",
-    "tiles", "missing"} ou None s'il n'y a aucun point. Lit seulement des fichiers du cache des tuiles."""
+           scale: float = 1.0, route: bool = True, attribution: bool = True) -> Optional[dict]:
+    """days : [[(lat, lon), …] par journée, dans l'ordre]. Renvoie {"image": PIL.Image, "zoom", "origin",
+    "tiles", "missing"} ou None s'il n'y a aucun point. Lit seulement des fichiers du cache des tuiles.
+    4.1 (vidéo) : route=False donne le fond seul (le tracé est dessiné ensuite, pas à pas), attribution=False
+    laisse l'appelant inscrire l'attribution ; « origin » (x0, y0) permet de placer un point :
+    tilelib.to_world(lat, lon, zoom) − origin."""
     if Image is None:
         return None
     pts = [p for d in days for p in d]
     if not pts:
         return None
     w, h = size
-    lat0, lat1 = min(p[0] for p in pts), max(p[0] for p in pts)
-    lon0, lon1 = min(p[1] for p in pts), max(p[1] for p in pts)
-    pad = int(80 * scale)
-    z = min(MAX_Z, tilelib.fit_zoom(lat0, lat1, lon0, lon1, w, h, pad=pad))
-    cx, cy = tilelib.to_world((lat0 + lat1) / 2, (lon0 + lon1) / 2, z)
-    x0, y0 = cx - w / 2, cy - h / 2
+    z, x0, y0 = view(pts, size, scale)
     img = Image.new("RGB", (w, h), BG)
-    ts = tilelib.TILE_SIZE
-    n = 2 ** z
     used = missing = 0
-    for ty in range(max(0, int(y0 // ts)), min(n - 1, int((y0 + h) // ts)) + 1):
-        for tx in range(int(x0 // ts), int((x0 + w) // ts) + 1):
-            path = os.path.join(tile_dir, str(z), str(tx % n), f"{ty}.png")
-            if not os.path.isfile(path):
-                missing += 1
-                continue
-            try:
-                with Image.open(path) as t:
-                    tile = t.convert("RGB")
-                img.paste(tile, (int(tx * ts - x0), int(ty * ts - y0)))
-                used += 1
-            except OSError:
-                missing += 1
+    for px_, py_, path in _tiles(tile_dir, z, x0, y0, w, h):
+        if not os.path.isfile(path):
+            missing += 1
+            continue
+        try:
+            with Image.open(path) as t:
+                tile = t.convert("RGB")
+            img.paste(tile, (px_, py_))
+            used += 1
+        except OSError:
+            missing += 1
     if used and muted:
         img = ImageEnhance.Brightness(ImageEnhance.Color(img).enhance(0.35)).enhance(1.05)
     draw = ImageDraw.Draw(img, "RGBA")
@@ -73,7 +67,7 @@ def render(days: list, tile_dir: str, size: tuple = (1600, 1000), muted: bool = 
     lw = max(3, int(4 * scale))
     r = max(5, int(7 * scale))
     prev = None
-    for i, d in enumerate(days):
+    for i, d in enumerate(days if route else []):
         if not d:
             continue
         color = DAY_COLORS[i % len(DAY_COLORS)]
@@ -87,10 +81,10 @@ def render(days: list, tile_dir: str, size: tuple = (1600, 1000), muted: bool = 
         prev = line[-1]
     first = xy(*pts[0])
     last = xy(*pts[-1])
-    for (px_, py_), label in ((first, "Départ"), (last, "Arrivée")):
+    for (px_, py_), label in (((first, "Départ"), (last, "Arrivée")) if route else ()):
         rr = r + int(4 * scale)
         draw.ellipse([px_ - rr, py_ - rr, px_ + rr, py_ + rr], outline=(32, 38, 49, 255), width=max(2, lw // 2))
-    if used:
+    if used and attribution:
         f = _font(int(15 * scale))
         text = tilelib.ATTRIBUTION
         tb = draw.textbbox((0, 0), text, font=f)
@@ -98,7 +92,42 @@ def render(days: list, tile_dir: str, size: tuple = (1600, 1000), muted: bool = 
         m = int(6 * scale)
         draw.rectangle([w - tw - 3 * m, h - th - 3 * m, w, h], fill=(255, 255, 255, 210))
         draw.text((w - tw - 1.5 * m, h - th - 2 * m), text, fill=(60, 66, 80, 255), font=f)
-    return {"image": img, "zoom": z, "tiles": used, "missing": missing}
+    return {"image": img, "zoom": z, "origin": (x0, y0), "tiles": used, "missing": missing}
+
+
+def view(pts: list, size: tuple, scale: float = 1.0) -> tuple[int, float, float]:
+    """Cadrage de la carte figée : (zoom, x0, y0) pour que tous les points (lat, lon) tiennent dans size."""
+    w, h = size
+    lat0, lat1 = min(p[0] for p in pts), max(p[0] for p in pts)
+    lon0, lon1 = min(p[1] for p in pts), max(p[1] for p in pts)
+    pad = int(80 * scale)
+    z = min(MAX_Z, tilelib.fit_zoom(lat0, lat1, lon0, lon1, w, h, pad=pad))
+    cx, cy = tilelib.to_world((lat0 + lat1) / 2, (lon0 + lon1) / 2, z)
+    return z, cx - w / 2, cy - h / 2
+
+
+def _tiles(tile_dir: str, z: int, x0: float, y0: float, w: int, h: int):
+    """Tuiles du cadrage : (x, y) dans l'image et chemin dans le cache (le fichier peut manquer)."""
+    ts = tilelib.TILE_SIZE
+    n = 2 ** z
+    for ty in range(max(0, int(y0 // ts)), min(n - 1, int((y0 + h) // ts)) + 1):
+        for tx in range(int(x0 // ts), int((x0 + w) // ts) + 1):
+            yield int(tx * ts - x0), int(ty * ts - y0), os.path.join(tile_dir, str(z), str(tx % n), f"{ty}.png")
+
+
+def coverage(days: list, tile_dir: str, size: tuple, scale: float = 1.0) -> tuple[int, int]:
+    """4.1 : (tuiles en cache, tuiles absentes) de la carte que render() composerait, sans lire d'image."""
+    pts = [p for d in days for p in d]
+    if not pts:
+        return 0, 0
+    z, x0, y0 = view(pts, size, scale)
+    used = missing = 0
+    for _x, _y, path in _tiles(tile_dir, z, x0, y0, size[0], size[1]):
+        if os.path.isfile(path):
+            used += 1
+        else:
+            missing += 1
+    return used, missing
 
 
 def _dashed(draw, a, b, color, width, step):

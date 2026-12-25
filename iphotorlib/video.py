@@ -1,0 +1,870 @@
+"""Export vidéo d'un itinéraire (4.1.0) : séquencement, composition des images, pilotage d'ffmpeg. Sans Tkinter.
+
+Cahier des charges : reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md (validé le 25/12/2026).
+
+- Entrée : les journées de `voyage.build_days` (photos : dicts {"ts", "lat", "lon", "path", "caption",
+  "place", "is_video", "video_path", "thumb", …}). Les chemins sont résolus par l'appelant ; ce module
+  ne fait que les LIRE (Pillow, ou ffmpeg pour une image d'une vidéo).
+- Séquences : titre, vue d'ensemble, puis pour chaque journée un intertitre, la carte du jour (le tracé
+  avance d'arrêt en arrêt) et les photos de chaque arrêt ; image de fin. Mode « diaporama » : sans carte.
+- Carte : tuiles DÉJÀ EN CACHE seulement (`cartefixe`), aucun téléchargement ; attribution OpenStreetMap
+  sur chaque image de carte qui utilise des tuiles et sur l'image de fin.
+- Les images sont envoyées à ffmpeg par un tube (rawvideo RGB → H.264, AAC pour la musique, MP4).
+  Le fichier est écrit sous « <nom>.mp4.partiel » puis renommé ; arrêt ou erreur : le fichier partiel
+  (créé ici) est supprimé, rien d'autre n'est touché. `check_dest` (garde-fou assert_outside de
+  l'appelant) est appelé avant toute écriture.
+"""
+
+from __future__ import annotations
+
+import collections
+import io
+import math
+import os
+import shutil
+import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable, Optional
+
+from . import cartefixe, storage, voyage
+from . import tiles as tilelib
+
+try:
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+except ImportError:  # pragma: no cover
+    Image = None  # type: ignore
+
+# -- réglages -------------------------------------------------------------------------------------------
+SIZES = {"1080p": (1920, 1080), "720p": (1280, 720)}
+FPS_CHOICES = (25, 30)
+PHOTO_S_RANGE = (2.0, 8.0)
+FADE_RANGE = (0.0, 1.0)
+DEFAULTS = {"mode": "carte", "size": "1080p", "fps": 25, "photo_s": 3.0, "fade_s": 0.6, "kenburns": True,
+            "banner": True, "max_per_stop": 0, "music": ""}
+MODES = ("carte", "diaporama")
+
+TITLE_S, OVERVIEW_S, OVERVIEW_DRAW_S, DAYTITLE_S, END_S = 4.0, 5.0, 3.5, 2.5, 3.0
+DAYMAP_S, LEG_S, HOLD_S = 2.0, 1.2, 0.4
+KB_ZOOM = 0.08              # zoom lent : au plus 8 %
+MAP_K = 1.6                 # carte du jour composée 1,6 fois plus grande que la vidéo (la caméra s'y déplace)
+LONG_VIDEO_S = 20 * 60      # au-delà : confirmation dans le dialogue
+MUSIC_FADE_S = 2.0
+
+BG = (18, 20, 24)
+TEXT = (240, 242, 245)
+MUTED = (168, 175, 186)
+DAY_COLORS = cartefixe.DAY_COLORS
+
+INSTALL_HINT_LINUX = "Installez le paquet ffmpeg : sudo apt install ffmpeg"
+INSTALL_HINT_WINDOWS = ("Installez ffmpeg (site officiel : https://ffmpeg.org) et ajoutez son dossier « bin » "
+                        "au PATH, ou placez-le dans « Program Files\\ffmpeg ».")
+
+_NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}     # pas de fenêtre de console sous Windows
+
+
+def install_hint() -> str:
+    return INSTALL_HINT_WINDOWS if os.name == "nt" else INSTALL_HINT_LINUX
+
+
+def find_ffmpeg() -> Optional[str]:
+    """ffmpeg du PATH ; sous Windows aussi « Program Files\\ffmpeg\\bin »."""
+    p = shutil.which("ffmpeg")
+    if p:
+        return p
+    if os.name == "nt":
+        for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(env)
+            if base:
+                c = os.path.join(base, "ffmpeg", "bin", "ffmpeg.exe")
+                if os.path.isfile(c):
+                    return c
+    return None
+
+
+def available() -> bool:
+    return Image is not None and find_ffmpeg() is not None
+
+
+def normalize(opts: Optional[dict]) -> dict:
+    """Réglages complétés et ramenés dans leurs bornes."""
+    o = dict(DEFAULTS)
+    o.update({k: v for k, v in (opts or {}).items() if k in DEFAULTS})
+    if o["mode"] not in MODES:
+        o["mode"] = DEFAULTS["mode"]
+    if o["size"] not in SIZES:
+        o["size"] = DEFAULTS["size"]
+    o["fps"] = int(o["fps"]) if int(o["fps"]) in FPS_CHOICES else DEFAULTS["fps"]
+    o["photo_s"] = min(PHOTO_S_RANGE[1], max(PHOTO_S_RANGE[0], float(o["photo_s"])))
+    o["fade_s"] = min(FADE_RANGE[1], max(FADE_RANGE[0], float(o["fade_s"])))
+    o["max_per_stop"] = max(0, int(o["max_per_stop"] or 0))
+    o["kenburns"], o["banner"] = bool(o["kenburns"]), bool(o["banner"])
+    o["music"] = o["music"] or ""
+    return o
+
+
+# -- polices --------------------------------------------------------------------------------------------
+_FONT_DIRS = ("/usr/share/fonts/opentype/inter", "/usr/share/fonts/truetype/inter",
+              os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts"))
+_fonts: dict = {}
+
+
+def font(size: int, weight: str = "Regular"):
+    """Inter (Regular, Medium, SemiBold, Bold) si elle est installée, sinon la police par défaut de Pillow."""
+    key = (size, weight)
+    if key in _fonts:
+        return _fonts[key]
+    f = None
+    for d in _FONT_DIRS:
+        for ext in (".otf", ".ttf"):
+            path = os.path.join(d, f"Inter-{weight}{ext}")
+            if os.path.isfile(path):
+                try:
+                    f = ImageFont.truetype(path, size)
+                    break
+                except OSError:
+                    pass
+        if f is not None:
+            break
+    if f is None:
+        try:
+            f = ImageFont.load_default(size=size)
+        except TypeError:      # Pillow < 10.1
+            f = ImageFont.load_default()
+    _fonts[key] = f
+    return f
+
+
+def _text_w(draw, text: str, f) -> int:
+    b = draw.textbbox((0, 0), text, font=f)
+    return b[2] - b[0]
+
+
+def _fit_text(draw, text: str, f, max_w: int) -> str:
+    """Coupe le texte (« … ») pour qu'il tienne dans max_w pixels."""
+    if _text_w(draw, text, f) <= max_w:
+        return text
+    while text and _text_w(draw, text + "…", f) > max_w:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def _ease(u: float) -> float:
+    u = min(1.0, max(0.0, u))
+    return u * u * (3 - 2 * u)
+
+
+# -- lecture des images (seulement lecture) -------------------------------------------------------------
+def default_loader(item: dict, w: int, h: int):
+    """Photo réduite pour tenir dans w × h, orientation EXIF appliquée. Ouverte en lecture seule."""
+    path = item.get("path")
+    if not path:
+        return None
+    with Image.open(path) as im:
+        try:
+            im.draft("RGB", (w, h))
+        except (AttributeError, ValueError):
+            pass
+        im = ImageOps.exif_transpose(im).convert("RGB")
+    im.thumbnail((w, h), Image.LANCZOS)
+    return im
+
+
+def video_frame(ffmpeg: str, path: str, w: int, h: int):
+    """Image d'une vidéo (à 1 s, sinon la première), lue par ffmpeg sans rien écrire."""
+    for ss in ("1", "0"):
+        try:
+            r = subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-ss", ss, "-i", path, "-frames:v", "1",
+                                "-f", "image2pipe", "-c:v", "png", "-"],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, **_NOWIN)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if r.returncode == 0 and r.stdout:
+            try:
+                im = Image.open(io.BytesIO(r.stdout)).convert("RGB")
+            except OSError:
+                continue
+            im.thumbnail((w, h), Image.LANCZOS)
+            return im
+    return None
+
+
+# -- plan de la vidéo -----------------------------------------------------------------------------------
+class Segment:
+    """Une séquence : kind ∈ title, overview, daytitle, daymap, leg, photo, end ; dur (s) ; fade (s) :
+    fondu enchaîné avec la séquence précédente (chevauchement) ; start : début dans la vidéo."""
+    __slots__ = ("kind", "dur", "fade", "data", "start")
+
+    def __init__(self, kind: str, dur: float, fade: float, data: Optional[dict] = None):
+        self.kind, self.dur, self.fade, self.data, self.start = kind, dur, fade, data or {}, 0.0
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<{self.kind} {self.start:.2f}+{self.dur:.2f}>"
+
+
+class Plan:
+    def __init__(self, opts: dict, segments: list, title: str, days: list):
+        self.opts, self.segments, self.title, self.days = opts, segments, title, days
+        self.size = SIZES[opts["size"]]
+        self.fps = opts["fps"]
+        t = 0.0
+        for i, s in enumerate(segments):
+            if i:
+                t -= s.fade
+            s.start = t
+            t += s.dur
+        self.duration = t
+        self.frames = int(round(t * self.fps))
+        self.photos = sum(1 for s in segments if s.kind == "photo")
+        self.long = t > LONG_VIDEO_S
+
+    def map_days(self) -> list:
+        """[(indice de la journée, [(lat, lon) des arrêts])] des cartes du jour, pour la couverture des tuiles."""
+        seen, out = set(), []
+        for s in self.segments:
+            if s.kind in ("daymap", "leg") and s.data["day"] not in seen:
+                seen.add(s.data["day"])
+                out.append((s.data["day"], s.data["pts"]))
+        return out
+
+
+def _pick(photos: list, m: int) -> list:
+    """m photos réparties sur la liste (première et dernière comprises)."""
+    if m <= 0 or len(photos) <= m:
+        return list(photos)
+    if m == 1:
+        return [photos[0]]
+    return [photos[round(i * (len(photos) - 1) / (m - 1))] for i in range(m)]
+
+
+def _groups(day: dict, max_per_stop: int) -> list:
+    """Photos de la journée, dans l'ordre de la journée (ordre du carnet), groupées par arrêt.
+    Une photo sans coordonnées reste avec le groupe en cours ; un premier groupe sans arrêt adopte le
+    premier arrêt rencontré (la carte arrive avant les photos)."""
+    idx = {}
+    for si, st in enumerate(day.get("stops") or []):
+        for p in st["pts"]:
+            idx[id(p)] = si
+    groups: list = []
+    for p in day["photos"]:
+        si = idx.get(id(p))
+        cur = groups[-1] if groups else None
+        if cur is None:
+            groups.append({"stop": si, "photos": [p]})
+        elif si is None or si == cur["stop"]:
+            cur["photos"].append(p)
+        elif cur["stop"] is None:
+            cur["stop"] = si
+            cur["photos"].append(p)
+        else:
+            groups.append({"stop": si, "photos": [p]})
+    for g in groups:
+        g["photos"] = _pick(g["photos"], max_per_stop)
+    return groups
+
+
+def _town_names(day: dict, place_name: Optional[Callable]) -> str:
+    if not place_name:
+        return ""
+    names: list = []
+    for t in day.get("towns") or []:
+        try:
+            n = place_name(t["lat"], t["lon"])
+        except Exception:
+            n = None
+        if n and n not in names:
+            names.append(n)
+    return " · ".join(names[:4]) + (" …" if len(names) > 4 else "")
+
+
+def _banner_texts(p: dict, place_name: Optional[Callable]) -> tuple[str, str]:
+    line1 = ""
+    if p.get("ts") is not None:
+        try:
+            d = storage.local_datetime(p["ts"])
+            line1 = f"{voyage.day_label((d.year, d.month, d.day))} · {d:%H:%M}"
+        except (OverflowError, OSError, ValueError):
+            line1 = ""
+    place = p.get("place") or ""
+    if not place and place_name and voyage.has_gps(p):
+        try:
+            place = place_name(p["lat"], p["lon"]) or ""
+        except Exception:
+            place = ""
+    line2 = " · ".join(x for x in (place, (p.get("caption") or "").strip()) if x)
+    return line1, line2
+
+
+def _cam_scale(a: tuple, b: tuple, size: tuple) -> float:
+    """Taille de la fenêtre de caméra (1 = taille de la vidéo, MAP_K = toute la carte du jour) pour voir a et b."""
+    w, h = size
+    need = max(abs(a[0] - b[0]) / (w * 0.7), abs(a[1] - b[1]) / (h * 0.7))
+    return min(MAP_K, max(1.0, need))
+
+
+def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
+              place_name: Optional[Callable] = None) -> Plan:
+    """Plan de la vidéo. days : journées de voyage.build_days ; place_name(lat, lon) → nom de lieu (facultatif).
+    Lève ValueError s'il n'y a aucune photo."""
+    o = normalize(opts)
+    size = SIZES[o["size"]]
+    f = o["fade_s"]
+    with_map = o["mode"] == "carte"
+    segs: list = []
+    s = voyage.summary(days)
+    stats = [x for x in (f"{s['days']} jour{'s' if s['days'] > 1 else ''}" if s["days"] else "",
+                         f"{s['photos']} photo{'s' if s['photos'] > 1 else ''}", voyage.km_label(s["km"])) if x]
+    cover = next((p for d in days for p in d["photos"] if not p.get("is_video")), None)
+    segs.append(Segment("title", TITLE_S, 0.0, {"title": title or "Itinéraire", "period": voyage.period_label(s),
+                                                 "stats": " · ".join(stats), "cover": cover}))
+    map_days = [(i, [(st["lat"], st["lon"]) for st in d["stops"]]) for i, d in enumerate(days) if d.get("stops")]
+    if with_map and map_days:
+        segs.append(Segment("overview", OVERVIEW_S, f, {"days": map_days}))
+    big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
+    scale = size[0] / 1280 * MAP_K
+    for di, d in enumerate(days):
+        groups = _groups(d, o["max_per_stop"])
+        if not any(g["photos"] for g in groups):
+            continue
+        segs.append(Segment("daytitle", DAYTITLE_S, f, {
+            "day": di, "head": f"Jour {d['n']}" if d.get("n") else "Sans date",
+            "label": d["label"] if d.get("n") else "Photos sans date",
+            "towns": _town_names(d, place_name), "km": voyage.km_label(d.get("km") or 0.0)}))
+        pts = [(st["lat"], st["lon"]) for st in d.get("stops") or []]
+        use_map = with_map and bool(pts)
+        if use_map:
+            z, x0, y0 = cartefixe.view(pts, big, scale)
+            px = [(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in pts]
+        visited: list = []
+        cam_s = MAP_K
+        prev_kind = "daytitle"
+        for g in groups:
+            if not g["photos"]:
+                continue
+            if use_map and g["stop"] is not None and (not visited or visited[-1] != g["stop"]):
+                if not visited:
+                    s_to = 1.0
+                    segs.append(Segment("daymap", DAYMAP_S + HOLD_S, f, {
+                        "day": di, "pts": pts, "px": px, "big": big, "to": g["stop"], "s_from": MAP_K, "s_to": s_to}))
+                else:
+                    a, b = visited[-1], g["stop"]
+                    s_to = _cam_scale(px[a], px[b], size)
+                    segs.append(Segment("leg", LEG_S + HOLD_S, f if prev_kind == "photo" else 0.0, {
+                        "day": di, "pts": pts, "px": px, "big": big, "path": list(visited), "a": a, "b": b,
+                        "s_from": cam_s, "s_to": s_to}))
+                visited.append(g["stop"])
+                cam_s = s_to
+            for p in g["photos"]:
+                l1, l2 = _banner_texts(p, place_name)
+                segs.append(Segment("photo", o["photo_s"], f, {"item": p, "day": di, "line1": l1, "line2": l2}))
+                prev_kind = "photo"
+    if not any(sg.kind == "photo" for sg in segs):
+        raise ValueError("Aucune photo à mettre dans la vidéo.")
+    segs.append(Segment("end", END_S, f, {}))
+    return Plan(o, segs, title, days)
+
+
+def coverage(plan: Plan, tile_dir: str) -> tuple[int, int]:
+    """(tuiles en cache, tuiles absentes) des cartes de la vidéo, sans lire d'image ; (0, 0) sans carte."""
+    if plan.opts["mode"] != "carte":
+        return 0, 0
+    size = plan.size
+    used = missing = 0
+    md = plan.map_days()
+    if md and any(s.kind == "overview" for s in plan.segments):
+        u, m = cartefixe.coverage([p for _i, p in md], tile_dir, size, size[0] / 1280)
+        used, missing = used + u, missing + m
+    big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
+    for _i, pts in md:
+        u, m = cartefixe.coverage([pts], tile_dir, big, size[0] / 1280 * MAP_K)
+        used, missing = used + u, missing + m
+    return used, missing
+
+
+# -- composition des images -----------------------------------------------------------------------------
+class Renderer:
+    """Compose l'image de n'importe quel instant de la vidéo (frame(t)). Les ressources (photos, cartes) sont
+    préparées à la demande, en avance par deux fils, et libérées après usage."""
+
+    def __init__(self, plan: Plan, tile_dir: str = "", loader: Optional[Callable] = None,
+                 ffmpeg: Optional[str] = None):
+        if Image is None:
+            raise RuntimeError("Pillow est nécessaire pour l'export vidéo.")
+        self.plan = plan
+        self.W, self.H = plan.size
+        self.o = plan.opts
+        self.tile_dir = tile_dir
+        self.loader = loader or default_loader
+        self.ffmpeg = ffmpeg
+        self.u = self.W / 1280                    # échelle des tracés et des textes (1 en 720p, 1,5 en 1080p)
+        self.unreadable: list = []
+        self.tiles_used = 0
+        self.tiles_missing = 0
+        self._res: dict = {}                      # clé → Future
+        self._last = {}                           # clé → dernière séquence qui s'en sert
+        for i in range(len(plan.segments)):
+            self._last[self._key(i)] = i
+        self._lock = threading.Lock()
+        self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="iphotor-video")
+        self._attrib = None
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=True, cancel_futures=True)
+        self._res.clear()
+
+    # ressources ---------------------------------------------------------------------------------------
+    def _key(self, i: int):
+        s = self.plan.segments[i]
+        if s.kind in ("daymap", "leg"):
+            return ("day", s.data["day"])
+        if s.kind == "overview":
+            return ("overview",)
+        return ("seg", i)
+
+    def _prepare(self, i: int):
+        s = self.plan.segments[i]
+        k = s.kind
+        if k == "photo":
+            return self._prep_photo(s.data)
+        if k in ("daymap", "leg"):
+            return self._prep_map([s.data["pts"]], s.data["big"], self.u * MAP_K)
+        if k == "overview":
+            return self._prep_map([p for _i, p in s.data["days"]], (self.W, self.H), self.u)
+        if k == "title":
+            return self._card_title(s.data)
+        if k == "daytitle":
+            return self._card_day(s.data)
+        if k == "end":
+            return self._card_end()
+        return None
+
+    def _get(self, i: int):
+        key = self._key(i)
+        with self._lock:
+            fut = self._res.get(key)
+            if fut is None:
+                fut = self._res[key] = self._pool.submit(self._prepare, i)
+        return fut.result()
+
+    def prefetch(self, i: int) -> None:
+        """Prépare en avance les deux séquences suivantes (pas l'image de fin : son attribution dépend des
+        cartes réellement composées avant elle)."""
+        for j in (i + 1, i + 2):
+            if j < len(self.plan.segments) and self.plan.segments[j].kind != "end":
+                key = self._key(j)
+                with self._lock:
+                    if key not in self._res:
+                        self._res[key] = self._pool.submit(self._prepare, j)
+
+    def release_before(self, i: int) -> None:
+        """Libère les ressources dont la dernière séquence est antérieure à i."""
+        with self._lock:
+            for key in [k for k in self._res if self._last.get(k, -1) < i]:
+                self._res.pop(key, None)
+
+    def _prep_map(self, days_pts: list, size: tuple, scale: float):
+        r = cartefixe.render(days_pts, self.tile_dir, size, muted=True, scale=scale, route=False, attribution=False)
+        if r is None:
+            return None
+        with self._lock:
+            self.tiles_used += r["tiles"]
+            self.tiles_missing += r["missing"]
+        z, (x0, y0) = r["zoom"], r["origin"]
+        px = [[(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in d] for d in days_pts]
+        return {"img": r["image"], "px": px, "tiles": r["tiles"]}
+
+    def _prep_photo(self, data: dict):
+        p = data["item"]
+        k = 1 + KB_ZOOM if self.o["kenburns"] else 1.0
+        bw, bh = int(self.W * k), int(self.H * k)
+        img = None
+        try:
+            if p.get("is_video") and self.ffmpeg and (p.get("video_path") or p.get("path")):
+                img = video_frame(self.ffmpeg, p.get("video_path") or p.get("path"), bw, bh)
+            if img is None and not p.get("is_video"):
+                img = self.loader(p, bw, bh)
+            if img is None and p.get("thumb"):
+                img = default_loader({"path": p["thumb"]}, bw, bh)
+        except Exception:
+            img = None
+        if img is None:
+            with self._lock:
+                self.unreadable.append(p.get("label") or os.path.basename(p.get("path") or "") or "?")
+            img = self._card_unreadable(p)
+        elif p.get("is_video"):
+            img = img.copy()
+            self._play_badge(img)
+        banner = self._banner(data["line1"], data["line2"]) if self.o["banner"] else None
+        static = None
+        if not self.o["kenburns"]:
+            static = self._compose_photo(img, 1.0, banner)
+        return {"img": img, "banner": banner, "static": static}
+
+    # cartons ------------------------------------------------------------------------------------------
+    def _canvas(self):
+        return Image.new("RGB", (self.W, self.H), BG)
+
+    def _center(self, draw, y: int, text: str, f, fill) -> None:
+        text = _fit_text(draw, text, f, int(self.W * 0.9))
+        draw.text(((self.W - _text_w(draw, text, f)) / 2, y), text, font=f, fill=fill)
+
+    def _card_title(self, d: dict):
+        img = self._canvas()
+        cover = d.get("cover")
+        if cover is not None:
+            try:
+                ph = self.loader(cover, self.W * 2, self.H * 2)
+            except Exception:
+                ph = None
+            if ph is not None:
+                ph = ImageOps.fit(ph, (self.W, self.H), Image.LANCZOS)
+                img = Image.blend(ph, img, 0.68)
+        draw = ImageDraw.Draw(img)
+        H = self.H
+        self._center(draw, int(H * 0.36), d["title"], font(int(H * 0.075), "Bold"), TEXT)
+        self._center(draw, int(H * 0.50), d["period"], font(int(H * 0.036), "Medium"), TEXT)
+        if d.get("stats"):
+            self._center(draw, int(H * 0.57), d["stats"], font(int(H * 0.028)), MUTED)
+        return {"static": img}
+
+    def _card_day(self, d: dict):
+        img = self._canvas()
+        draw = ImageDraw.Draw(img)
+        H, W = self.H, self.W
+        color = DAY_COLORS[d["day"] % len(DAY_COLORS)]
+        self._center(draw, int(H * 0.34), d["head"], font(int(H * 0.065), "Bold"), TEXT)
+        lw = int(W * 0.06)
+        draw.rounded_rectangle([(W - lw) / 2, H * 0.45, (W + lw) / 2, H * 0.45 + max(4, int(5 * self.u))],
+                               radius=3, fill=color)
+        self._center(draw, int(H * 0.49), d["label"], font(int(H * 0.04), "Medium"), TEXT)
+        sub = " — ".join(x for x in (d.get("towns"), d.get("km")) if x)
+        if sub:
+            self._center(draw, int(H * 0.57), sub, font(int(H * 0.027)), MUTED)
+        return {"static": img}
+
+    def _card_end(self):
+        img = self._canvas()
+        draw = ImageDraw.Draw(img)
+        H = self.H
+        self._center(draw, int(H * 0.44), "Réalisé avec iphotor", font(int(H * 0.045), "SemiBold"), TEXT)
+        # l'attribution dépend des cartes déjà composées : l'image de fin est préparée en dernier
+        if self.tiles_used:
+            self._center(draw, int(H * 0.53), "Fond de carte " + tilelib.ATTRIBUTION + " (licence ODbL)",
+                         font(int(H * 0.026)), MUTED)
+        return {"static": img}
+
+    def _card_unreadable(self, p: dict):
+        img = Image.new("RGB", (self.W, self.H), (34, 37, 43))
+        draw = ImageDraw.Draw(img)
+        self._center(draw, int(self.H * 0.44), "Photo illisible", font(int(self.H * 0.045), "SemiBold"), TEXT)
+        name = p.get("label") or os.path.basename(p.get("path") or "")
+        if name:
+            self._center(draw, int(self.H * 0.52), name, font(int(self.H * 0.027)), MUTED)
+        return img
+
+    def _play_badge(self, img) -> None:
+        draw = ImageDraw.Draw(img, "RGBA")
+        r = int(min(img.size) * 0.09)
+        cx, cy = img.width / 2, img.height / 2
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 140), outline=(255, 255, 255, 220),
+                     width=max(2, r // 14))
+        t = r * 0.45
+        draw.polygon([(cx - t * 0.7, cy - t), (cx - t * 0.7, cy + t), (cx + t, cy)], fill=(255, 255, 255, 235))
+
+    def _banner(self, line1: str, line2: str):
+        if not (line1 or line2):
+            return None
+        W, H = self.W, self.H
+        bh = int(H * 0.16)
+        band = Image.new("RGBA", (W, bh), (0, 0, 0, 0))
+        grad = Image.linear_gradient("L").resize((1, bh)).point(lambda v: int(v * 0.72))
+        band.putalpha(grad.resize((W, bh)))
+        draw = ImageDraw.Draw(band)
+        x = int(W * 0.04)
+        f1, f2 = font(int(H * 0.030), "SemiBold"), font(int(H * 0.024))
+        y2 = bh - int(H * 0.035) - (f2.size if hasattr(f2, "size") else 12)
+        y1 = y2 - int(H * 0.042) if line2 else y2
+        if line1:
+            draw.text((x, y1), _fit_text(draw, line1, f1, int(W * 0.92)), font=f1, fill=TEXT + (255,))
+        if line2:
+            draw.text((x, y2), _fit_text(draw, line2, f2, int(W * 0.92)), font=f2, fill=MUTED + (255,))
+        return band
+
+    def _attribution(self):
+        if self._attrib is None:
+            f = font(max(11, int(13 * self.u)))
+            tmp = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+            b = tmp.textbbox((0, 0), tilelib.ATTRIBUTION, font=f)
+            m = int(6 * self.u)
+            box = Image.new("RGBA", (b[2] - b[0] + 3 * m, b[3] - b[1] + 3 * m), (255, 255, 255, 205))
+            ImageDraw.Draw(box).text((1.5 * m, m - b[1] + m // 2), tilelib.ATTRIBUTION, font=f, fill=(60, 66, 80, 255))
+            self._attrib = box
+        return self._attrib
+
+    # images -------------------------------------------------------------------------------------------
+    def _compose_photo(self, img, zoom: float, banner):
+        """Photo entière sur fond uni sombre ; zoom ∈ [1, 1 + KB_ZOOM] (img préparée à 1 + KB_ZOOM)."""
+        canvas = self._canvas()
+        k = 1 + KB_ZOOM if self.o["kenburns"] else 1.0
+        f = zoom / k
+        w, h = max(1, int(img.width * f)), max(1, int(img.height * f))
+        im = img if (w, h) == img.size else img.resize((w, h), Image.BILINEAR)
+        canvas.paste(im, ((self.W - w) // 2, (self.H - h) // 2))
+        if banner is not None:
+            canvas.paste(banner, (0, self.H - banner.height), banner)
+        return canvas
+
+    def _draw_route(self, draw, pts: list, upto: int, partial: Optional[tuple], color: str, cur: Optional[tuple]):
+        """Tracé de la journée (coordonnées de l'image) : arrêts 0..upto reliés, puis un bout partiel."""
+        lw = max(3, int(round(4 * self.u)))
+        r = max(5, int(round(7 * self.u)))
+        line = list(pts[:upto + 1])
+        if partial is not None:
+            line.append(partial)
+        if len(line) > 1:
+            draw.line(line, fill=color, width=lw, joint="curve")
+        for p in pts[:upto + 1]:
+            draw.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=color, outline="white", width=max(2, lw // 2))
+        if cur is not None:      # repère de l'arrêt en cours : anneaux blancs cernés de foncé (visibles sur tout fond)
+            for rr, wd in ((int(16 * self.u), max(2, int(2 * self.u))), (int(9 * self.u), max(3, int(3 * self.u)))):
+                draw.ellipse([cur[0] - rr - 1, cur[1] - rr - 1, cur[0] + rr + 1, cur[1] + rr + 1],
+                             outline=(32, 38, 49), width=wd + 2)
+                draw.ellipse([cur[0] - rr, cur[1] - rr, cur[0] + rr, cur[1] + rr], outline=(255, 255, 255), width=wd)
+
+    def _map_frame(self, s: Segment, res, t: float):
+        d = s.data
+        if res is None:
+            return self._canvas()
+        base = res["img"]
+        px = [tuple(p) for p in res["px"][0]]
+        bw, bh = base.size
+        if s.kind == "daymap":
+            u = _ease(t / DAYMAP_S)
+            target = px[d["to"]]
+            center = ((bw / 2) + (target[0] - bw / 2) * u, (bh / 2) + (target[1] - bh / 2) * u)
+            sc = d["s_from"] + (d["s_to"] - d["s_from"]) * u
+            upto_pts, partial, cur = [px[d["to"]]], None, px[d["to"]]
+        else:
+            u = _ease(t / LEG_S)
+            a, b = px[d["a"]], px[d["b"]]
+            pos = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+            center = pos
+            sc = d["s_from"] + (d["s_to"] - d["s_from"]) * u
+            upto_pts = [px[i] for i in d["path"]]
+            partial, cur = (pos if u < 1 else None), (pos if u < 1 else b)
+            if u >= 1:
+                upto_pts = upto_pts + [b]
+        ww, wh = self.W * sc, self.H * sc
+        ww, wh = min(ww, bw), min(wh, bh)
+        x0 = min(max(0.0, center[0] - ww / 2), bw - ww)
+        y0 = min(max(0.0, center[1] - wh / 2), bh - wh)
+        frame = base.resize((self.W, self.H), Image.BILINEAR, box=(x0, y0, x0 + ww, y0 + wh))
+        k = self.W / ww
+
+        def tr(p):
+            return ((p[0] - x0) * k, (p[1] - y0) * k)
+        draw = ImageDraw.Draw(frame, "RGBA")
+        color = DAY_COLORS[d["day"] % len(DAY_COLORS)]
+        self._draw_route(draw, [tr(p) for p in upto_pts], len(upto_pts) - 1,
+                         tr(partial) if partial is not None else None, color, tr(cur) if cur else None)
+        if res["tiles"]:
+            a = self._attribution()
+            frame.paste(a, (self.W - a.width, self.H - a.height), a)
+        return frame
+
+    def _overview_frame(self, s: Segment, res, t: float):
+        if res is None:
+            return self._canvas()
+        frame = res["img"].copy()
+        draw = ImageDraw.Draw(frame, "RGBA")
+        days = s.data["days"]
+        # longueur totale du tracé (journées + liaisons), dessinée progressivement
+        legs = []
+        prev_end = None
+        for (di, _p), pts in zip(days, res["px"]):
+            pts = [tuple(p) for p in pts]
+            if prev_end is not None:
+                legs.append(("dash", prev_end, pts[0], None))
+            for a, b in zip(pts, pts[1:]):
+                legs.append(("line", a, b, DAY_COLORS[di % len(DAY_COLORS)]))
+            legs.append(("dot", pts[0], None, DAY_COLORS[di % len(DAY_COLORS)]))
+            prev_end = pts[-1]
+        total = sum(math.dist(a, b) for kind, a, b, _c in legs if kind != "dot") or 1.0
+        reach = total * _ease(t / OVERVIEW_DRAW_S)
+        lw = max(3, int(round(4 * self.u)))
+        r = max(5, int(round(6 * self.u)))
+        done = 0.0
+        for kind, a, b, color in legs:
+            if kind == "dot":
+                if done <= reach + 1e-6:
+                    draw.ellipse([a[0] - r, a[1] - r, a[0] + r, a[1] + r], fill=color, outline="white", width=2)
+                continue
+            seg = math.dist(a, b)
+            if done >= reach:
+                break
+            frac = min(1.0, (reach - done) / seg) if seg else 1.0
+            end = (a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac)
+            if kind == "dash":
+                cartefixe._dashed(draw, a, end, (200, 205, 215, 200), max(1, lw // 2), int(10 * self.u))
+            else:
+                draw.line([a, end], fill=color, width=lw)
+                if frac >= 1:
+                    draw.ellipse([b[0] - r, b[1] - r, b[0] + r, b[1] + r], fill=color, outline="white", width=2)
+            done += seg
+        if res["tiles"]:
+            at = self._attribution()
+            frame.paste(at, (self.W - at.width, self.H - at.height), at)
+        return frame
+
+    def segment_frame(self, i: int, t: float):
+        """Image de la séquence i, t secondes après son début."""
+        s = self.plan.segments[i]
+        res = self._get(i)
+        if s.kind == "photo":
+            if res["static"] is not None:
+                return res["static"]
+            z = 1 + KB_ZOOM * min(1.0, max(0.0, t / s.dur))
+            return self._compose_photo(res["img"], z, res["banner"])
+        if s.kind in ("daymap", "leg"):
+            return self._map_frame(s, res, t)
+        if s.kind == "overview":
+            return self._overview_frame(s, res, t)
+        return res["static"]
+
+    def index_at(self, t: float, hint: int = 0) -> int:
+        """Séquence en cours à l'instant t (la dernière commencée)."""
+        segs = self.plan.segments
+        i = min(max(0, hint), len(segs) - 1)
+        while i > 0 and segs[i].start > t:
+            i -= 1
+        while i + 1 < len(segs) and segs[i + 1].start <= t:
+            i += 1
+        return i
+
+    def frame(self, t: float, hint: int = 0):
+        """Image de l'instant t de la vidéo (fondu enchaîné compris)."""
+        segs = self.plan.segments
+        i = self.index_at(t, hint)
+        cur = self.segment_frame(i, t - segs[i].start)
+        # fondu : la séquence i a commencé pendant la fin de la précédente
+        if i > 0 and segs[i].fade > 0 and t - segs[i].start < segs[i].fade:
+            prev = self.segment_frame(i - 1, t - segs[i - 1].start)
+            a = (t - segs[i].start) / segs[i].fade
+            return Image.blend(prev, cur, max(0.0, min(1.0, a)))
+        return cur
+
+
+# -- fabrication ----------------------------------------------------------------------------------------
+class Cancelled(Exception):
+    pass
+
+
+def _ffmpeg_cmd(ffmpeg: str, plan: Plan, out: str) -> list:
+    W, H = plan.size
+    music = plan.opts["music"]
+    cmd = [ffmpeg, "-hide_banner", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+           "-r", str(plan.fps), "-i", "-"]
+    if music:
+        cmd += ["-stream_loop", "-1", "-i", music]          # musique trop courte : répétée (Q6)
+    cmd += ["-map", "0:v"]
+    if music:
+        st = max(0.0, plan.duration - MUSIC_FADE_S)
+        cmd += ["-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-af", f"afade=t=out:st={st:.2f}:d={MUSIC_FADE_S}"]
+    cmd += ["-t", f"{plan.duration:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", "-f", "mp4", out]
+    return cmd
+
+
+def render_video(plan: Plan, dest: str, *, tile_dir: str = "", loader: Optional[Callable] = None,
+                 ffmpeg: Optional[str] = None, check_dest: Optional[Callable] = None,
+                 progress: Optional[Callable] = None, cancel: Optional[threading.Event] = None) -> dict:
+    """Fabrique la vidéo dans dest (.mp4). progress(fait, total, libellé) ; cancel : Event (arrêt).
+    Renvoie {"path", "duration", "frames", "bytes", "photos", "unreadable", "tiles", "missing", "elapsed"}.
+    Lève Cancelled (arrêt), RuntimeError (ffmpeg absent ou en échec), PermissionError (check_dest)."""
+    ffmpeg = ffmpeg or find_ffmpeg()
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg est introuvable. " + install_hint())
+    dest = os.path.abspath(dest)
+    partial = dest + ".partiel"
+    if check_dest is not None:
+        check_dest(dest)
+        check_dest(partial)
+    if not os.path.isdir(os.path.dirname(dest)):
+        raise RuntimeError(f"Dossier introuvable : {os.path.dirname(dest)}")
+    if plan.opts["music"] and not os.path.isfile(plan.opts["music"]):
+        raise RuntimeError(f"Fichier de musique introuvable : {plan.opts['music']}")
+    t0 = time.monotonic()
+    rnd = Renderer(plan, tile_dir, loader, ffmpeg)
+    errlog: collections.deque = collections.deque(maxlen=40)
+    proc = subprocess.Popen(_ffmpeg_cmd(ffmpeg, plan, partial), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE, **_NOWIN)
+
+    def read_err():
+        for line in iter(proc.stderr.readline, b""):
+            errlog.append(line.decode("utf-8", "replace").rstrip())
+    reader = threading.Thread(target=read_err, daemon=True)
+    reader.start()
+    ok = False
+    try:
+        si = 0
+        total = plan.frames
+        for f in range(total):
+            if cancel is not None and cancel.is_set():
+                raise Cancelled()
+            t = f / plan.fps
+            nsi = rnd.index_at(t, si)
+            if nsi != si:
+                si = nsi
+                rnd.release_before(si - 1)           # la séquence précédente sert encore au fondu
+            rnd.prefetch(si)
+            img = rnd.frame(t, si)
+            if img.mode != "RGB":
+                img = img.convert("RGB")
+            try:
+                proc.stdin.write(img.tobytes())
+            except (BrokenPipeError, OSError):
+                break
+            if progress is not None and (f % 5 == 0 or f == total - 1):
+                progress(f + 1, total, _label(plan, si))
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        code = proc.wait()
+        reader.join(timeout=5)
+        if code != 0:
+            tail = "\n".join(list(errlog)[-12:])
+            raise RuntimeError(f"ffmpeg a échoué (code {code}).\n{tail}")
+        os.replace(partial, dest)
+        ok = True
+        return {"path": dest, "duration": plan.duration, "frames": total, "bytes": os.path.getsize(dest),
+                "photos": plan.photos, "unreadable": list(rnd.unreadable), "tiles": rnd.tiles_used,
+                "missing": rnd.tiles_missing, "elapsed": time.monotonic() - t0}
+    finally:
+        rnd.close()
+        if not ok:
+            if proc.poll() is None:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+                proc.kill()
+                proc.wait()
+            if os.path.isfile(partial):         # seulement le fichier partiel créé ici
+                os.remove(partial)
+
+
+def _label(plan: Plan, i: int) -> str:
+    s = plan.segments[i]
+    names = {"title": "Titre", "overview": "Vue d'ensemble", "end": "Image de fin"}
+    if s.kind in names:
+        return names[s.kind]
+    d = plan.days[s.data["day"]]
+    head = f"Jour {d['n']}" if d.get("n") else "Sans date"
+    if s.kind in ("daymap", "leg"):
+        return f"{head} — carte"
+    if s.kind == "photo":
+        same = [k for k, x in enumerate(plan.segments) if x.kind == "photo" and x.data["day"] == s.data["day"]]
+        return f"{head} — photo {same.index(i) + 1} / {len(same)}"
+    return head
