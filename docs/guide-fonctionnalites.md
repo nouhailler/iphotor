@@ -1,7 +1,14 @@
-# Guide des fonctionnalités d'iphotor 2
+# Guide des fonctionnalités d'iphotor
 
-Ce guide présente les nouveautés de la version 2. Les fonctions des versions 1.x (navigation,
+Ce guide présente les fonctions des versions 2 à 4 : exploration et analyse (version 2), écran
+principal, carte, historiques et consultation hors ligne (2.6 à 2.17), interface *Photo Library
+Studio* (V3) et espaces de la V4 (collections, explorateur EXIF, carnets de voyages, catalogues,
+recherche visuelle ; V4 en cours de développement). Les fonctions des versions 1.x (navigation,
 visionneuse, favoris, tags, EXIF, copies, thèmes) sont décrites dans le [README](../README.md).
+
+Rien de ce qui est décrit ici ne modifie une bibliothèque, un dossier exploré ou une photo : toutes
+les données d'iphotor (index, caches, collections, carnets, catalogues, index visuel) sont dans ses
+propres fichiers.
 
 Toutes les captures ont été faites sur une photothèque de démonstration générée.
 
@@ -11,15 +18,16 @@ Toutes les captures ont été faites sur une photothèque de démonstration gén
 
 | Où | Quoi |
 |---|---|
-| **Bouton Accueil** (2.5) | Page de présentation intégrée : fonctionnalités, compatibilité, confidentialité, plateformes ; boutons vers les vraies actions. Un clic sur une source y revient. Aussi *Affichage › Accueil* et *Aide › Accueil d'iphotor* |
+| **Bouton Accueil** (2.5, V3) | Tableau de bord : source active, photo du jour, chiffres, accès rapides, photos et sources récentes ; la présentation d'iphotor reste sous *Découvrir iphotor*. Aussi *Affichage › Accueil* et *Aide › Accueil d'iphotor* |
+| **Barre supérieure** (2.15, V3) | *Ouvrir ▾* (bibliothèque, dossier, récentes, historiques), *Audit ▾* (doublons, comparaison, analyse, fichiers introuvables), indicateur de la source active (branchée ou débranchée ; clic : détail de la lecture seule), portée de la recherche dans le champ, **⚙ Réglages** (Ctrl+,) |
 | **Sélecteur de la barre supérieure** | Trois sources : **Bibliothèque**, **Dossier**, **Collections** (albums virtuels) |
 | **Barre d'outils** (2.4) | Les fonctions principales en un clic, en quatre groupes : *Explorer* (recherche avancée, chronologie, carte, statistiques), *Analyser* (doublons, comparer, analyser les métadonnées), *Partager* (diaporama, exporter, panier), *Organiser* (album virtuel, infos Apple) ; *À propos* à droite. Libellés raccourcis puis icônes seules quand la fenêtre est étroite (info-bulles). Boutons grisés quand ils sont sans objet. *Affichage › Barre d'outils* la masque. |
-| **Panneau latéral** | **Chronologie**, *Mes favoris*, *Tags*, *Collections intelligentes* et *Recherches enregistrées* (s'il y en a), *Recherche avancée* (dernier résultat) |
+| **Panneau latéral** (2.6, V3, V4) | Rubriques en accordéon (§ 18), rangées par groupes : EXPLORER (recherche, toutes les photos, chronologie, favoris), ORGANISATION (albums, événements, tags), EMPLACEMENTS (dossiers, fichiers introuvables), COLLECTIONS (collections intelligentes, recherches enregistrées, albums virtuels), ANALYSE (*Statistiques*, *Explorateur EXIF*, *Recherche visuelle*, *Doublons*, *Comparaison*), CARTOGRAPHIE (*Carte*, *Itinéraire de la vue*, *Carnets de voyages*), PUBLICATION (*Catalogues*). <kbd>F9</kbd> le replie en colonne d'icônes |
 | **Menu Édition** | Sélection : page, vue entière, inverser, tout désélectionner, ajouter à un album virtuel, propriétés |
-| **Menu Outils** | Recherche avancée, carte, statistiques, explorateur EXIF (V4), doublons, comparaison, diaporama, export, analyse des métadonnées, import des informations Apple |
+| **Menu Outils** | Recherche avancée, carte, vue affichée sur la carte, itinéraire de la vue, statistiques, explorateur EXIF (V4), recherche visuelle (V4), carnets de voyages (V4), catalogues (V4), nuages, doublons, comparaison, diaporama, export, album virtuel, analyse des métadonnées, import des informations Apple |
 | **Menu Affichage** | Thème sombre, chronologie, surveillance du dossier ouvert |
-| **Menu Fichier** | Dossiers récents, dossiers favoris, nettoyage des caches obsolètes |
-| **Menu Aide** | Diagnostic (dépendances, stockage, état de la source) |
+| **Menu Fichier** | Ouvrir, historiques des bibliothèques et des dossiers (§ 19), dossiers récents et favoris, vignettes hors ligne, cache des miniatures, nettoyage des caches obsolètes |
+| **Menu Aide** | Diagnostic (dépendances, dont les facultatives de la V4, stockage, état de la source), raccourcis clavier, *À propos* (version, emplacements, licence MIT, attributions) |
 
 ---
 
@@ -155,12 +163,48 @@ intacte) ou de la supprimer. Aucune de ces actions ne touche aux photos.
 
 ![Carte](captures/v2/07_carte.png)
 
-*Outils › Carte des photos géolocalisées*. Les photos ayant des coordonnées GPS (EXIF, ou base
-Photos pour les bibliothèques Photos 5 à 10) sont regroupées par **zone** (≈ 100 km), **secteur** (≈ 10 km) ou **lieu** (≈ 1 km).
+*Outils › Carte des photos géolocalisées*, ou *Carte* dans le groupe CARTOGRAPHIE. Les photos ayant
+des coordonnées GPS (index des métadonnées, ou base Photos pour les bibliothèques Photos 5 à 10)
+apparaissent en groupes recalculés selon le zoom. La carte fonctionne aussi disque débranché : elle
+ne lit que l'index et le cache des vignettes.
 
-La carte est **locale** : points et graticule. Aucune donnée n'est téléchargée ni envoyée. Les
-noms de lieux ne sont affichés que s'ils proviennent de la bibliothèque Apple (§ 10). Sinon ce
-sont les coordonnées : iphotor n'invente pas de lieu.
+**Fond de carte (2.9.2).** Tuiles OpenStreetMap téléchargées pour les zones affichées et gardées
+dans le cache : une zone déjà vue reste visible hors ligne. La case *Fond de carte OpenStreetMap* (ou
+le réglage correspondant) s'en passe ; la case *atténué* éclaircit le fond. Seule la zone regardée
+est connue du serveur de tuiles ; aucune photo, aucune coordonnée de photo n'est envoyée. Réglages ›
+Carte (V4) : *Tuiles nettes sur écran haute densité* (tuiles du zoom suivant recomposées, 4 fois plus
+de téléchargements, désactivé par défaut), taille du cache et *Vider le cache des tuiles…*.
+
+| Geste | Effet |
+|---|---|
+| Molette, double-clic, + / −, boutons | Zoom autour de la souris ; *Tout voir* recadre |
+| Glisser | Déplacer la carte |
+| Survol d'un groupe | Bulle de vignettes, dans l'ordre chronologique |
+| Clic sur un groupe | Zoom sur le groupe et vignettes dans le bandeau sous la carte |
+| Clic sur une vignette | La photo dans une visionneuse propre à la carte ; à sa fermeture, la carte se recentre sur la dernière photo vue et propose les photos proches |
+
+**Noms de lieux (2.12).** Le bouton de la carte télécharge **une fois** les noms GeoNames (villes de
+plus de 1 000 habitants, régions, pays ; CC BY 4.0, ≈ 8 Mo). La liste de gauche devient alors un
+accordéon **pays › région › ville** ; le lieu d'une photo est la ville la plus proche à moins de 40 km,
+sinon « Lieux isolés ». La recherche est locale. Sans ces noms, la liste est rangée par zone, secteur
+ou lieu, avec les noms Apple quand la bibliothèque en a (§ 10) : iphotor n'invente pas de lieu.
+
+**Filtres (2.11, 2.13).** Période *du … au …* (année, mois ou jour : 2012, 03/2012, 20/03/2012),
+couleurs selon l'année avec légende, vignettes rangées par année. *Outils › Vue affichée sur la
+carte* ne montre que l'album, l'événement ou le résultat affiché.
+
+**Photos proches (2.11).** Touche **M** sur une vignette ou dans la visionneuse (aussi la pastille
+📍 M au survol) : la carte se centre sur la photo, trace le cercle de recherche et ne garde que les
+photos à moins de 1 km (100 m à 50 km) prises à ± 7 jours (± 1 jour à ± 1 an, ou toutes les années).
+Dans la grille, le titre « Lieu : … » se clique pour revenir à la carte.
+
+**Itinéraire (2.13, 2.14).** Case *Itinéraire* : les photos datées de la sélection (ou de toute la
+carte filtrée) sont reliées dans l'ordre, une couleur par jour, avec des repères J1, J2…, des chevrons
+de sens et la distance à vol d'oiseau. Le trajet relie des **arrêts** (photos à moins de 50 m et
+30 min l'une de l'autre ; case *Arrêts* pour le tracé brut) ; le détail s'adapte au zoom. Les puces
+J1…Jn isolent un jour, *Tous* les rétablit ; interrupteurs *Lignes*, *Flèches*, *Groupes* ;
+**Lecture** fait avancer le trajet photo par photo ; le survol d'une vignette du bandeau montre sa
+position, et inversement. L'itinéraire n'est pas une trace GPS réelle : il relie les photos.
 
 | Bouton | Effet |
 |---|---|
@@ -367,11 +411,24 @@ il est plus lent (environ 0,1 s par photo, plusieurs cœurs du processeur).
 
 *Outils › Statistiques*. La portée se choisit : source entière, vue affichée ou sélection.
 
-Indicateurs affichés :
-- photos et vidéos, RAW ;
-- tailles totale et moyenne ;
-- part de photos géolocalisées, photos sans date, photos sans EXIF ;
-- répartitions par année et par mois, par extension, par dimensions, par appareil, par objectif, par ISO et par focale.
+L'écran (refait en 2.10) présente des cartes en deux colonnes : *Dans le temps*, *Technique photo*,
+*Stockage*, *Santé de la photothèque*.
+
+- **Indicateurs** : photos, vidéos, RAW ; tailles totale, médiane et P90 ; part géolocalisée ;
+  photos sans date, sans EXIF ; dates à vérifier ; fichiers sans taille connue.
+- **Graphiques** : photos par année (part géolocalisée en foncé, échelle logarithmique au choix) et
+  par mois ; jour de la semaine × heure ; périodes sans photos ; lieux ; appareils, appareil principal
+  de chaque année, boîtier × objectif ; ISO, focales, ouvertures, vitesses ; orientation, format,
+  extensions (photos et vidéos séparées), tailles, plus gros fichiers.
+- **Santé de la photothèque** : doublons exacts, rafales, paires RAW + JPEG, dates à vérifier.
+- **Filtrage croisé** : un clic sur une barre, une case ou un indicateur filtre tout l'écran ; les
+  filtres se cumulent (pastilles, ✕ pour en retirer un). La barre de filtres (V4) propose aussi
+  Année, Appareil, Format et Lieu, et *Tout afficher*. *Voir ces N photos dans la grille*.
+- **Couverture** (V4) : sous chaque carte EXIF, « Renseigné pour N des M photos analysées ». Aucune
+  valeur n'est estimée.
+- **Qualité de l'index** : part analysée, avec EXIF, GPS, objectif, dimensions, empreinte ; date de
+  la dernière analyse.
+- **Exporter…** : instantané en Markdown, CSV ou JSON.
 
 Tout est calculé à partir de l'index local, sans relire les fichiers. Le résultat est mis en
 cache tant que rien ne change.
@@ -514,3 +571,83 @@ par version, pas sur toutes les bibliothèques réelles.
 | **Doublons entre bibliothèques** | *Rechercher les doublons* propose d'inclure les autres bibliothèques récentes dont les empreintes sont déjà calculées (seul leur cache est lu). La « fusion » consiste à copier les versions retenues : rien n'est supprimé. |
 | **À propos de la photothèque** | *Aide › À propos de la photothèque* : contenu, période couverte, appareils détectés (EXIF), plus grandes photos et plus gros fichiers. |
 
+---
+
+## 18. Panneau latéral, grille et écran principal (2.6 à 2.15, V3)
+
+| Fonction | Où / comment |
+|---|---|
+| **Accordéon** (2.6) | Un clic sur une rubrique la déplie ou la replie et referme ses voisines. *Toutes les photos* se déplie par année puis par mois ; *Albums* suit la hiérarchie des dossiers d'albums ; *Dossiers* montre les dossiers du disque qui contiennent les originaux. Clic droit : copier la branche vers un dossier |
+| **Groupes et repli** (V3) | Rubriques rangées par groupes (EXPLORER, ORGANISATION, EMPLACEMENTS, COLLECTIONS, ANALYSE, CARTOGRAPHIE, PUBLICATION) ; la rubrique active porte une barre d'accent ; <kbd>F9</kbd> replie le panneau en colonne d'icônes |
+| **Mode dossier** (2.6) | Ouvrir un dossier montre toujours ses sous-dossiers ; décocher *Inclure les sous-dossiers* limite l'affichage au dossier en cours |
+| **Défilement continu** (2.15) | Par défaut ; une pastille indique le mois, l'année et le rang pendant le défilement. En mode pages : clic sur « Page n / N » ou <kbd>Ctrl</kbd>+<kbd>G</kbd> pour aller à une page, <kbd>Ctrl</kbd>+<kbd>Début</kbd> / <kbd>Fin</kbd> (2.9) |
+| **En-têtes de mois** (V3) | La grille est découpée par mois de prise de vue |
+| **Légendes** (2.9.1, 2.15) | Titre, date et fichier sur trois lignes mesurées ; une légende commune à toute la vue n'est écrite qu'une fois, sous le titre |
+| **Bulle d'informations** (2.9.1) | Au survol prolongé d'une vignette : titre, date, fichier, événement, note, tags, début du commentaire |
+| **Pastilles** (2.15, 2.15.1) | Format (RAW, RAW+JPG), épingle GPS, note, vidéo, « Fichier introuvable » ; au survol : case de sélection, cœur favori, 📍 M (photos proches). Légende au-dessus de la grille (*Masquer ×*, ou *Affichage › Légende des pastilles des vignettes*) |
+| **Raccourcis** (2.15) | <kbd>Espace</kbd> : la photo survolée en plein écran ; <kbd>M</kbd> : photos proches ; <kbd>N</kbd> : note ; <kbd>B</kbd> : panier ; <kbd>F</kbd> : favori. Liste complète : *Aide › Raccourcis clavier* |
+| **Fichiers introuvables** (2.15) | Comptés en bas du panneau (vérification en arrière-plan) : *Afficher*, *Retrouver…* (par nom, et par taille si elle est connue, dans un dossier choisi ; résultat dans un album virtuel « Retrouvés — … »), *⋯* (revérifier, copier la liste) |
+| **Lecture seule expliquée** (2.15) | Raison dans la barre d'état (par conception, disque verrouillé, sans droit d'écriture), détail au clic |
+| **Thèmes et réglages** (V3) | Thème sombre *Photo Library Studio* par défaut au premier lancement, thème clair au choix ; fenêtre **Réglages** (<kbd>Ctrl</kbd>+<kbd>,</kbd>) : thème, panneau, barre d'outils, grille, carte, cache |
+| **Écrans haute densité** (2.8, 2.9) | Fenêtre maximisée ; échelle lue dans `Xft.dpi` (ou variable `IPHOTOR_SCALE`) ; fenêtres secondaires ajustées à leur contenu |
+
+## 19. Consultation hors ligne et historiques (2.7, 2.16, 2.17)
+
+**Vignettes hors ligne (2.7).** Quand la bibliothèque est branchée, iphotor prépare en arrière-plan
+la vignette de chaque photo qui n'en a pas encore (*Fichier › Conserver les vignettes de toute la
+bibliothèque (hors ligne)*, activé par défaut). Disque débranché, toutes les vues montrent donc un
+aperçu. Si une photo est introuvable, la visionneuse affiche la vignette conservée et le **dernier
+emplacement connu** (bibliothèque, chemin du fichier et de l'original).
+
+**Historique des bibliothèques (2.16).** *Ouvrir ▾*, *Fichier* ou <kbd>Ctrl</kbd>+<kbd>H</kbd>,
+rubrique *Historique des bibliothèques* de la source *Collections* : toutes les photos de toutes les
+bibliothèques déjà ouvertes, des plus récentes aux plus anciennes, une entrée par année. Les
+vignettes viennent du cache de chaque bibliothèque, même disque débranché. Clic : la photo si sa
+bibliothèque est accessible, sinon son nom et son emplacement, avec l'offre de l'ouvrir. Clic
+droit : *Ouvrir sa bibliothèque* ; sur l'entrée : *Relire l'historique*.
+
+**Historique des dossiers (2.17).** *Ouvrir ▾*, *Fichier* ou <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>H</kbd> :
+les images de tous les dossiers déjà ouverts, d'après la liste gardée à chaque visite (date EXIF si
+connue, sinon date du fichier). Clic : l'image si elle est accessible, sinon son dossier et son
+emplacement. Clic droit : *Ouvrir son dossier*.
+
+Les historiques ne lisent que les fichiers d'iphotor ; ils ne relisent aucune bibliothèque.
+
+## 20. Visionneuse (2.7, 2.8, 2.15, V3)
+
+| Fonction | Où / comment |
+|---|---|
+| **Fenêtre sombre** (V3) | Dans les deux thèmes ; la barre supérieure, posée sur la photo, s'efface après 2 s |
+| **Panneau d'informations** (V3) | Touche <kbd>I</kbd> : date, appareil, réglages, dimensions, lieu (GeoNames si installé) ; la fenêtre EXIF complète reste accessible |
+| **Diaporama, rotation** (V3, 2.15) | Boutons de la barre ; <kbd>R</kbd> tourne l'**affichage** d'un quart de tour (le fichier n'est pas modifié) ; <kbd>F11</kbd> plein écran |
+| **Emplacement** (2.9.2) | Ligne « Sur le disque : … · Albums : dossier › album » |
+| **Vidéos** (2.8) | Bouton ▶ ou <kbd>Entrée</kbd> : lecture avec VLC s'il est installé, sinon le lecteur par défaut ; le fichier est seulement lu |
+| **Photo introuvable** (2.7) | Vignette conservée et dernier emplacement connu |
+| **Photos proches** (2.11) | <kbd>M</kbd> |
+
+## 21. Nuages de mots-clés et de commentaires (2.9)
+
+*Outils › Nuages de mots-clés et de commentaires…* (<kbd>Ctrl</kbd>+<kbd>K</kbd>, bibliothèques).
+L'onglet *Mots-clés et tags* réunit les mots des titres et des événements, les tags et les mots-clés
+Apple importés, en taille selon le nombre de photos (mots outils écartés). L'onglet *Commentaires*
+liste chaque commentaire différent, une seule fois, avec son nombre de photos. Filtre, tri par
+fréquence ou alphabétique ; un clic affiche les photos dans la grille. Les données sont dans
+`nuages.sqlite3`, dans le cache de la bibliothèque.
+
+## 22. Doublons et chronologie : ajouts de la V4 (étape 1)
+
+- **Doublons** : filtre par niveau de ressemblance ; planche-contact (jusqu'à 6 images numérotées)
+  du groupe choisi ; comparaison des deux premières images ou des deux sélectionnées ; *Afficher le
+  groupe dans la grille*. Rappel : iphotor ne supprime jamais de fichier.
+- **Chronologie** : chaque année et chaque mois indiquent aussi leur nombre de jours de prise de vue ;
+  aux niveaux mois et jours, ‹ › mènent à la période voisine qui contient des photos, et *Voir les N
+  photos* ouvre toute l'année ou tout le mois dans la grille.
+- **Fenêtres secondaires** : en-tête, actions et pied communs ; <kbd>Échap</kbd> ferme ; la taille de
+  chaque fenêtre est mémorisée.
+
+## 23. Licence
+
+iphotor est un logiciel libre : son code est distribué sous **licence MIT** (fichier `LICENSE`,
+`Copyright (c) 2026 contact@swinux.ch`). Les dépendances, le modèle DINOv2, les noms GeoNames et le
+fond OpenStreetMap gardent leurs propres conditions : voir la section *Licence* du
+[README](../README.md#licence).

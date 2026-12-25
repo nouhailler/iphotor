@@ -10,13 +10,14 @@
 
 <p align="center">
   <a href="../../releases"><img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-3978D5"></a>
+  <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2E7D32"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
   <img alt="Python 3.10 ou plus" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
   <img alt="Interface Tkinter" src="https://img.shields.io/badge/interface-Tkinter%20%2F%20ttk-555555">
   <img alt="Lecture seule" src="https://img.shields.io/badge/biblioth%C3%A8que-lecture%20seule-2E7D32">
   <img alt="Hors ligne" src="https://img.shields.io/badge/r%C3%A9seau-aucun-2E7D32">
-  <img alt="V4 en cours : étape 5 sur 7" src="https://img.shields.io/badge/V4-en%20cours%20%C2%B7%20%C3%A9tape%205%2F7-E8A33D">
+  <img alt="V4 en cours : étape 6 sur 7" src="https://img.shields.io/badge/V4-en%20cours%20%C2%B7%20%C3%A9tape%206%2F7-E8A33D">
 </p>
 
 <p align="center">
@@ -41,6 +42,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🖼 **Recherche visuelle locale** *(V4, en cours)* : retrouver les photos qui se ressemblent, sans
   rien envoyer.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
+- 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
 > [!NOTE]
 > Version actuelle : **3.0.0** (V3 « Photo Library Studio »). Les nouveautés en détail sont dans le
@@ -48,7 +50,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
 >
-> La **V4 « espaces photographiques »** est en développement : étapes 0 à 5 faites sur 7, non
+> La **V4 « espaces photographiques »** est en développement : étapes 0 à 6 faites sur 7, non
 > publiée. Voir [🚧 V4](#v4) ci-dessous et le suivi dans [reports/v4/](reports/v4/).
 
 ## 📑 Sommaire
@@ -67,6 +69,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - [🧪 11. Tests](#tests)
 - [🎬 12. Tutoriel vidéo](#video)
 - [🗺 13. État du projet](#etat)
+- [📜 14. Licence](#licence)
 
 <a id="nouveautes"></a>
 
@@ -77,8 +80,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 ### 🚧 V4 « espaces photographiques » — en cours, non publiée
 
 > [!WARNING]
-> Développement en cours : les étapes 0 à 5 sont faites sur 7. Les étapes 1 à 4 ont été validées par
-> l'auteur sur des paquets d'essai `3.0.0+v4etapeN` ; l'étape 5 attend son essai. La version
+> Développement en cours : les étapes 0 à 6 sont faites sur 7. Les étapes 1 à 4 ont été validées par
+> l'auteur sur des paquets d'essai `3.0.0+v4etapeN` ; l'étape 5 est en cours d'essai et l'étape 6
+> attend sa validation. La version
 > publiée reste la **3.0.0** ; la V4 sortira en **4.0.0** après l'audit final (étape 7).
 
 | | Espace | Où le trouver | État |
@@ -89,8 +93,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 | 🧳 | **Carnets de voyages** : journées, arrêts, distances, récits, légendes, cartes figées tirées du cache ; export HTML, ODT, Word, PDF ; « 1 photo par page » centrée | *Outils › Carnets de voyages…*, groupe CARTOGRAPHIE | ✅ étape 3 |
 | 🗺 | **Carte par journées** : année › mois › jour, itinéraire d'une journée, **plage horaire**, *Créer le carnet…* directement depuis la carte | carte › *Classer par : Journées* | ✅ étape 4 |
 | 📚 | **Catalogues** : 6 modèles (classique, éditorial, chronologique, géographique, voyage, technique), 13 champs au choix, couverture, numérotation, aperçu fidèle | *Outils › Catalogues…*, groupe PUBLICATION | ✅ étape 4 |
-| 🖼 | **Recherche visuelle locale** : photos ressemblantes depuis une photo ou une image du disque ; empreinte intégrée, ou DINOv2 facultatif (numpy + onnxruntime, modèle de 24 Mo téléchargé une fois) ; index séparé, reprenable | *Outils › Recherche visuelle…*, groupe ANALYSE, clic droit › *Photos ressemblantes…* | 🧪 étape 5 : paquet d'essai à essayer |
-| 📜 | **Licence MIT**, documentation complète, captures | — | ⏳ étape 6 |
+| 🖼 | **Recherche visuelle locale** : photos ressemblantes depuis une photo ou une image du disque ; empreinte intégrée, ou DINOv2 facultatif (numpy + onnxruntime, modèle de 24 Mo téléchargé une fois) ; index séparé, reprenable | *Outils › Recherche visuelle…*, groupe ANALYSE, clic droit › *Photos ressemblantes…* | 🧪 étape 5 : en cours d'essai par l'auteur |
+| 📜 | **Licence MIT** ([LICENSE](LICENSE)), guide complété (2.6 à 2.17, V3, V4), dépendances et licences, installation Debian et Windows | [📜 14. Licence](#licence), *Aide › À propos* | 🧪 étape 6 : faite, à valider (captures reportées à l'étape 7) |
 | ✅ | **Audit final** : toutes les suites de tests (Linux et Windows), rapports finaux, version 4.0.0 | — | ⏳ étape 7 |
 
 > [!IMPORTANT]
@@ -326,7 +330,20 @@ sudo apt remove iphotor
 ```
 
 Pour reconstruire le paquet depuis les sources : `./packaging/build-deb.sh` (résultat dans
-`dist/`).
+`dist/`). La licence est installée dans `/usr/share/doc/iphotor/` (`copyright`, `LICENSE`).
+
+#### Modules facultatifs (Debian)
+
+| Pour… | Commande |
+|---|---|
+| 🖼 Photos HEIC (iPhone) | `sudo apt install python3-gi gir1.2-gdkpixbuf-2.0 heif-gdk-pixbuf` (installés avec le paquet, recommandés) |
+| 📄 Export **PDF** des carnets et catalogues (V4) | `sudo apt install libreoffice-writer` |
+| 🔍 Recherche visuelle **DINOv2** (V4) | `sudo apt install python3-onnxruntime python3-numpy`, puis dans iphotor : *Outils › Recherche visuelle…* › *Télécharger le modèle (24 Mo)…* |
+| ▶ Lecture des vidéos | `sudo apt install vlc` (sinon le lecteur par défaut) |
+| 🏷 EXIF des fichiers HEIC | `sudo apt install libimage-exiftool-perl` |
+
+Sans ces modules, iphotor fonctionne : l'entrée PDF est grisée et la recherche visuelle propose
+l'empreinte intégrée. *Aide › Diagnostic* indique ce qui est présent.
 
 #### Option B : script seul
 
@@ -344,15 +361,26 @@ sudo apt install python3-gi gir1.2-gdkpixbuf-2.0 heif-gdk-pixbuf
 chmod +x iphotor.py
 ```
 
-Gardez le dossier `iphotorlib/` à côté de `iphotor.py` : il contient la logique des
-fonctionnalités de la version 2. Aucune connexion Internet ni serveur n'est nécessaire.
+Gardez le dossier `iphotorlib/` (avec ses sous-dossiers `documents/` et `assets/`) à côté de
+`iphotor.py` : il contient la logique des fonctionnalités des versions 2 à 4. Aucun serveur n'est
+nécessaire ; Internet ne sert qu'au fond de carte et aux téléchargements faits sur demande. Les
+modules facultatifs sont les mêmes que ci-dessus.
 
 ### 🪟 Windows 10 / 11
 
 > [!WARNING]
 > **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 3.0.0. En attendant,
-> la version Python fonctionne sous Windows (`python iphotor.py`, avec Pillow installé).
+> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 3.0.0. Un correctif a
+> été appliqué pendant la V4 ; l'archive ne sera annoncée qu'une fois construite **et** essayée.
+> En attendant, la version Python fonctionne sous Windows :
+>
+> ```powershell
+> py -m pip install pillow
+> py iphotor.py
+> ```
+>
+> Facultatif : `py -m pip install numpy onnxruntime` pour la recherche visuelle DINOv2,
+> `pillow-heif` pour les HEIC ; LibreOffice installé dans `Program Files` pour l'export PDF.
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
 [page des releases](../../releases), décompressez-le, puis double-cliquez sur
@@ -371,6 +399,10 @@ Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip
 - ⚙ L'exécutable est fabriqué et testé sur une machine Windows de GitHub
   (`.github/workflows/windows.yml`) ; pour le construire soi-même :
   `packaging\build_windows.py`.
+- 📜 L'archive contient `LICENSE.txt` (licence MIT d'iphotor) et `LICENCES-TIERS.txt` (Python,
+  Tcl/Tk, Pillow et ses bibliothèques, PyInstaller, ressources utilisées à la demande).
+- 🔍 L'archive n'embarque ni numpy ni onnxruntime : la recherche visuelle y propose l'empreinte
+  intégrée seulement. LibreOffice, s'il est installé, sert à l'export PDF.
 
 <a id="lancement"></a>
 
@@ -935,19 +967,66 @@ python3 video/capture/capturer.py
 | 🧠 V4 étape 2 : collections intelligentes, explorateur EXIF | ✅ validée par l'auteur (paquet d'essai) |
 | 🧳 V4 étape 3 : carnets de voyages, documents | ✅ validée par l'auteur (paquet d'essai) |
 | 📚 V4 étape 4 : catalogues, carte par journées, plage horaire, 1 photo par page | ✅ validée par l'auteur (paquets `v4etape4` à `v4etape4d`) |
-| 🖼 V4 étape 5 : recherche visuelle locale | 🧪 développée, paquet `3.0.0+v4etape5` construit, **pas encore essayé** |
-| 📜 V4 étape 6 : licence MIT, documentation, captures | ⏳ à faire |
+| 🖼 V4 étape 5 : recherche visuelle locale | 🧪 paquet `3.0.0+v4etape5` installé par l'auteur, **essai en cours** |
+| 📜 V4 étape 6 : licence MIT, documentation | 🧪 faite le 25/12, à valider ; captures reportées à l'étape 7 |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ⏳ à faire |
-| 📄 Documentation (README, CONTEXT, CHANGELOG) | ✅ à jour au 24/12/2026 (V4, étape 5) ; guide des fonctionnalités : sections V4 écrites, sections 2.6 à 2.17 à compléter |
+| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 25/12/2026 (V4, étape 6) ; guide complété (2.6 à 2.17, V3, V4) ; captures à refaire à l'étape 7 |
 | 🧪 Suite de tests | ⚠ tests sans interface réussis ; tests d'interface réparés, à relancer ; tests 2.7 à 2.17 à écrire |
-| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4, à confirmer par la CI ; aucune archive annoncée avant qu'elle soit construite et essayée |
+| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4 ; la CI du 24/12 a réussi les tests unitaires mais s'est arrêtée sur les tests d'interface (40 min), avant la fabrication ; aucune archive annoncée |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).
 
+<a id="licence"></a>
+
+## 📜 14. Licence
+
+iphotor est un **logiciel libre**. Son code source (`iphotor.py`, `iphotorlib/`, les tests, les
+scripts de `packaging/` et la documentation du dépôt) est distribué sous **licence MIT** :
+
+```
+Copyright (c) 2026 contact@swinux.ch
+```
+
+Le texte complet est dans le fichier [LICENSE](LICENSE). En résumé : chacun peut utiliser, copier,
+modifier, fusionner, publier, distribuer, sous-licencier et vendre des copies du logiciel, à
+condition de conserver la mention de copyright et le texte de la licence ; le logiciel est fourni
+« tel quel », sans garantie.
+
+> [!IMPORTANT]
+> La licence MIT ne concerne **que le code d'iphotor**. Les bibliothèques, modèles, données et
+> services ci-dessous gardent leurs propres conditions ; ils ne sont pas inclus dans le dépôt (sauf
+> mention contraire) et ne sont pas placés sous licence MIT.
+
+| Élément | Usage dans iphotor | Licence ou conditions |
+|---|---|---|
+| Python, Tkinter | langage, interface | PSF, licence Tcl/Tk (type BSD) |
+| Pillow | images, EXIF, vignettes | MIT-CMU (HPND) |
+| PyGObject, GdkPixbuf, heif-gdk-pixbuf | HEIC (facultatif) | LGPL |
+| pillow-heif, rawpy | HEIC, RAW (facultatifs) | BSD-3 (libheif : LGPL), MIT (LibRaw : LGPL / CDDL) |
+| exiftool | EXIF des HEIC (facultatif) | Artistic / GPL (Perl) |
+| numpy, onnxruntime | recherche visuelle (facultatifs) | BSD-3, MIT |
+| Modèle **DINOv2** ViT-S/14 (Meta AI), conversion ONNX `onnx-community/dinov2-small` | recherche visuelle, téléchargé à la demande, jamais inclus | **Apache 2.0** |
+| LibreOffice | export PDF (facultatif, appelé comme programme externe) | MPL 2.0 |
+| Police Inter | typographie (recommandée, non incluse) | SIL Open Font License 1.1 |
+| Fond de carte **OpenStreetMap** | carte, cartes figées des carnets et catalogues | données © les contributeurs d'OpenStreetMap, **ODbL** ; politique d'usage des tuiles |
+| **GeoNames** | noms de lieux hors ligne, téléchargés à la demande | **CC BY 4.0** |
+| PyInstaller | fabrication de l'exécutable Windows | GPL 2 avec exception (l'exécutable n'est pas soumis à la GPL) |
+
+- Les **images de démonstration** et de test (`tests/fixtures.py`, `tests/demo_*.py`) sont
+  **générées par les scripts** : aucune photographie réelle n'est incluse.
+- Les **captures d'écran** du dépôt (`docs/captures/`, `reports/`, `iphotorlib/assets/`) ont été
+  faites sur la photothèque de démonstration générée.
+- Les documents exportés par iphotor (carnets, catalogues, galeries) contiennent **vos** photos :
+  ils vous appartiennent et ne sont pas concernés par la licence d'iphotor. Ceux qui contiennent une
+  carte portent la mention « © les contributeurs d'OpenStreetMap ».
+
+Détail des dépendances, versions et sources :
+[reports/v4/DEPENDANCES_ET_LICENCES.md](reports/v4/DEPENDANCES_ET_LICENCES.md).
+
 ---
 
 <p align="center">
-  Licence : aucune licence n'est encore en vigueur ; la licence MIT sera ajoutée à l'étape 6 de la V4.
+  iphotor — logiciel libre sous <a href="LICENSE">licence MIT</a> · Copyright (c) 2026 contact@swinux.ch
 </p>

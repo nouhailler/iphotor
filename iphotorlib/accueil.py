@@ -182,9 +182,9 @@ PLATFORMS = (
         "Ou depuis le terminal : iphotor",
     )),
     ("Windows 10 / 11", (
-        "Exécutable autonome iphotor.exe",
-        "Aucun Python à installer",
-        "Distribué sous forme d'archive ZIP",
+        "Archive iphotor.exe en préparation (pas encore publiée)",
+        "En attendant : py iphotor.py, avec Pillow",
+        "Logiciel libre, licence MIT",
     )),
 )
 

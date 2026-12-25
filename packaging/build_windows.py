@@ -49,7 +49,37 @@ Supprimer ces dossiers efface les données d'iphotor, jamais vos photos.
 
 Ligne de commande : iphotor.exe --diagnostic   (dépendances et emplacements)
 
+Licence
+-------
+iphotor est un logiciel libre sous licence MIT : voir LICENSE.txt.
+Composants tiers inclus dans ce dossier et ressources utilisées : voir LICENCES-TIERS.txt.
+
 Code source et documentation : page GitHub du projet « iphotor » (lien de la page de téléchargement).
+"""
+
+# V4 (étape 6) : ce que l'exécutable embarque, avec ses propres licences (pas sous MIT).
+TIERS = """Composants tiers d'iphotor {version} pour Windows
+================================================
+
+La licence MIT (LICENSE.txt) couvre le code d'iphotor seulement. Les composants suivants,
+embarqués dans ce dossier par PyInstaller ou utilisés à la demande, gardent leurs licences :
+
+Embarqués
+  Python (interpréteur et bibliothèque standard) ........ licence PSF
+  Tcl/Tk (interface Tkinter) ............................ licence Tcl/Tk (type BSD)
+  Pillow (images) ....................................... licence MIT-CMU (HPND)
+  Bibliothèques d'images de Pillow (libjpeg-turbo, libpng, zlib, libtiff, libwebp,
+  freetype…) ............................................ licences BSD, IJG, zlib, FTL, etc.
+  Chargeur PyInstaller .................................. GPL 2 avec exception (l'exécutable
+                                                          n'est pas soumis à la GPL)
+  Les textes de ces licences sont dans les dossiers *.dist-info de _internal.
+
+Utilisés à la demande (non inclus)
+  Fond de carte OpenStreetMap ........ données (c) les contributeurs d'OpenStreetMap, ODbL
+  Noms de lieux GeoNames ............. CC BY 4.0
+  Modèle DINOv2 (Meta AI) ............ Apache 2.0 (recherche visuelle ; nécessite numpy et
+                                       onnxruntime, non inclus dans cette archive)
+  LibreOffice (export PDF) ........... MPL 2.0, programme installé séparément
 """
 
 
@@ -99,6 +129,11 @@ def main() -> int:
     app_dir = os.path.join(BUILD, "dist", "iphotor")
     with open(os.path.join(app_dir, "LISEZMOI.txt"), "w", encoding="utf-8-sig", newline="\r\n") as fh:
         fh.write(README.format(version=ver))
+    with open(os.path.join(ROOT, "LICENSE"), encoding="utf-8") as src, \
+            open(os.path.join(app_dir, "LICENSE.txt"), "w", encoding="utf-8", newline="\r\n") as fh:
+        fh.write(src.read())
+    with open(os.path.join(app_dir, "LICENCES-TIERS.txt"), "w", encoding="utf-8-sig", newline="\r\n") as fh:
+        fh.write(TIERS.format(version=ver))
     os.makedirs(DIST, exist_ok=True)
     out = os.path.join(DIST, f"iphotor-{ver}-windows-x64.zip")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:

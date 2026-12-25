@@ -20905,7 +20905,9 @@ class MainWindow:
             "et de dossiers d'images.\n"
             "Les bibliothèques et les dossiers consultés ne sont jamais modifiés : l'index et les\n"
             f"miniatures sont stockés dans\n{CACHE_DIR}\n\n"
-            f"Favoris et tags :\n{ANNOTATIONS_PATH}",
+            f"Favoris et tags :\n{ANNOTATIONS_PATH}\n\n"
+            "Logiciel libre sous licence MIT — Copyright (c) 2026 contact@swinux.ch\n"
+            "Fond de carte © les contributeurs d'OpenStreetMap (ODbL) ; lieux : GeoNames (CC BY 4.0).",
             parent=self.root)
 
     def _set_status(self, text: str) -> None:

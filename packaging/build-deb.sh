@@ -25,20 +25,24 @@ install -Dm644 "$HERE/iphotor.desktop"     "$D/usr/share/applications/iphotor.de
 install -Dm644 "$HERE/iphotor.svg"         "$D/usr/share/icons/hicolor/scalable/apps/iphotor.svg"
 install -Dm644 "$ROOT/README.md"           "$D/usr/share/doc/iphotor/README.md"
 install -Dm644 "$ROOT/CONTEXT.md"          "$D/usr/share/doc/iphotor/CONTEXT.md"
+install -Dm644 "$ROOT/LICENSE"             "$D/usr/share/doc/iphotor/LICENSE"
 for f in guide-fonctionnalites.md guide-securite-donnees.md; do
     [ -f "$ROOT/docs/$f" ] && install -Dm644 "$ROOT/docs/$f" "$D/usr/share/doc/iphotor/$f"
 done
 gzip -9n -c "$ROOT/CHANGELOG.md" > "$BUILD/changelog.gz"
 install -Dm644 "$BUILD/changelog.gz"       "$D/usr/share/doc/iphotor/changelog.gz"
-cat > "$BUILD/copyright" <<COPY
-Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: iphotor
-
-Files: *
-Copyright: 2026 Contributeurs d'iphotor
-License: none
- Aucune licence n'est encore précisée par l'auteur.
-COPY
+# V4 (étape 6) : licence MIT, au format DEP-5 ; le texte vient du fichier LICENSE du dépôt.
+{
+    printf '%s\n' "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/" \
+        "Upstream-Name: iphotor" "Source: https://github.com/nouhailler/iphotor" "" \
+        "Files: *" "Copyright: 2026 contact@swinux.ch" "License: MIT" \
+        "Comment: La licence MIT couvre le code d'iphotor seulement. Ressources tierces" \
+        " (non incluses dans ce paquet, utilisées à la demande) : modèle DINOv2 de Meta AI" \
+        " (Apache 2.0) ; noms de lieux GeoNames (CC BY 4.0) ; fond de carte OpenStreetMap" \
+        " (données © les contributeurs d'OpenStreetMap, ODbL). Voir README.md, section Licence." \
+        "" "License: MIT"
+    sed -n '/^Permission is hereby granted/,$p' "$ROOT/LICENSE" | sed 's/^$/./; s/^/ /'
+} > "$BUILD/copyright"
 install -Dm644 "$BUILD/copyright"          "$D/usr/share/doc/iphotor/copyright"
 
 SIZE=$(du -sk "$D/usr" | cut -f1)
@@ -56,7 +60,7 @@ Installed-Size: $SIZE
 Maintainer: Mainteneurs d'iphotor <iphotor@users.noreply.github.com>
 Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  iphotor permet de parcourir sous Linux une ancienne bibliothèque iPhoto
- ou Photos 1 à 4 (macOS) en conservant son organisation : albums, dossiers,
+ ou Photos 1 à 10 (macOS) en conservant son organisation : albums, dossiers,
  événements, légendes, commentaires et notes. Les photos HEIC et l'aperçu
  intégré des fichiers RAW (CR2, NEF, DNG…) sont affichés.
  .
@@ -73,6 +77,16 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  albums virtuels multi-sources et albums intelligents, détection des
  doublons, comparaison de photos, statistiques, carte hors ligne des photos
  géolocalisées, diaporama, export CSV / JSON des métadonnées.
+ .
+ Versions 2.5 à 3 : carte OpenStreetMap, noms de lieux hors ligne
+ (GeoNames), itinéraires, historiques des bibliothèques et des dossiers,
+ interface « Photo Library Studio » (thème sombre par défaut).
+ .
+ Version 4 (en cours) : collections intelligentes à groupes ET / OU,
+ explorateur EXIF, carnets de voyages et catalogues exportés en HTML, ODT,
+ Word et PDF, recherche visuelle locale facultative (aucune photo envoyée).
+ .
+ Logiciel libre sous licence MIT.
  .
  La bibliothèque n'est jamais modifiée : l'index et les miniatures sont
  stockés dans ~/.cache/photoexplorer_iphoto/, les favoris, les tags et les

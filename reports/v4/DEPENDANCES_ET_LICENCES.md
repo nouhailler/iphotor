@@ -1,104 +1,100 @@
-# Dépendances et licences — état 3.0.0 et propositions V4
+# Dépendances et licences — V4
 
-Vérifié le 24/12/2026 sur Debian 13 (`apt-cache policy`) et, pour les modèles, sur les pages
-officielles citées. Ce document n'est pas un avis juridique : chaque licence est à relire à la
-version effectivement retenue.
+Première version le 24/12/2026 (étape 0, propositions), mise à jour le 25/12/2026 (étape 6, état
+réel de la V4). Versions relevées sur Debian 13 (`apt-cache policy`) ; licences vérifiées sur les
+pages officielles citées en fin de document. Ce document n'est pas un avis juridique.
 
 ## 1. Licence d'iphotor
 
-- **Aujourd'hui : aucune.** `packaging/build-deb.sh` écrit `License: none` et « Aucune licence n'est
-  encore précisée par l'auteur » ; le README le dit aussi ; GitHub ne détecte aucune licence.
-- **Demande V4 : MIT**, pour le code d'iphotor seulement.
-- **Titulaire des droits : non établi dans le dépôt.** Seuls apparaissent l'identifiant GitHub
-  `nouhailler` et l'auteur Git `nouhailler` (les commits « iphotor <iphotor@users.noreply.github.com> »
-  et la mention « Mainteneurs d'iphotor » du paquet ne désignent personne). **À confirmer par
-  l'auteur** avant d'écrire `LICENSE` ; en attendant, aucun nom ne sera inscrit.
-- La licence MIT ne s'appliquera pas aux ressources tierces ci-dessous, ni aux captures d'écran de
-  `docs/` qui montrent des photos de l'auteur (à vérifier : captures faites sur la photothèque de
-  démonstration ou sur une photothèque personnelle).
+| | |
+|---|---|
+| Licence | **MIT**, texte officiel, fichier [`LICENSE`](../../LICENSE) à la racine |
+| Titulaire | `Copyright (c) 2026 contact@swinux.ch`, ligne fournie et confirmée par l'auteur le 24/12/2026 (« tel quel », sans nom ajouté) |
+| Portée | le **code** d'iphotor : `iphotor.py`, `iphotorlib/`, `tests/`, `packaging/`, la documentation et les rapports du dépôt |
+| Hors portée | dépendances, modèle DINOv2, GeoNames, OpenStreetMap, police Inter (§ 2 et 3) : ils gardent leurs conditions |
+| README | badge MIT, section « 📜 14. Licence », pied de page |
+| Application | fenêtre *Aide › À propos* : licence, titulaire, attributions OpenStreetMap et GeoNames |
+| Paquet Debian | `/usr/share/doc/iphotor/copyright` au format DEP-5 (`License: MIT`, texte complet, commentaire sur les ressources tierces) et `/usr/share/doc/iphotor/LICENSE` |
+| Archive Windows | `LICENSE.txt` et `LICENCES-TIERS.txt` (composants embarqués par PyInstaller) à côté de `iphotor.exe` |
 
-## 2. Dépendances actuelles
+Avant l'étape 6, il n'y avait aucune licence : le paquet portait `License: none`.
 
-| Dépendance | Rôle | Statut | Licence | Debian 13 |
-|---|---|---|---|---|
-| Python 3.10+ | langage | obligatoire | PSF | `python3` |
-| Tkinter / Tcl/Tk | interface | obligatoire | PSF / licence Tcl (BSD) | `python3-tk` |
-| Pillow | images, EXIF, vignettes | obligatoire | MIT-CMU (HPND) | `python3-pil`, `python3-pil.imagetk` |
-| PyGObject + GdkPixbuf + heif-gdk-pixbuf | affichage HEIC | facultatif (Recommends) | LGPL | `python3-gi`, `gir1.2-gdkpixbuf-2.0`, `heif-gdk-pixbuf` |
-| pillow-heif | HEIC via Pillow | facultatif | BSD-3 (libheif : LGPL) | absent de Debian 13 (pip) |
-| rawpy | RAW sans aperçu | facultatif | MIT (LibRaw : LGPL / CDDL) | pip |
-| exiftool | EXIF rares | facultatif | Perl (Artistic / GPL) | `libimage-exiftool-perl` |
-| wl-clipboard, xclip, xdg-utils | presse-papiers, ouverture | facultatif | GPL / MIT | paquets Debian |
-| Police Inter | typographie V3 | recommandée, non embarquée | SIL OFL 1.1 | `fonts-inter` |
-| PyInstaller (fabrication Windows) | exécutable | outil de construction | GPL 2 avec exception (l'exécutable produit n'est pas soumis à la GPL) | `python3-pyinstaller` 6.13 |
+**Contenus du dépôt qui ne sont pas des photographies réelles** :
+- images de test et de démonstration (`tests/fixtures.py`, `tests/demo_carnets.py`, `tests/demo_catalogues.py`, `tests/demo_visuel.py`) **générées par les scripts** ;
+- captures d'écran (`docs/captures/`, `reports/v3/captures/`, `iphotorlib/assets/`) faites sur la photothèque de démonstration générée. C'est indiqué dans `docs/guide-fonctionnalites.md`, `docs/rapport-modernisation-design.md` et `reports/v3/CAPTURES_AVANT_APRES.md`.
 
-Remarque : sur le poste de l'auteur, `python3` charge Pillow 12.2 depuis
-`/usr/local/lib/python3.13/dist-packages` (installation pip), pas le paquet Debian 11.1 ; le paquet
-Debian d'iphotor dépend de `python3-pil` : les essais doivent aussi couvrir Pillow 11.1.
+## 2. Dépendances logicielles
 
-## 3. Données et services tiers
+Aucune n'est incluse dans le dépôt ni dans le paquet Debian, qui les déclare. L'archive Windows en embarque certaines : voir § 4.
 
-| Ressource | Usage | Licence / conditions | Déjà affiché |
+### Obligatoires
+
+| Dépendance | Rôle | Licence | Debian 13 |
 |---|---|---|---|
-| Tuiles OpenStreetMap (`tile.openstreetmap.org`) | fond de carte, à la demande | données © contributeurs OSM, **ODbL** ; politique d'usage des tuiles (User-Agent, pas de téléchargement massif, cache) | oui, sur la carte |
-| GeoNames (cities1000, admin1, countryInfo) | noms de lieux hors ligne, téléchargés une fois à la demande | **CC BY 4.0** | oui, dans la carte et la visionneuse |
+| Python ≥ 3.10 | langage | PSF | `python3` 3.13.5 |
+| Tkinter / Tcl/Tk | interface | PSF / licence Tcl/Tk (type BSD) | `python3-tk` 3.13.5 |
+| Pillow | images, EXIF, vignettes, documents | MIT-CMU (HPND) | `python3-pil` 11.1.0 (+ `python3-pil.imagetk`) |
 
-V4 : les documents (carnet, catalogue) qui contiennent une carte devront porter la mention
-« © les contributeurs d'OpenStreetMap » ; ceux qui citent des lieux GeoNames, la mention GeoNames.
+Les formats ODT et DOCX sont écrits avec la bibliothèque standard (`zipfile`, XML) : **aucune dépendance**.
 
-## 4. Propositions pour la V4
+### Facultatives : déjà présentes avant la V4
 
-### 4.1 Documents (carnet de voyages, catalogues)
-
-| Format | Proposition | Dépendance | Licence |
-|---|---|---|---|
-| HTML autonome | écrit par iphotor (dossier + images copiées) | aucune | — |
-| ODT | écrit par iphotor : archive zip + XML OpenDocument (`content.xml`, `styles.xml`, `manifest.xml`, images dans `Pictures/`) | aucune (bibliothèque standard) | — |
-| DOCX | écrit par iphotor : archive zip + XML Office Open (`document.xml`, relations, images dans `word/media/`) | aucune | — |
-| PDF | **décision à prendre**, trois options : | | |
-| | a. ReportLab (facultatif, recommandé) : vrai texte, images, pagination | `python3-reportlab` 4.3.1 (Debian), pip sous Windows | BSD |
-| | b. conversion de l'ODT par LibreOffice sans affichage, si installé | `libreoffice-writer` (déjà sur le poste de l'auteur) | MPL 2.0 |
-| | c. écrivain PDF minimal écrit pour iphotor (polices standard, JPEG) | aucune | — (plus de code à maintenir ; césure et mise en page limitées) |
-
-Recommandation : **a** comme voie principale (Recommends du paquet Debian, embarquée dans
-l'exécutable Windows), **b** en secours ; le bouton PDF explique ce qui manque si aucune n'est
-disponible. Écarté : `python3-docx` (1.1.2, MIT) et `python3-odf` (1.4.2, Apache 2.0 / GPL) seraient
-possibles, mais les formats peuvent être écrits sans eux ; `python3-fpdf` (LGPL 3, gestion des
-polices Unicode moins sûre) ; WeasyPrint (absent de Debian 13).
-
-### 4.2 Recherche visuelle (facultative)
-
-| Élément | Proposition | Taille | Licence | Debian 13 |
+| Dépendance | Rôle | Licence | Debian 13 | Paquet `.deb` |
 |---|---|---|---|---|
-| Niveau 1 | pHash existant + histogrammes (Pillow) | — | — | — |
-| `numpy` | calcul des similarités | ≈ 20 Mo | BSD-3 | `python3-numpy` 2.2.4 (déjà installé chez l'auteur) |
-| `onnxruntime` | exécution du modèle sur CPU | ≈ 30 Mo | MIT | `python3-onnxruntime` 1.21.0 |
-| Modèle DINOv2 ViT-S/14 (Meta), export ONNX `onnx-community/dinov2-small` | vecteurs d'image (384 dimensions) | 88,5 Mo (fp32), 44 Mo (fp16), 24 Mo (int8) | **Apache 2.0** (code et poids, relicenciés depuis CC BY-NC 4.0) | téléchargé à la demande |
+| PyGObject, GdkPixbuf, heif-gdk-pixbuf | HEIC, presse-papiers | LGPL | `python3-gi` 3.50, `gir1.2-gdkpixbuf-2.0`, `heif-gdk-pixbuf` 1.23 | Recommends |
+| xdg-utils | ouverture par l'application par défaut | MIT | `xdg-utils` | Recommends |
+| Police Inter | typographie (V3) | SIL OFL 1.1 | `fonts-inter` 4.1 | Recommends |
+| wl-clipboard, xclip | presse-papiers | GPL 3 / GPL 2 | 2.2.1, 0.13 | Suggests |
+| exiftool | EXIF des HEIC | Artistic / GPL (Perl) | `libimage-exiftool-perl` 13.25 | Suggests |
+| pillow-heif | HEIC via Pillow | BSD-3 (libheif : LGPL) | absent de Debian 13 (pip) | Suggests |
+| rawpy | RAW sans aperçu intégré | MIT (LibRaw : LGPL 2.1 / CDDL) | pip | — |
+| VLC | lecture des vidéos (programme externe) | GPL 2 / LGPL | `vlc` 3.0.24 | — |
 
-Écartés :
-- **CLIP d'OpenAI** : le code est MIT, mais la licence des **poids** n'est pas énoncée clairement
-  (les copies officielles n'en portent pas) ; inutile ici car la recherche demandée part d'une image,
-  pas d'un texte.
-- PyTorch (`python3-torch`, plusieurs centaines de Mo) : trop lourd pour la configuration minimale.
-- FAISS : inutile jusqu'à plusieurs centaines de milliers de photos (produit scalaire `numpy`).
+### Facultatives : ajoutées par la V4
 
-Le modèle ne serait pas embarqué dans le paquet : téléchargé à la demande depuis Hugging Face avec
-contrôle d'empreinte, stocké dans le cache, supprimable depuis Réglages. Aucune photo n'est
-transmise ; le seul échange réseau est ce téléchargement.
+| Dépendance | Rôle | Licence | Debian 13 | Paquet `.deb` | Absente |
+|---|---|---|---|---|---|
+| LibreOffice (Writer) | export **PDF** des carnets et catalogues : conversion de l'ODT par `soffice --headless`, programme externe | MPL 2.0 | `libreoffice-writer` 26.8 | — (lourd, souvent déjà installé) | l'entrée PDF est grisée, avec une explication |
+| numpy | recherche visuelle : calcul des similarités ; nécessaire à DINOv2 | BSD-3 | `python3-numpy` 2.2.4 | Suggests | calcul en Python pur (0,56 s pour 100 000 photos) |
+| onnxruntime | recherche visuelle : exécution de DINOv2 sur le processeur | MIT | `python3-onnxruntime` 1.21.0 | Suggests | seule l'empreinte intégrée est proposée |
 
-### 4.3 Jeu de démonstration
+Les deux modules de la recherche visuelle sont détectés sans être importés au démarrage (`deps.py`, `_light`) et apparaissent dans *Aide › Diagnostic*.
 
-Images **générées** par `tests/fixtures.py` (aucune photo réelle, déjà le cas). Pour la recherche
-visuelle, un jeu généré à similarités connues (mêmes scènes recadrées, recompressées, recolorées,
-tournées ; scènes différentes) ; si des photographies réelles libres de droits sont ajoutées, leur
-provenance et leur licence (CC0 de préférence) seront consignées dans `tests/donnees/PROVENANCE.md`.
+Écartés pendant l'étape 0 : ReportLab (le PDF passe par LibreOffice, décision de l'auteur), `python-docx`, `odfpy`, fpdf, WeasyPrint, PyTorch, FAISS, CLIP (licence des poids pas claire, et recherche par texte non demandée).
+
+## 3. Modèles, données et services tiers
+
+| Ressource | Usage | Licence / conditions | Inclus ? | Attribution affichée |
+|---|---|---|---|---|
+| **DINOv2 ViT-S/14** (Meta AI, `facebook/dinov2-small`), conversion ONNX int8 `onnx-community/dinov2-small` (`onnx/model_int8.onnx`, 24 446 700 octets, SHA-256 `dfce54a839b491f395c516350ebb4a78f947e9170a6beac0f2bc5638e0f09d61`) | recherche visuelle, niveau 2 | **Apache 2.0** (code et poids) | non : téléchargé une fois à la demande, avec confirmation, dans `~/.cache/photoexplorer_iphoto/modeles/` | page *Recherche visuelle* (note du modèle, confirmation du téléchargement) |
+| **Tuiles OpenStreetMap** (`tile.openstreetmap.org`) | fond de carte ; cartes figées des carnets et catalogues, composées des seules tuiles en cache | données © les contributeurs d'OpenStreetMap, **ODbL** ; politique d'usage des tuiles (User-Agent, cache, pas de téléchargement massif) | non : cache local | sur la carte ; sur chaque image de carte exportée et dans le pied des documents |
+| **GeoNames** (cities1000, admin1, countryInfo) | noms de lieux hors ligne : carte, visionneuse, collections, catalogues | **CC BY 4.0** | non : téléchargé une fois à la demande (≈ 8 Mo) | carte, visionneuse, confirmation du téléchargement, *À propos* |
+
+Seuls ces trois échanges réseau existent, et chacun est désactivable ou se fait sur demande. Aucune photo, aucun nom de fichier ni aucune empreinte n'est transmis. Pour la recherche visuelle, c'est vérifié dans `ETAPE_5_RECHERCHE_VISUELLE.md` § 6.
+
+## 4. Archive Windows (PyInstaller)
+
+| Élément embarqué | Licence |
+|---|---|
+| Python, bibliothèque standard | PSF |
+| Tcl/Tk | licence Tcl/Tk |
+| Pillow et ses bibliothèques (libjpeg-turbo, libpng, zlib, libtiff, libwebp, freetype…) | HPND ; BSD, IJG, zlib, FTL… |
+| Chargeur PyInstaller | GPL 2 avec exception : l'exécutable produit n'est pas soumis à la GPL |
+
+`packaging/build_windows.py` écrit `LICENSE.txt` et `LICENCES-TIERS.txt` dans l'archive. numpy, onnxruntime et LibreOffice ne sont **pas** embarqués : sous Windows, la recherche visuelle propose l'empreinte intégrée seulement.
+
+L'archive n'est toujours pas construite : la CI du 24/12 s'est arrêtée sur les tests d'interface (délai de 40 minutes dépassé), avant la fabrication. Aucune archive n'est annoncée.
+
+## 5. Points ouverts
+
+- **onnxruntime de Debian (1.21)** : DINOv2 a été mesuré avec onnxruntime 1.24.3, installé par pip dans `~/.local` sur le poste de l'auteur, qui masque le paquet Debian. Le paquet `python3-onnxruntime` 1.21 est installé depuis le 25/12, mais le modèle n'a pas encore été chargé avec lui. À vérifier à l'étape 7 avec `python3 -s`.
+- **Pillow** : sur le poste de l'auteur, Python charge Pillow 12.2 installé par pip dans `/usr/local`, alors que le paquet Debian fournit la 11.1. Les essais de l'étape 7 doivent aussi couvrir Pillow 11.1. Le code évite déjà l'interface retirée par Pillow 12 (`_pixels` dans `visuel.py`).
 
 ## Sources
 
-- DINOv2, licence Apache 2.0 : dépôt officiel `facebookresearch/dinov2` et fiche
-  [facebook/dinov2-base](https://huggingface.co/facebook/dinov2-base/raw/main/README.md)
-  (changement CC-BY-NC-4.0 → Apache 2.0 visible dans
-  [l'historique](https://huggingface.co/facebook/dinov2-base/commit/369b1309d0ea32e09fdc25ee029917e2e5a2db8f)).
+- MIT : texte de la licence sur [opensource.org/license/mit](https://opensource.org/license/mit) et [spdx.org/licenses/MIT](https://spdx.org/licenses/MIT.html).
+- DINOv2, Apache 2.0 : dépôt `facebookresearch/dinov2` et fiche [facebook/dinov2-base](https://huggingface.co/facebook/dinov2-base/raw/main/README.md). Le passage de CC-BY-NC-4.0 à Apache 2.0 est visible dans [l'historique](https://huggingface.co/facebook/dinov2-base/commit/369b1309d0ea32e09fdc25ee029917e2e5a2db8f).
 - Export ONNX : [onnx-community/dinov2-small](https://huggingface.co/onnx-community/dinov2-small/tree/main/onnx).
-- CLIP : [openai/CLIP](https://github.com/openai/CLIP) (code MIT, poids sans licence explicite).
-- Paquets Debian : `apt-cache policy`, Debian 13, 24/12/2026.
+- OpenStreetMap : [copyright](https://www.openstreetmap.org/copyright), [politique d'usage des tuiles](https://operations.osmfoundation.org/policies/tiles/).
+- GeoNames : [geonames.org](https://www.geonames.org/) (CC BY 4.0).
+- Paquets Debian : `apt-cache policy`, Debian 13, 25/12/2026.

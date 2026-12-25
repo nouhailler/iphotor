@@ -7,12 +7,17 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ## [Non publié] — V4 « espaces photographiques » (en cours)
 
 Développement de la V4 demandé par l'auteur le 24/12/2026 (cahier des charges :
-`reports/v4/CAHIER_DES_CHARGES_V4.md`), en 8 étapes (0 à 7) validées une à une. Étapes 0 à 5 faites ;
-étapes 6 (licence MIT, documentation) et 7 (audit final, 4.0.0) à faire. Aucune écriture dans les
+`reports/v4/CAHIER_DES_CHARGES_V4.md`), en 8 étapes (0 à 7) validées une à une. Étapes 0 à 6 faites ;
+étape 7 (audit final, tous les tests, captures, 4.0.0) à faire. Aucune écriture dans les
 sources, aucune suppression de photo, aucune photo envoyée. Paquets d'essai `3.0.0+v4etapeN`, pas de
 release. Suivi complet dans `reports/v4/`.
 
 ### Ajouté
+- **Licence MIT** (étape 6) : fichier `LICENSE` (`Copyright (c) 2026 contact@swinux.ch`), badge et
+  section *Licence* du README, *Aide › À propos* ; paquet Debian : `copyright` DEP-5 (`License: MIT`)
+  et `LICENSE` dans `/usr/share/doc/iphotor/` ; archive Windows : `LICENSE.txt` et
+  `LICENCES-TIERS.txt`. Les ressources tierces (DINOv2 Apache 2.0, OpenStreetMap ODbL, GeoNames
+  CC BY 4.0…) gardent leurs conditions.
 - **Étape 0** : audit initial, matrice des fonctionnalités, architecture cible, plan, dépendances et
   licences (`reports/v4/`).
 - **Collections intelligentes** (étape 2) : groupes ET / OU imbriqués (3 niveaux) ; champs pays,
@@ -55,6 +60,12 @@ release. Suivi complet dans `reports/v4/`.
 - Diagnostic : numpy et onnxruntime signalés comme facultatifs. Paquet Debian : sous-paquets
   `iphotorlib/*/` copiés ; `python3-numpy`, `python3-onnxruntime` en *Suggests*.
 - CI Windows : un échec de suite fait échouer le workflow (A25).
+- **Documentation** (étape 6) : guide des fonctionnalités complété (carte et statistiques réécrites ;
+  panneau, grille, historiques, hors ligne, visionneuse, nuages, ajouts V4, licence) ; dépendances et
+  licences réécrites (`reports/v4/DEPENDANCES_ET_LICENCES.md`) ; installation Debian (modules
+  facultatifs) et Windows (lancement par Python en attendant l'archive) ; description du paquet
+  Debian (Photos 1 à 10, V4, MIT).
+- Accueil : la plateforme Windows n'annonce plus un exécutable qui n'est pas encore publié.
 
 ### Corrigé
 - A5 : fabrication de l'exécutable Windows (module inscrit dans `sys.modules`) — à confirmer par la CI.
@@ -68,7 +79,9 @@ release. Suivi complet dans `reports/v4/`.
 - Recherche visuelle : pas de recherche par mots ; pertinence mesurée sur un jeu synthétique ; sous
   Windows, empreinte intégrée seulement.
 - Informations des photos figées à l'ajout dans un carnet ou un catalogue.
-- Pas encore de licence (MIT prévue à l'étape 6) ; pas d'archive Windows.
+- Pas d'archive Windows : la CI du 24/12 a réussi les tests unitaires sous Windows mais s'est arrêtée
+  sur les tests d'interface (limite de 40 min), avant la fabrication.
+- Captures d'écran pas encore refaites (étape 7).
 
 ## [3.0.0] — 2026-12-24
 

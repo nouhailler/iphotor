@@ -565,9 +565,10 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 ## 8. Reste à faire (état au 24 décembre 2026 au soir : 3.0.0 publiée, V4 en cours après l'étape 5)
 
-> **Pour reprendre** : la priorité est la V4 (§ 8.10). L'auteur doit d'abord essayer le paquet
-> `3.0.0+v4etape5` (recherche visuelle) ; puis, sur son accord, étape 6 (licence MIT et
-> documentation) et étape 7 (audit final, tous les tests, 4.0.0).
+> **Pour reprendre** : la priorité est la V4 (§ 8.10). L'auteur essaie le paquet
+> `3.0.0+v4etape5` (recherche visuelle, installé le 25/12 avec `python3-onnxruntime`) ; l'étape 6
+> (licence MIT et documentation) est faite et attend sa validation ; reste l'étape 7 (audit final,
+> tous les tests, captures, 4.0.0).
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -598,7 +599,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
-| 1 | **V4 « espaces photographiques »** | 4.0.0 (visée) | étapes 0 à 5 faites ; étape 5 à essayer ; étapes 6 et 7 à faire | **§ 8.10** |
+| 1 | **V4 « espaces photographiques »** | 4.0.0 (visée) | étapes 0 à 6 faites ; étape 5 en essai, étape 6 à valider ; étape 7 à faire | **§ 8.10** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1276,6 +1277,7 @@ facultative ; (3) licence MIT.
 | `ETAPE_3_CARNET_VOYAGE.md` | étape 3 |
 | `ETAPE_4_CATALOGUES.md` | étape 4, avec les reprises 5 bis à 5 quinquies (demandes de l'auteur pendant l'essai) |
 | `ETAPE_5_RECHERCHE_VISUELLE.md` | étape 5 : modèle, mesures, pertinence, absence de réseau |
+| `ETAPE_6_LICENCE_DOCUMENTATION.md` | étape 6 : licence MIT et sa diffusion, documentation, points relevés pour l'étape 7 |
 
 #### Étapes faites
 
@@ -1286,7 +1288,8 @@ facultative ; (3) licence MIT.
 | 2. Collections intelligentes, explorateur EXIF | `be61e53` | `3.0.0+v4etape2` | ✅ validée par l'auteur |
 | 3. Carnets de voyages, documents | `19940e7` | `3.0.0+v4etape3` | ✅ validée par l'auteur |
 | 4. Catalogues ; carte par journées, plage horaire, 1 photo par page | `3f151d6` | `3.0.0+v4etape4` à `4d` | ✅ validée par l'auteur (« C'est bon, commite ») |
-| 5. Recherche visuelle locale | commit de ce jour | `3.0.0+v4etape5` (637 408 octets, 35 modules vérifiés) | 🧪 construite, **pas encore essayée par l'auteur** |
+| 5. Recherche visuelle locale | `4b98afa` (avec README, CONTEXT, CHANGELOG) | `3.0.0+v4etape5` (637 408 octets, 35 modules vérifiés) | 🧪 installée par l'auteur le 25/12, **essai en cours** |
+| 6. Licence MIT et documentation | commit du 25/12 (sur accord) | — (aucun paquet construit) | 🧪 faite, à valider |
 
 **Étape 1 — stabilisation** (`ETAPE_1_STABILISATION.md`) :
 - A5 (fabrication Windows : `sys.modules` avant `exec_module`), A25 (CI : `pwsh`, `$LASTEXITCODE`
@@ -1380,7 +1383,14 @@ bibliothèque ; *Voir les photos non analysées* ; recherche depuis la sélectio
 pertinence sur de vraies photos (le jeu de test est synthétique). Ses retours se traitent dans
 l'étape 5 (paquets `v4etape5b`…), puis commit sur son accord.
 
-#### Étape 6 — licence et documentation (à faire)
+#### Étape 6 — licence et documentation (faite le 25/12, à valider)
+
+Faits : points 1 à 7 et 9 ci-dessous (`ETAPE_6_LICENCE_DOCUMENTATION.md`) ; `LICENSE` exact ;
+README (badge, § 14 Licence, installation, Windows par Python) ; `copyright` DEP-5 vérifié par
+génération à part ; `LICENSE.txt` et `LICENCES-TIERS.txt` dans l'archive Windows ; *À propos* ; guide
+(§ 6 carte et § 9 statistiques réécrits, § 18 à 23 ajoutés) ; `DEPENDANCES_ET_LICENCES.md` réécrit ;
+accueil : Windows n'annonce plus d'exécutable. **Reporté à l'étape 7** : point 8 (captures réelles).
+Le texte d'origine de l'étape :
 
 1. `LICENSE` à la racine : **texte officiel MIT**, première ligne de copyright exactement
    `Copyright (c) 2026 contact@swinux.ch`, sans rien ajouter.
@@ -1407,6 +1417,15 @@ l'étape 5 (paquets `v4etape5b`…), puis commit sur son accord.
 9. README, CONTEXT, CHANGELOG à jour ; rapport d'étape `reports/v4/ETAPE_6_LICENCE_DOCUMENTATION.md`.
 
 #### Étape 7 — audit final (à faire)
+
+Relevé le 25/12 (à traiter ici) : la **CI Windows** du push du 24/12 (exécution 51677503442) a
+réussi compilation, portabilité et **tests unitaires**, puis les **tests d'interface** ont été annulés
+à la limite de 40 min : une suite bloque sous Windows (fenêtre restée ouverte ?) et la fabrication
+n'a pas été tentée. Chercher la suite en cause (journal de l'étape), limiter le temps par suite,
+envisager la fabrication avant les tests d'interface. Vérifier aussi **DINOv2 avec
+`python3-onnxruntime` 1.21 de Debian** (`python3 -s`, le modèle mesuré à l'étape 5 tournait sous
+onnxruntime 1.24.3 de pip) et les essais avec Pillow 11.1 de Debian (le poste de l'auteur charge
+Pillow 12.2 et onnxruntime 1.24.3 de pip).
 
 1. **Toutes les suites** sous Linux : `tests/run_tests.sh` complet, y compris `regression_gui.py`,
    `test_gui_v2.py`, `test_gui_21.py`, `test_accueil.py`, `fermeture_gui.py 3` (A19), `perf_gui.py
