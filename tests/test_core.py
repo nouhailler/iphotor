@@ -153,6 +153,22 @@ class Photos5Tests(unittest.TestCase):
         self.assertEqual(diff(before, snapshot(lib)), [])
 
 
+class CheminsTests(unittest.TestCase):
+    """Rattachement des chemins du XML à l'emplacement réel de la bibliothèque (copie, disque déplacé)."""
+
+    def test_rattachement(self):
+        lm = ip.LibraryManager(os.path.join(TMP, "copie", "iPhoto Library"))
+        lm.set_mac_root("/Volumes/Disque/iPhoto Library/")
+        self.assertEqual(lm.to_linux("/Volumes/Disque/iPhoto Library/Masters/a.jpg"),
+                         ip.osutil.local_path(lm.root + "/Masters/a.jpg"))
+        self.assertEqual(lm.to_linux("/ailleurs/b.jpg"), "/ailleurs/b.jpg")
+        # séparateurs Windows (photothèque de démonstration générée sous Windows)
+        lm.set_mac_root("C:\\Demo\\iPhoto Library\\")
+        self.assertEqual(lm.mac_root, "C:\\Demo\\iPhoto Library")
+        self.assertEqual(lm.to_linux("C:\\Demo\\iPhoto Library\\Masters\\a.jpg"),
+                         ip.osutil.local_path(lm.root + "\\Masters\\a.jpg"))
+
+
 def tearDownModule():
     shutil.rmtree(TMP, ignore_errors=True)
 

@@ -100,7 +100,9 @@ Bibliothèques synthétiques, index déjà construit, pages de 100 photos, écra
 
 ## 6. Ce qui n'a pas été testé
 
-- **CI Windows** : la correction du blocage et la nouvelle organisation (A26, A27) ne tourneront qu'au prochain envoi sur GitHub. La dernière CI (25/12, avant correction) avait réussi les tests unitaires sous Windows, puis s'était bloquée sur `test_gui_v2`.
+- **CI Windows** (CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`)) : compilation, portabilité, tests unitaires, fabrication et essai de l'exécutable réussis ; tests d'interface : `regression_gui` 49/49, `test_gui_v2` 66/67 (D3, A36, corrigé depuis), `test_gui_21` 44/44, `test_accueil` 36/36, `test_gui_v4` 38/38 (pas de LibreOffice sur la machine de CI, donc pas de PDF), fermetures 12/12. La CI qui suit le correctif A36 n'a pas encore été lue.
+- **`test_gui_v2` sous Linux** : 2 exécutions sur 8 ont échoué sur un contrôle, différent à chaque fois (A35) ; les 6 autres font 67/67.
+- **Code de sortie de `run_tests.sh`** : toujours 0 (A37) ; les résultats de ce document viennent de la lecture de la sortie.
 - **Paquet Debian 4.0.0** : il n'est pas fabriqué. Il le sera avec l'accord de l'auteur.
 - **DINOv2 dans l'interface** : `test_gui_v4` utilise l'empreinte intégrée. DINOv2 dans l'interface a été essayé à l'étape 5, par un parcours scripté sous `unshare -rn`, et par l'auteur, qui indexe en ce moment 83 000 photos.
 - **Suites d'interface sur la pile Debian pure** (Pillow 11.1) : non relancées. Seules les suites sans interface l'ont été.

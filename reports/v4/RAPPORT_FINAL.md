@@ -71,7 +71,7 @@ Un test automatique a réussi le 25/12/2026, et souvent l'auteur les a aussi ess
 ## 3. Fonctionnalités implémentées mais non testées
 
 - **Aperçu** avant génération, pour les carnets et les catalogues : la fenêtre ouverte n'est pas contrôlée automatiquement. Le document qu'elle montre est, lui, testé.
-- **Archive Windows** : correctif de fabrication (A5) et CI réorganisée (A27), écrits mais **jamais exécutés**. Ils le seront au prochain envoi sur GitHub.
+- **Archive Windows** : fabriquée et essayée automatiquement par la CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`), qui a ensuite échoué sur un contrôle d'interface propre à la photothèque de démonstration sous Windows (A36, corrigé). Jamais essayée à la main ; non annoncée.
 - **Recherche de LibreOffice sous Windows** : écrite (`Program Files`), jamais essayée.
 
 ## 4. Fonctionnalités partielles
@@ -95,7 +95,9 @@ Un test automatique a réussi le 25/12/2026, et souvent l'auteur les a aussi ess
 
 Le détail est dans `ANOMALIES_RESTANTES.md`. Aucune anomalie ouverte ne touche à la lecture seule ni ne fait perdre de données.
 
-- **A5** (moyenne) : archive Windows jamais fabriquée.
+- **A5** (moyenne) : archive Windows fabriquée par la CI mais pas encore validée (A36 à confirmer, essai à la main à faire).
+- **A35** (basse) : `test_gui_v2` échoue parfois sur un contrôle sous Linux (2 fois sur 8).
+- **A37** (basse) : `run_tests.sh` renvoie toujours le code 0.
 - **A30** (basse) : bruit « Schema error » de l'onnxruntime de Debian sur la sortie d'erreur.
 - **A31** (basse) : un index DINOv2 int8 n'est pas réutilisé avec la variante uint8 (réindexation si l'on change d'onnxruntime).
 - **A9** (basse) : captures de `docs/` anciennes.
@@ -124,7 +126,7 @@ Le détail est dans `ANOMALIES_RESTANTES.md`. Aucune anomalie ouverte ne touche 
 | Les performances sont mesurées | ✔ | `PERFORMANCES.md` (sans interface), `TESTS_FINAL.md` § 4 (interface, jusqu'à 100 000 photos), `ETAPE_5` § 5 (recherche visuelle) |
 | L'interface reste réactive pendant les traitements lourds | ✔ | analyse, indexation visuelle, exports, doublons : threads avec progression et arrêt ; `test_gui_v4` F1 (arrêt puis reprise pendant l'indexation) |
 | Debian est validé | ✔ | toutes les suites sous Debian 13 ; suites sans interface sur la pile Debian pure (Pillow 11.1, onnxruntime 1.21) ; paquets d'essai installés par l'auteur aux étapes 1 à 5. Le paquet 4.0.0 reste à fabriquer. |
-| Windows est validé si la distribution Windows est annoncée | ✔ | l'archive Windows **n'est pas annoncée** (README, accueil : « en préparation »). Les tests unitaires réussissent sous Windows (CI du 25/12). |
+| Windows est validé si la distribution Windows est annoncée | ✔ | l'archive Windows **n'est pas annoncée** (README, accueil : « en préparation »). Sous Windows (CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`)) : tests unitaires réussis, exécutable fabriqué et essayé, un contrôle d'interface en échec (A36, corrigé). |
 
 ### Collections intelligentes
 
@@ -200,7 +202,7 @@ Le détail est dans `ANOMALIES_RESTANTES.md`. Aucune anomalie ouverte ne touche 
 | Exports dans des emplacements distincts | ✔ | `check_destination` refuse une destination dans une source (`test_carnets.test_refuse_une_base_dans_une_source`) |
 | Tests de non-modification réussis | ✔ | tous, le 25/12 |
 
-**Bilan des critères** : 46 sur 47 remplis, 1 en partie (aperçu des catalogues). La V4 répond aux critères d'acceptation. Trois réserves restent signalées : la pertinence de la recherche visuelle sur de vraies photos, l'archive Windows non annoncée et non fabriquée, et le paquet 4.0.0 à fabriquer.
+**Bilan des critères** : 46 sur 47 remplis, 1 en partie (aperçu des catalogues). La V4 répond aux critères d'acceptation. Trois réserves restent signalées : la pertinence de la recherche visuelle sur de vraies photos, l'archive Windows non annoncée (fabriquée par la CI, pas encore validée), et le paquet 4.0.0 à fabriquer.
 
 ## 9. Livrables (§ 11 du cahier des charges)
 
@@ -225,7 +227,7 @@ Le détail est dans `ANOMALIES_RESTANTES.md`. Aucune anomalie ouverte ne touche 
 
 Rien de ce qui suit n'a été fait :
 
-1. commit de l'étape 7 ;
-2. envoi sur GitHub, qui déclenchera la CI Windows (A5, A26, A27 à confirmer) ;
+1. commit de l'étape 7 et envoi sur GitHub : **faits** le 25/12 (`73e88c2`). La CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`) confirme A26 et A27 ; elle a révélé A36, corrigé et envoyé ensuite ;
+2. lecture de la CI qui suit le correctif A36 ;
 3. fabrication du paquet `iphotor_4.0.0_all.deb` ;
 4. étiquette `v4.0.0` et release GitHub. L'archive Windows n'y serait jointe que si la CI la fabrique et l'essaie avec succès.

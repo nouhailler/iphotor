@@ -79,7 +79,10 @@ envoyée. Rapport final : `reports/v4/RAPPORT_FINAL.md` (46 critères d'acceptat
   limite de temps (25 min) ; l'archive n'est jointe à une release que si tout réussit.
 
 ### Corrigé
-- A5 : fabrication de l'exécutable Windows (module inscrit dans `sys.modules`) — à confirmer par la CI.
+- A5 : fabrication de l'exécutable Windows (module inscrit dans `sys.modules`) — confirmée par la CI du 25/12
+  (exécutable fabriqué et essayé) ; archive pas encore annoncée.
+- A36 : chemins enregistrés avec des « \ » (photothèque de démonstration générée sous Windows) rattachés à
+  l'emplacement réel de la bibliothèque ; le contrôle D3 de `test_gui_v2` échouait sous Windows.
 - A6 : la section des collections intelligentes ne se rouvre plus à chaque modification.
 - A23, A24 : tests d'interface périmés réparés sans affaiblissement.
 - « Itinéraire de la vue » sans effet depuis la chronologie.
@@ -98,8 +101,9 @@ envoyée. Rapport final : `reports/v4/RAPPORT_FINAL.md` (46 critères d'acceptat
 - onnxruntime de Debian : environ 570 lignes « Schema error » sur la sortie d'erreur à l'ouverture du
   modèle (défaut du paquet, sans effet) ; un index DINOv2 int8 n'est pas réutilisé par la variante uint8.
 - Informations des photos figées à l'ajout dans un carnet ou un catalogue.
-- Pas d'archive Windows : les CI des 24 et 25/12 se sont bloquées sur `test_gui_v2` (corrigé) avant la
-  fabrication ; la nouvelle CI n'a pas encore tourné.
+- Pas d'archive Windows annoncée : la CI du 25/12 l'a fabriquée et essayée, puis a échoué sur un contrôle
+  d'interface (A36, corrigé) ; elle sera annoncée après une CI entièrement réussie et un essai à la main.
+- `test_gui_v2` échoue parfois sur un contrôle sous Linux (A35) ; `run_tests.sh` renvoie toujours 0 (A37).
 - Images de `docs/captures/` encore en 2.x (une série réelle 4.0.0 est dans `reports/v4/captures/`).
 
 ## [3.0.0] — 2026-12-24

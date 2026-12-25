@@ -380,7 +380,7 @@ class LibraryManager:
 
     def set_mac_root(self, archive_path: str) -> None:
         if archive_path:
-            self.mac_root = archive_path.rstrip("/")
+            self.mac_root = archive_path.rstrip("/\\")
 
     # -- chemins -----------------------------------------------------------
     def to_linux(self, mac_path: str) -> str:
@@ -388,7 +388,9 @@ class LibraryManager:
         if not mac_path:
             return ""
         p = mac_path
-        if p == self.mac_root or p.startswith(self.mac_root + "/"):
+        # « \\ » : chemin enregistré avec des séparateurs Windows (photothèque de démonstration
+        # générée sous Windows) ; sans cela, une copie de la bibliothèque lirait les fichiers de l'original.
+        if p == self.mac_root or p.startswith(self.mac_root + "/") or p.startswith(self.mac_root + "\\"):
             return osutil.local_path(self.root + p[len(self.mac_root):])
         # Variante : même volume, mais casse ou nom de volume différent.
         marker = "/" + self._lib_dirname + "/"

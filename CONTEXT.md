@@ -568,7 +568,9 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 > **Pour reprendre** : la V4 est terminée (§ 8.10, étape 7 faite le 25/12, `APP_VERSION = "4.0.0"`).
 > Le rapport final est `reports/v4/RAPPORT_FINAL.md`. Attendent l'accord de l'auteur : le commit de
-> l'étape 7, le push (qui lancera la CI Windows débloquée : A5, A26, A27 à confirmer), le paquet
+> l'étape 7 et le push ont été faits le 25/12 (`73e88c2`) ; la CI Windows qui a suivi a fabriqué et
+> essayé l'exécutable, puis échoué sur le contrôle D3 (A36, corrigé et poussé ensuite : lire la CI
+> suivante). Attendent encore l'accord : le paquet
 > `iphotor_4.0.0_all.deb`, l'étiquette `v4.0.0` et la release. L'auteur indexe ses 83 000 photos avec
 > DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
 > approximative ») : ses retours éventuels passent avant toute autre évolution.
@@ -1456,8 +1458,14 @@ Le texte d'origine de l'étape :
 - `perf_gui` : 100 000 photos → première page 0,34 s, dessin de la grille 15 ms (A22), 252 Mo.
 - Captures réelles 3.0.0 / 4.0.0 (Xephyr de taille exacte) ; exemples exportés dans `reports/v4/exemples/`.
 
-**Ce qui reste** (sur accord de l'auteur) : commit de l'étape 7, push et lecture de la CI Windows
-(A5 : l'archive n'est annoncée que si elle est fabriquée et essayée), `.deb` 4.0.0, étiquette
+**Fait ensuite** : commit `73e88c2` et push (25/12). La CI Windows 51821807141 a réussi la fabrication et
+l'essai de l'exécutable (A5, A26, A27 confirmés), puis échoué sur `test_gui_v2` D3 : la démo générée
+sous Windows enregistre des chemins en « \\ » que `to_linux` ne rattachait pas (A36, corrigé, avec
+`test_rattachement` dans `test_core`). Relevés aussi : A35 (`test_gui_v2` parfois en échec sous Linux,
+2 fois sur 8) et A37 (`run_tests.sh` renvoie toujours 0).
+
+**Ce qui reste** (sur accord de l'auteur) : lire la CI qui suit le correctif A36 (A5 : l'archive n'est
+annoncée que si elle est fabriquée et essayée, et essayée à la main), `.deb` 4.0.0, étiquette
 `v4.0.0`, release. À la publication, retirer du README la phrase « Tant que la release v4.0.0 n'est
 pas en ligne… » et la mention « 4.0.0 : à publier » de l'état du projet.
 
