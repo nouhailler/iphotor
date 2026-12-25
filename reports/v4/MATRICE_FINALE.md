@@ -29,7 +29,7 @@ Abréviations des suites : `gv4` = `tests/test_gui_v4.py` (interface V4, 42 cont
 | A23, A24 : tests réparés | T | `gv2` 67/67 |
 | Captures réelles avant / après | T | 156 images, `CAPTURES_AVANT_APRES.md` |
 | Thèmes clair et sombre | T | captures des deux thèmes, `test_design` |
-| A5 : fabrication Windows | **P** | CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`) : exécutable fabriqué et essayé par la CI ; un contrôle d'interface en échec (A36, corrigé, à confirmer) ; jamais essayé à la main, non annoncé |
+| A5 : fabrication Windows | **P** | CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`) : exécutable fabriqué et essayé par la CI ; un contrôle d'interface en échec (A36, corrigé) ; CI du 25/12 à 17 h 42 (exécution 51825237036, commit `9f90e1b`) entièrement réussie ; jamais essayé à la main, non joint à la release 4.0.0 |
 | A25 : échecs des tests Windows remontés | T | exécutions CI du 24/12 et du 25/12 : les suites en échec sont listées, l'étape échoue |
 
 ## Chantier 2 — Nouveaux espaces

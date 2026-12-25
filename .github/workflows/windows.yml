@@ -99,7 +99,9 @@ jobs:
           if ($echecs) { throw "Suites en échec : $($echecs -join ', ')" }
 
       - name: Joindre l'archive à la release
-        if: startsWith(github.ref, 'refs/tags/v')
+        # 4.0.0 (décision de l'auteur, 25/12/2026) : l'archive n'est jointe qu'après un essai à la main sous
+        # Windows. Pour la joindre, régler la variable de dépôt JOINDRE_ARCHIVE_WINDOWS à « oui ».
+        if: startsWith(github.ref, 'refs/tags/v') && vars.JOINDRE_ARCHIVE_WINDOWS == 'oui'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

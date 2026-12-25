@@ -116,7 +116,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 2.16.0 | 23/12/2026 | `00633a6` | historique de toutes les bibliothèques déjà ouvertes (index locaux, par date, par année) ; release GitHub avec le `.deb` |
 | 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
 | 3.0.0 | 24/12/2026 | voir `git log` | V3 « Photo Library Studio » : thème sombre, écran principal, accueil en tableau de bord, visionneuse, Réglages, boîtes thémées (§ 8.9, `reports/v3/`) ; release GitHub avec le `.deb` |
-| 4.0.0 | 25/12/2026 | étapes `566cfda` à `25ccde2`, puis l'étape 7 | V4 « espaces photographiques » : collections intelligentes, explorateur EXIF, carnets de voyages, catalogues, recherche visuelle locale, licence MIT (§ 8.10, `reports/v4/`) ; **release à faire sur accord de l'auteur** |
+| 4.0.0 | 25/12/2026 | étapes `566cfda` à `25ccde2`, puis l'étape 7 | V4 « espaces photographiques » : collections intelligentes, explorateur EXIF, carnets de voyages, catalogues, recherche visuelle locale, licence MIT (§ 8.10, `reports/v4/`)  ; publiée le 25/12 (`.deb` seul, pas d'archive Windows) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -564,14 +564,14 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 25 décembre 2026 : V4 terminée en 4.0.0, non publiée)
+## 8. Reste à faire (état au 25 décembre 2026 : V4 publiée en 4.0.0)
 
-> **Pour reprendre** : la V4 est terminée (§ 8.10, étape 7 faite le 25/12, `APP_VERSION = "4.0.0"`).
-> Le rapport final est `reports/v4/RAPPORT_FINAL.md`. Attendent l'accord de l'auteur : le commit de
-> l'étape 7 et le push ont été faits le 25/12 (`73e88c2`) ; la CI Windows qui a suivi a fabriqué et
-> essayé l'exécutable, puis échoué sur le contrôle D3 (A36, corrigé et poussé ensuite : lire la CI
-> suivante). Attendent encore l'accord : le paquet
-> `iphotor_4.0.0_all.deb`, l'étiquette `v4.0.0` et la release. L'auteur indexe ses 83 000 photos avec
+> **Pour reprendre** : la V4 est **publiée** en 4.0.0 le 25/12/2026 (étiquette `v4.0.0`, release
+> avec `iphotor_4.0.0_all.deb` ; § 8.10, rapport final `reports/v4/RAPPORT_FINAL.md`). La CI Windows
+> réussit entièrement depuis le correctif A36 ; l'archive n'est pas jointe tant qu'elle n'a pas été
+> essayée à la main (variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui` pour la joindre).
+> **Prochain chantier : l'export vidéo d'un itinéraire (4.1.0)**, cahier des charges validé le 25/12 :
+> `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (5 étapes, chacune sur accord). L'auteur indexe ses 83 000 photos avec
 > DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
 > approximative ») : ses retours éventuels passent avant toute autre évolution.
 
@@ -604,7 +604,8 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Points à surveiller | — | — | § 8.7 |
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
-| 1 | **V4 « espaces photographiques »** | 4.0.0 | étapes 0 à 7 faites ; commit de l'étape 7, paquet et release sur accord | **§ 8.10** |
+| 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
+| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12, développement à lancer sur accord | **`reports/v4.1/`** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1301,7 +1302,7 @@ facultative ; (3) licence MIT.
 | 4. Catalogues ; carte par journées, plage horaire, 1 photo par page | `3f151d6` | `3.0.0+v4etape4` à `4d` | ✅ validée par l'auteur (« C'est bon, commite ») |
 | 5. Recherche visuelle locale | `4b98afa` (avec README, CONTEXT, CHANGELOG) | `3.0.0+v4etape5` (637 408 octets, 35 modules vérifiés) | ✅ essayée par l'auteur (empreinte jugée « très très approximative » sur 83 000 photos ; DINOv2 en cours d'indexation) |
 | 6. Licence MIT et documentation | `25ccde2` | — (aucun paquet construit) | ✅ commitée et poussée sur accord (« Commite et pousse ») |
-| 7. Audit final, 4.0.0 | non commitée (attend l'accord) | `4.0.0` à fabriquer sur accord | ✅ faite le 25/12 (`RAPPORT_FINAL.md`) |
+| 7. Audit final, 4.0.0 | `73e88c2`, `9f90e1b` | `4.0.0` publié (release v4.0.0) | ✅ faite le 25/12 (`RAPPORT_FINAL.md`) |
 
 **Étape 1 — stabilisation** (`ETAPE_1_STABILISATION.md`) :
 - A5 (fabrication Windows : `sys.modules` avant `exec_module`), A25 (CI : `pwsh`, `$LASTEXITCODE`
@@ -1464,10 +1465,11 @@ sous Windows enregistre des chemins en « \\ » que `to_linux` ne rattachait pas
 `test_rattachement` dans `test_core`). Relevés aussi : A35 (`test_gui_v2` parfois en échec sous Linux,
 2 fois sur 8) et A37 (`run_tests.sh` renvoie toujours 0).
 
-**Ce qui reste** (sur accord de l'auteur) : lire la CI qui suit le correctif A36 (A5 : l'archive n'est
-annoncée que si elle est fabriquée et essayée, et essayée à la main), `.deb` 4.0.0, étiquette
-`v4.0.0`, release. À la publication, retirer du README la phrase « Tant que la release v4.0.0 n'est
-pas en ligne… » et la mention « 4.0.0 : à publier » de l'état du projet.
+**Publication (25/12)** : CI Windows 51825237036 entièrement réussie après A36 ; `.deb` 4.0.0
+fabriqué et vérifié ; étiquette `v4.0.0` et release avec le `.deb` seul. L'auteur a choisi de ne pas
+joindre l'archive Windows avant un essai à la main : l'étape « Joindre l'archive » de la CI attend
+désormais la variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui`. README mis à jour (phrase
+« Tant que la release… » retirée).
 
 Plan d'origine de l'étape (pour mémoire) :
 

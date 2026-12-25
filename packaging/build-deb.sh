@@ -82,7 +82,7 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  (GeoNames), itinéraires, historiques des bibliothèques et des dossiers,
  interface « Photo Library Studio » (thème sombre par défaut).
  .
- Version 4 (en cours) : collections intelligentes à groupes ET / OU,
+ Version 4 : collections intelligentes à groupes ET / OU,
  explorateur EXIF, carnets de voyages et catalogues exportés en HTML, ODT,
  Word et PDF, recherche visuelle locale facultative (aucune photo envoyée).
  .

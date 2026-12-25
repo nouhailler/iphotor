@@ -100,7 +100,7 @@ Bibliothèques synthétiques, index déjà construit, pages de 100 photos, écra
 
 ## 6. Ce qui n'a pas été testé
 
-- **CI Windows** (CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`)) : compilation, portabilité, tests unitaires, fabrication et essai de l'exécutable réussis ; tests d'interface : `regression_gui` 49/49, `test_gui_v2` 66/67 (D3, A36, corrigé depuis), `test_gui_21` 44/44, `test_accueil` 36/36, `test_gui_v4` 38/38 (pas de LibreOffice sur la machine de CI, donc pas de PDF), fermetures 12/12. La CI qui suit le correctif A36 n'a pas encore été lue.
+- **CI Windows** (CI du 25/12 à 17 h 27 (exécution 51821807141, commit `73e88c2`)) : compilation, portabilité, tests unitaires, fabrication et essai de l'exécutable réussis ; tests d'interface : `regression_gui` 49/49, `test_gui_v2` 66/67 (D3, A36, corrigé depuis), `test_gui_21` 44/44, `test_accueil` 36/36, `test_gui_v4` 38/38 (pas de LibreOffice sur la machine de CI, donc pas de PDF), fermetures 12/12. Après le correctif A36, la CI du 25/12 à 17 h 42 (exécution 51825237036, commit `9f90e1b`) réussit entièrement : `test_gui_v2` 67/67 et les autres suites comme ci-dessus.
 - **`test_gui_v2` sous Linux** : 2 exécutions sur 8 ont échoué sur un contrôle, différent à chaque fois (A35) ; les 6 autres font 67/67.
 - **Code de sortie de `run_tests.sh`** : toujours 0 (A37) ; les résultats de ce document viennent de la lecture de la sortie.
 - **Paquet Debian 4.0.0** : il n'est pas fabriqué. Il le sera avec l'accord de l'auteur.

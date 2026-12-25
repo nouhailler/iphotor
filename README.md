@@ -52,7 +52,6 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 >
 > La **V4 « espaces photographiques »** est terminée : 7 étapes, toutes les suites de tests réussies
 > le 25/12/2026, rapport final dans [reports/v4/RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md).
-> Tant que la release **v4.0.0** n'est pas en ligne, la dernière release publiée reste la 3.0.0.
 
 ## 📑 Sommaire
 
@@ -372,9 +371,9 @@ modules facultatifs sont les mêmes que ci-dessus.
 ### 🪟 Windows 10 / 11
 
 > [!WARNING]
-> **Archive indisponible pour le moment** : la fabrication automatique de l'exécutable échoue
-> depuis la 2.5.0, aucune archive Windows n'est jointe aux releases 2.5.0 à 3.0.0. Un correctif a
-> été appliqué pendant la V4 ; l'archive ne sera annoncée qu'une fois construite **et** essayée.
+> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.0.0.
+> Depuis la V4, la CI fabrique l'exécutable et l'essaie automatiquement avec succès, mais il n'a pas
+> encore été essayé à la main sous Windows ; il ne sera joint à une release qu'après cet essai.
 > En attendant, la version Python fonctionne sous Windows :
 >
 > ```powershell
@@ -911,7 +910,8 @@ nécessitent un affichage. Résultats et performances mesurées :
 > État au 25 décembre 2026 (4.0.0), sous Debian 13 : `tests/run_tests.sh` réussit en entier
 > (294 s) — 120 tests unitaires et 250 contrôles d'interface (`regression_gui` 49/49,
 > `test_gui_v2` 67/67, `test_gui_21` 44/44, `test_accueil` 36/36, `test_gui_v4` 42/42,
-> fermetures 12/12), index cohérent. Les suites sans interface réussissent aussi avec les seuls
+> fermetures 12/12), index cohérent. `test_gui_v2` échoue parfois sur un contrôle (2 exécutions
+> sur 8, contrôle différent à chaque fois : A35). Les suites sans interface réussissent aussi avec les seuls
 > paquets Debian (Pillow 11.1, onnxruntime 1.21). Détail et performances jusqu'à 100 000 photos :
 > [reports/v4/TESTS_FINAL.md](reports/v4/TESTS_FINAL.md). Les fonctions 2.7 à 2.17 n'ont toujours
 > pas de tests dédiés.
@@ -946,7 +946,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 3.0.0 publié dans la [release v3.0.0](../../releases) ; 4.0.0 : à publier après validation de l'auteur |
+| 🐧 Paquet Debian | ✅ 4.0.0 publié dans la [release v4.0.0](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -972,7 +972,7 @@ python3 video/capture/capturer.py
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
 | 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 25/12/2026 (4.0.0) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
 | 🧪 Suite de tests | ✅ toutes les suites réussies le 25/12 sous Debian 13, nouvelle suite `test_gui_v4` ; ⚠ tests 2.7 à 2.17 à écrire |
-| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. La CI du 25/12 a fabriqué et essayé l'exécutable, puis échoué sur un contrôle d'interface propre à Windows (corrigé) : aucune archive annoncée |
+| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est pas jointe à la release 4.0.0 |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 
 La liste complète et détaillée des prochaines étapes est dans

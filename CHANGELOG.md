@@ -101,8 +101,9 @@ envoyée. Rapport final : `reports/v4/RAPPORT_FINAL.md` (46 critères d'acceptat
 - onnxruntime de Debian : environ 570 lignes « Schema error » sur la sortie d'erreur à l'ouverture du
   modèle (défaut du paquet, sans effet) ; un index DINOv2 int8 n'est pas réutilisé par la variante uint8.
 - Informations des photos figées à l'ajout dans un carnet ou un catalogue.
-- Pas d'archive Windows annoncée : la CI du 25/12 l'a fabriquée et essayée, puis a échoué sur un contrôle
-  d'interface (A36, corrigé) ; elle sera annoncée après une CI entièrement réussie et un essai à la main.
+- Pas d'archive Windows jointe : la CI Windows la fabrique, l'essaie et réussit toutes les suites depuis le
+  correctif A36, mais elle n'a pas encore été essayée à la main. L'envoi automatique de l'archive à une
+  release attend la variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui`.
 - `test_gui_v2` échoue parfois sur un contrôle sous Linux (A35) ; `run_tests.sh` renvoie toujours 0 (A37).
 - Images de `docs/captures/` encore en 2.x (une série réelle 4.0.0 est dans `reports/v4/captures/`).
 

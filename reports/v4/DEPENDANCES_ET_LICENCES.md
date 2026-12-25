@@ -83,7 +83,7 @@ Seuls ces trois échanges réseau existent, et chacun est désactivable ou se fa
 
 `packaging/build_windows.py` écrit `LICENSE.txt` et `LICENCES-TIERS.txt` dans l'archive. numpy, onnxruntime et LibreOffice ne sont **pas** embarqués : sous Windows, la recherche visuelle propose l'empreinte intégrée seulement.
 
-Les CI des 24 et 25/12 au matin se sont bloquées sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7), avant la fabrication. La CI du 25/12 à 17 h 27 (exécution 51821807141) a fabriqué et essayé l'exécutable, puis échoué sur un contrôle d'interface (A36, corrigé). Le contenu de l'archive (`LICENCES-TIERS.txt` compris) n'a pas été relu à la main. Aucune archive n'est annoncée.
+Les CI des 24 et 25/12 au matin se sont bloquées sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7), avant la fabrication. La CI du 25/12 à 17 h 27 (exécution 51821807141) a fabriqué et essayé l'exécutable, puis échoué sur un contrôle d'interface (A36, corrigé) ; la CI du 25/12 à 17 h 42 (exécution 51825237036, commit `9f90e1b`) réussit entièrement. Le contenu de l'archive (`LICENCES-TIERS.txt` compris) n'a pas été relu à la main. Aucune archive n'est annoncée.
 
 ## 5. Points vérifiés à l'étape 7 (25/12/2026)
 
