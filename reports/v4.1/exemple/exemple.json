@@ -1,0 +1,37 @@
+{
+ "selection": "Y2011",
+ "estimation": "Durée estimée : 1 min 14 s · 17 photos",
+ "tuiles": "Carte : 114 tuiles absentes du cache (rien n'est téléchargé), en fond uni. Zoomez une fois sur chaque journée dans la carte pour les inclure.",
+ "bilan": {
+  "duration": 74.0,
+  "frames": 1850,
+  "bytes": 3153384,
+  "photos": 17,
+  "unreadable": [],
+  "tiles": 0,
+  "missing": 114,
+  "elapsed": 17.49
+ },
+ "reglages": {
+  "mode": "carte",
+  "size": "720p",
+  "fps": 25,
+  "photo_s": 3.0,
+  "fade_s": 0.6,
+  "kenburns": true,
+  "banner": true,
+  "max_per_stop": 0,
+  "music": ""
+ },
+ "images": {
+  "title": 2.0,
+  "overview": 5.9,
+  "daytitle": 9.05,
+  "daymap": 11.62,
+  "leg": 15.18,
+  "photo": 13.0,
+  "end": 72.5
+ },
+ "lecture_seule": true,
+ "erreurs_tk": []
+}

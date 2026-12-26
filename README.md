@@ -41,7 +41,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   et PDF, toujours dans de nouveaux fichiers.
 - 🖼 **Recherche visuelle locale** *(V4)* : retrouver les photos qui se ressemblent, sans
   rien envoyer.
-- 🎬 **Vidéo d'un voyage** *(4.1, en développement)* : un itinéraire ou un carnet de voyage en
+- 🎬 **Vidéo d'un voyage** *(4.1)* : un itinéraire ou un carnet de voyage en
   vidéo MP4 (carte, journées, photos, légendes), avec `ffmpeg`.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
@@ -79,13 +79,15 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 <a id="v41"></a>
 
-### 🎬 Version 4.1 — vidéo d'un voyage (en développement, non publiée)
+### 🎬 Version 4.1 — vidéo d'un voyage (4.1.0 prête, non publiée)
 
 > [!NOTE]
 > Développée étape par étape d'après
 > [reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md](reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md).
-> Les étapes 1 à 4 ont été essayées par l'auteur sur des paquets d'essai. La 4.1.0 n'est pas encore
-> publiée.
+> Les étapes 1 à 4 ont été essayées par l'auteur sur des paquets d'essai ; l'étape 5 (tests, mesures,
+> vidéo d'exemple) est faite : [rapport final](reports/v4.1/RAPPORT_FINAL.md),
+> [vidéo d'exemple](reports/v4.1/exemple/itineraire-demo.mp4) fabriquée sur la photothèque de
+> démonstration. La 4.1.0 n'est pas encore publiée.
 
 | | Nouveauté | Où | État |
 |---|---|---|---|
@@ -932,6 +934,7 @@ contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
 | Carnets de voyages et documents HTML / ODT / DOCX / PDF (V4) | `tests/test_carnets.py`, démonstration `tests/demo_carnets.py` |
 | Catalogues et mise en page (V4) | `tests/test_catalogues.py`, démonstration `tests/demo_catalogues.py` |
 | Recherche visuelle : pertinence, reprise, lecture seule, absence de réseau (V4) | `tests/test_visuel.py`, jeu `tests/demo_visuel.py`, mesures `tests/mesure_visuel.py` |
+| Export vidéo : plan, composition, MP4, arrêt, lecture seule, absence de réseau (4.1) | `tests/test_video.py`, interface `tests/test_gui_video.py`, mesures `tests/mesure_video.py` |
 | Contrôle de cohérence sur la photothèque de démonstration | `iphotor.py --verifier` |
 
 Les tests travaillent dans un dossier temporaire, sur une photothèque de démonstration générée
@@ -1004,14 +1007,14 @@ python3 video/capture/capturer.py
 | 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
 | 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 25/12/2026 (4.0.0) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
-| 🧪 Suite de tests | ✅ toutes les suites réussies le 25/12 sous Debian 13, nouvelle suite `test_gui_v4` ; ⚠ tests 2.7 à 2.17 à écrire |
+| 🧪 Suite de tests | ✅ toutes les suites réussies le 26/12 sous Debian 13, nouvelles suites `test_video` et `test_gui_video` (4.1) ; ⚠ tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est pas jointe à la release 4.0.0 |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 | 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
 | 🗺 4.1 étape 2 : « Créer la vidéo… » depuis la carte, choix des photos | ✅ validée par l'auteur (paquets `v41etape2`, `v41etape2b`) |
 | 🧳 4.1 étape 3 : vidéo d'un carnet, textes et légendes ; zoom de la visionneuse | ✅ validée par l'auteur (paquet `v41etape3`) |
 | 📦 4.1 étape 4 : paquet Debian (`Suggests`), ffmpeg sous Windows, documentation | ✅ validée par l'auteur (paquet `v41etape4`) |
-| 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ⏳ à faire |
+| 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ✅ faite le 26/12 : [RAPPORT_FINAL.md](reports/v4.1/RAPPORT_FINAL.md) (8 critères sur 9 remplis, 1 en partie) ; non publiée |
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).

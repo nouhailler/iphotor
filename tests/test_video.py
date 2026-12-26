@@ -1,0 +1,350 @@
+"""Tests sans interface de l'export vidéo (4.1.0, étape 5) : plan et durées, composition des images, fichier MP4
+lu par ffprobe, arrêt sans fichier partiel, refus d'écrire dans une source, absence d'ffmpeg, aucune connexion
+réseau, lecture seule des photos.
+python3 -m unittest discover -s tests -p test_video.py"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import shutil
+import socket
+import stat
+import subprocess
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+from helpers import diff, snapshot, write_jpeg  # noqa: F401  (helpers place iphotorlib dans le chemin)
+
+from iphotorlib import cartefixe, tiles, video
+from iphotorlib import export as mexport
+from PIL import Image
+
+HAS_FFMPEG = video.find_ffmpeg() is not None and shutil.which("ffprobe") is not None
+# Annecy, puis Genève : deux journées, deux arrêts chacune
+SPOTS = [(45.8992, 6.1294), (45.9030, 6.1400), (46.2044, 6.1432), (46.2100, 6.1500)]
+
+
+def probe(path: str) -> dict:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                          "stream=codec_type,codec_name,width,height,nb_frames,duration:format=duration",
+                          "-of", "json", path], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+class TmpCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="iphotor-video-")
+        self.src = os.path.join(self.tmp, "sources")
+        self.out = os.path.join(self.tmp, "sortie")
+        os.makedirs(self.out)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def items(self, n: int = 8, gps: bool = True) -> list:
+        """n photos sur deux journées (juillet 2010), deux arrêts par journée ; fichiers JPEG réels."""
+        out = []
+        for i in range(n):
+            stop = (i * 4) // n                              # arrêt : même lieu, photos à 5 min d'écart
+            when = dt.datetime(2010, 7, 3 + stop // 2, 9 + 3 * (stop % 2), 5 * (i % 4))
+            lat, lon = SPOTS[stop] if gps else (None, None)
+            path = write_jpeg(os.path.join(self.src, f"IMG_{i:03d}.jpg"), seed=i, size=(640, 420), when=when)
+            out.append({"scope": "fichiers", "key": f"k{i}", "path": path, "filename": os.path.basename(path),
+                        "label": os.path.basename(path), "ts": when.timestamp(), "lat": lat, "lon": lon,
+                        "caption": ""})
+        return out
+
+    def plan(self, items=None, texts=None, exclude=None, **opts):
+        o = {"size": "720p", "photo_s": 2.0, "fade_s": 0.4, "kenburns": False}
+        o.update(opts)
+        return video.make_plan(video.build_days(items if items is not None else self.items(), texts), o, "Essai",
+                               exclude=exclude)
+
+    def fill_tiles(self, plan) -> int:
+        """Écrit des tuiles unies (vert pâle) dans un faux cache, pour toutes les cartes du plan."""
+        tile_dir = os.path.join(self.tmp, "tuiles")
+        size = plan.size
+        big = (int(size[0] * video.MAP_K), int(size[1] * video.MAP_K))
+        views = [(pts, big, size[0] / 1280 * video.MAP_K) for _i, pts in plan.map_days()]
+        views.append(([p for _i, p in plan.map_days() for p in p], size, size[0] / 1280))
+        n = 0
+        for pts, sz, scale in views:
+            z, x0, y0 = cartefixe.view(pts, sz, scale)
+            for _x, _y, path in cartefixe._tiles(tile_dir, z, x0, y0, sz[0], sz[1]):
+                if not os.path.isfile(path):
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    Image.new("RGB", (tiles.TILE_SIZE, tiles.TILE_SIZE), (150, 200, 150)).save(path)
+                    n += 1
+        return n
+
+
+class Plan(TmpCase):
+    def test_sequencement(self):
+        p = self.plan()
+        kinds = [s.kind for s in p.segments]
+        self.assertEqual(kinds[0], "title")
+        self.assertEqual(kinds[1], "overview")
+        self.assertEqual(kinds[-1], "end")
+        self.assertEqual(kinds.count("daytitle"), 2)
+        self.assertEqual(kinds.count("photo"), 8)
+        self.assertEqual(kinds.count("daymap"), 2)          # une carte du jour par journée
+        self.assertEqual(kinds.count("leg"), 2)             # puis un trajet par arrêt suivant
+        # chaque journée : intertitre, carte, photos du 1er arrêt, trajet, photos du 2e arrêt
+        d0 = kinds.index("daytitle")
+        self.assertEqual(kinds[d0:d0 + 8], ["daytitle", "daymap", "photo", "photo", "leg", "photo", "photo",
+                                            "daytitle"])
+        # photos dans l'ordre chronologique de l'itinéraire
+        ts = [it["ts"] for it in p.photo_items()]
+        self.assertEqual(ts, sorted(ts))
+
+    def test_durees(self):
+        p = self.plan(fade_s=0.5)
+        expected = sum(s.dur for s in p.segments) - sum(s.fade for s in p.segments[1:])
+        self.assertAlmostEqual(p.duration, expected, places=6)
+        self.assertEqual(p.frames, round(p.duration * p.fps))
+        for a, b in zip(p.segments, p.segments[1:]):
+            self.assertAlmostEqual(b.start, a.start + a.dur - b.fade, places=6)
+        self.assertFalse(p.long)
+
+    def test_diaporama_seul(self):
+        p = self.plan(mode="diaporama")
+        kinds = {s.kind for s in p.segments}
+        self.assertFalse(kinds & {"overview", "daymap", "leg"})
+        self.assertEqual(p.photos, 8)
+        self.assertEqual(video.coverage(p, os.path.join(self.tmp, "rien")), (0, 0))
+
+    def test_photos_sans_coordonnees(self):
+        p = self.plan(items=self.items(4, gps=False))
+        kinds = [s.kind for s in p.segments]
+        self.assertNotIn("daymap", kinds)
+        self.assertEqual(kinds.count("photo"), 4)
+
+    def test_au_plus_n_par_arret_et_exclusion(self):
+        items = self.items(8)
+        p = self.plan(items, max_per_stop=1)
+        self.assertEqual(p.photos, 4)                       # 4 arrêts, une photo chacun
+        kept = p.photo_items()
+        # écarter une photo retenue ne fait pas entrer sa voisine
+        p2 = self.plan(items, max_per_stop=1, exclude={video.item_id(kept[0])})
+        self.assertEqual(p2.photos, 3)
+        self.assertNotIn(video.item_id(kept[0]), {video.item_id(it) for it in p2.photo_items()})
+        # tout écarter : erreur claire
+        with self.assertRaises(ValueError):
+            self.plan(items, exclude={video.item_id(it) for it in items})
+
+    def test_ordre_et_textes_du_carnet(self):
+        items = self.items(8)
+        day = items[:4][::-1] + items[4:]                   # ordre choisi dans le carnet (inversé le 1er jour)
+        iso = video.build_days(items)[0]["iso"]
+        texts = {iso: ("Le grand départ", " ".join(["mot"] * 20))}
+        p = self.plan(day, texts=texts)
+        self.assertEqual([it["key"] for it in p.photo_items()][:4], [it["key"] for it in day[:4]])
+        dt0 = next(s for s in p.segments if s.kind == "daytitle")
+        dt1 = [s for s in p.segments if s.kind == "daytitle"][1]
+        self.assertEqual(dt0.data["title"], "Le grand départ")
+        self.assertAlmostEqual(dt0.dur, video.DAYTITLE_S + 20 * video.TEXT_S_PER_WORD)
+        self.assertEqual(dt1.dur, video.DAYTITLE_S)
+        long_text = {iso: ("", " ".join(["mot"] * 500))}
+        self.assertAlmostEqual(next(s for s in self.plan(day, texts=long_text).segments
+                                    if s.kind == "daytitle").dur, video.DAYTITLE_S + video.TEXT_MAX_S)
+
+    def test_legende_dans_le_bandeau(self):
+        items = self.items(2)
+        items[1]["caption"] = "Légende du carnet"
+        p = self.plan(items)
+        lines = [s.data["line2"] for s in p.segments if s.kind == "photo"]
+        self.assertEqual(lines[1], "Légende du carnet")
+        self.assertTrue(all(s.data["line1"].endswith(dt.datetime.fromtimestamp(it["ts"]).strftime("%H:%M"))
+                            for s, it in zip([s for s in p.segments if s.kind == "photo"], items)))
+
+    def test_aucune_photo(self):
+        with self.assertRaises(ValueError):
+            video.make_plan([], {}, "Vide")
+
+    def test_reglages_bornes(self):
+        o = video.normalize({"photo_s": 99, "fade_s": -1, "fps": 60, "size": "4k", "mode": "x", "inconnu": 1})
+        self.assertEqual((o["photo_s"], o["fade_s"], o["fps"], o["size"], o["mode"]), (8.0, 0.0, 25, "1080p", "carte"))
+        self.assertNotIn("inconnu", o)
+
+
+class Composition(TmpCase):
+    def test_taille_et_bandeau(self):
+        items = self.items(2)
+        with_b = self.plan(items, banner=True)
+        without = self.plan(items, banner=False)
+        seg = next(i for i, s in enumerate(with_b.segments) if s.kind == "photo")
+        t = with_b.segments[seg].start + with_b.segments[seg].dur / 2
+        r1, r2 = video.Renderer(with_b), video.Renderer(without)
+        try:
+            a, b = r1.frame(t, seg), r2.frame(t, seg)
+        finally:
+            r1.close()
+            r2.close()
+        self.assertEqual(a.size, (1280, 720))
+        self.assertEqual(b.size, (1280, 720))
+        box = (0, int(720 * 0.86), 1280, 720)
+        self.assertNotEqual(a.crop(box).tobytes(), b.crop(box).tobytes())        # bandeau en bas
+        self.assertEqual(a.crop((0, 0, 1280, 300)).tobytes(), b.crop((0, 0, 1280, 300)).tobytes())
+
+    def test_attribution_des_qu_une_tuile_sert(self):
+        p = self.plan(self.items(4))
+        dm = next(i for i, s in enumerate(p.segments) if s.kind == "daymap")
+        t = p.segments[dm].start + p.segments[dm].dur / 2
+        end = len(p.segments) - 1
+        te = p.segments[end].start + p.segments[end].dur / 2
+        empty = video.Renderer(p, os.path.join(self.tmp, "cache-vide"))
+        try:
+            f0 = empty.frame(t, dm)
+            e0 = empty.frame(te, end)
+            self.assertEqual(empty.tiles_used, 0)
+        finally:
+            empty.close()
+        self.assertGreater(self.fill_tiles(p), 0)
+        full = video.Renderer(p, os.path.join(self.tmp, "tuiles"))
+        try:
+            f1 = full.frame(t, dm)
+            e1 = full.frame(te, end)
+            self.assertGreater(full.tiles_used, 0)
+        finally:
+            full.close()
+        corner = (1280 - 12, 720 - 6)
+        self.assertGreater(sum(f1.getpixel(corner)), 690)          # cartouche clair de l'attribution
+        self.assertNotEqual(f0.getpixel(corner), f1.getpixel(corner))
+        self.assertNotEqual(e0.tobytes(), e1.tobytes())            # image de fin : ligne d'attribution ajoutée
+
+    def test_photo_illisible(self):
+        items = self.items(2)
+        bad = os.path.join(self.src, "abime.jpg")
+        with open(bad, "wb") as fh:
+            fh.write(b"pas une image")
+        items.append(dict(items[1], key="kbad", path=bad, filename="abime.jpg", label="abime.jpg",
+                          ts=items[1]["ts"] + 60))
+        p = self.plan(items)
+        seg = [i for i, s in enumerate(p.segments) if s.kind == "photo"][-1]
+        r = video.Renderer(p)
+        try:
+            img = r.frame(p.segments[seg].start + p.segments[seg].dur / 2, seg)
+        finally:
+            r.close()
+        self.assertEqual(img.size, (1280, 720))
+        self.assertEqual(r.unreadable, ["abime.jpg"])
+
+
+@unittest.skipUnless(HAS_FFMPEG, "ffmpeg ou ffprobe absent")
+class Fabrication(TmpCase):
+    def test_mp4_valide_et_duree(self):
+        items = self.items(4)
+        p = self.plan(items)
+        self.fill_tiles(p)
+        before = snapshot(self.src)
+        dest = os.path.join(self.out, "voyage.mp4")
+        seen = []
+        r = video.render_video(p, dest, tile_dir=os.path.join(self.tmp, "tuiles"),
+                               progress=lambda d, t, lab: seen.append((d, t, lab)))
+        info = probe(dest)
+        v = next(s for s in info["streams"] if s["codec_type"] == "video")
+        self.assertEqual((v["codec_name"], v["width"], v["height"]), ("h264", 1280, 720))
+        self.assertEqual(int(v["nb_frames"]), p.frames)
+        self.assertAlmostEqual(float(info["format"]["duration"]), p.duration, delta=1.5 / p.fps)
+        self.assertEqual(len(info["streams"]), 1)                   # sans musique : pas de piste audio
+        self.assertEqual((r["frames"], r["photos"], r["path"]), (p.frames, 4, dest))
+        self.assertGreater(r["tiles"], 0)
+        self.assertEqual(seen[-1][:2], (p.frames, p.frames))
+        self.assertTrue(any("Jour 1" in lab for _d, _t, lab in seen))
+        self.assertFalse(os.path.exists(dest + ".partiel"))
+        self.assertEqual(sorted(os.listdir(self.out)), ["voyage.mp4"])
+        self.assertEqual(diff(before, snapshot(self.src)), [])     # photos seulement lues
+
+    def test_musique_repetee(self):
+        music = os.path.join(self.tmp, "son.wav")
+        subprocess.run([video.find_ffmpeg(), "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                        music], check=True)
+        p = self.plan(self.items(3), mode="diaporama", music=music)
+        dest = os.path.join(self.out, "musique.mp4")
+        video.render_video(p, dest)
+        a = next(s for s in probe(dest)["streams"] if s["codec_type"] == "audio")
+        self.assertEqual(a["codec_name"], "aac")
+        self.assertGreater(float(a["duration"]), p.duration - 0.5)       # 3 s de son répétées sur toute la vidéo
+
+    def test_arret_sans_fichier_partiel(self):
+        p = self.plan(self.items(4), mode="diaporama")
+        dest = os.path.join(self.out, "arret.mp4")
+        stop = threading.Event()
+        before = snapshot(self.src)
+
+        def progress(done, total, _label):
+            if done > 20:
+                stop.set()
+        with self.assertRaises(video.Cancelled):
+            video.render_video(p, dest, progress=progress, cancel=stop)
+        self.assertEqual(os.listdir(self.out), [])
+        self.assertEqual(diff(before, snapshot(self.src)), [])
+
+    def test_refus_d_ecrire_dans_une_source(self):
+        p = self.plan(self.items(2), mode="diaporama")
+        before = snapshot(self.src)
+        dest = os.path.join(self.src, "dans-la-source.mp4")
+        with self.assertRaises((PermissionError, ValueError, OSError)):
+            mexport.check_destination(dest, [self.src])
+        with self.assertRaises((PermissionError, ValueError, OSError)):
+            video.render_video(p, dest, check_dest=lambda path: mexport.check_destination(path, [self.src]))
+        self.assertEqual(diff(before, snapshot(self.src)), [])
+
+    def test_aucune_connexion_reseau(self):
+        p = self.plan(self.items(4))
+        self.fill_tiles(p)
+
+        def refuse(*_a, **_k):
+            raise AssertionError("connexion réseau pendant l'export")
+        with mock.patch.object(socket.socket, "connect", refuse), \
+                mock.patch.object(socket, "create_connection", refuse):
+            r = video.render_video(p, os.path.join(self.out, "hors-ligne.mp4"),
+                                   tile_dir=os.path.join(self.tmp, "tuiles"))
+        self.assertTrue(os.path.isfile(r["path"]))
+
+    @unittest.skipIf(os.name == "nt", "faux ffmpeg en script shell")
+    def test_erreur_ffmpeg_en_clair(self):
+        fake = os.path.join(self.tmp, "ffmpeg")
+        with open(fake, "w") as fh:
+            fh.write("#!/bin/sh\necho 'Encodeur introuvable : libx264' >&2\nexit 3\n")
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        p = self.plan(self.items(2), mode="diaporama")
+        dest = os.path.join(self.out, "echec.mp4")
+        with self.assertRaises(RuntimeError) as cm:
+            video.render_video(p, dest, ffmpeg=fake)
+        self.assertIn("code 3", str(cm.exception))
+        self.assertIn("libx264", str(cm.exception))
+        self.assertEqual(os.listdir(self.out), [])
+
+
+class SansFfmpeg(TmpCase):
+    def test_message_clair(self):
+        with mock.patch.object(video.shutil, "which", return_value=None), \
+                mock.patch.object(video.os, "name", "posix"):
+            self.assertIsNone(video.find_ffmpeg())
+            self.assertFalse(video.available())
+            p = self.plan(self.items(1), mode="diaporama")
+            with self.assertRaises(RuntimeError) as cm:
+                video.render_video(p, os.path.join(self.out, "x.mp4"))
+        self.assertIn("ffmpeg", str(cm.exception))
+        self.assertIn("apt install ffmpeg", video.INSTALL_HINT_LINUX)
+        self.assertIn("winget install Gyan.FFmpeg", video.INSTALL_HINT_WINDOWS)
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_emplacements_windows(self):
+        env = {"ProgramFiles": r"C:\Program Files", "LOCALAPPDATA": r"C:\Users\u\AppData\Local",
+               "ProgramData": r"C:\ProgramData", "USERPROFILE": r"C:\Users\u"}
+        c = video._windows_candidates(env, r"D:\iphotor")
+        self.assertTrue(c[0].startswith(r"D:\iphotor"))                  # à côté d'iphotor.exe d'abord
+        joined = "\n".join(c)
+        for part in (os.path.join("ffmpeg", "bin", "ffmpeg.exe"), os.path.join("WinGet", "Links"),
+                     os.path.join("chocolatey", "bin"), os.path.join("scoop", "shims")):
+            self.assertIn(part, joined)
+
+
+if __name__ == "__main__":
+    unittest.main()

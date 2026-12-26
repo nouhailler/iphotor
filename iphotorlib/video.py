@@ -937,14 +937,19 @@ def render_video(plan: Plan, dest: str, *, tile_dir: str = "", loader: Optional[
                 "missing": rnd.tiles_missing, "elapsed": time.monotonic() - t0}
     finally:
         rnd.close()
+        if not ok and proc.poll() is None:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+            proc.kill()
+            proc.wait()
+        reader.join(timeout=5)
+        try:
+            proc.stderr.close()
+        except OSError:
+            pass
         if not ok:
-            if proc.poll() is None:
-                try:
-                    proc.stdin.close()
-                except OSError:
-                    pass
-                proc.kill()
-                proc.wait()
             if os.path.isfile(partial):         # seulement le fichier partiel créé ici
                 os.remove(partial)
 

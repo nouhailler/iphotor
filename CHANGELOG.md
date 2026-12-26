@@ -4,11 +4,13 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [4.1.0] — non publiée — vidéo d'un voyage
+## [4.1.0] — 2026-12-26 (non publiée) — vidéo d'un voyage
 
-En développement d'après `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (validé le 25/12/2026),
-en 5 étapes validées une à une avec des paquets d'essai `4.0.0+v41etapeN`. Aucune écriture dans les
-sources, rien de téléchargé ni d'envoyé.
+Développée d'après `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (validé le 25/12/2026), en
+5 étapes validées une à une avec des paquets d'essai `4.0.0+v41etapeN`. Aucune écriture dans les
+sources, rien de téléchargé ni d'envoyé. Rapport final : `reports/v4.1/RAPPORT_FINAL.md` (8 critères
+d'acceptation sur 9 remplis, dont un avec un écart expliqué ; 1 en partie : HiDPI pas essayé à
+l'échelle 2).
 
 ### Ajouté
 - **Vidéo d'un itinéraire** (étapes 1 et 2) : *Créer la vidéo…* dans la barre de l'itinéraire de la
@@ -26,12 +28,25 @@ sources, rien de téléchargé ni d'envoyé.
 - **Zoom visible dans la visionneuse** (demande de l'auteur) : boutons − / niveau / + et vue
   d'ensemble cliquable de la photo zoomée ; *Ouvrir avec l'application par défaut* reste.
 - *Aide › Diagnostic* : LibreOffice et ffmpeg.
+- **Tests** (étape 5) : `tests/test_video.py` (20 tests sans interface : plan, durées, composition,
+  attribution, MP4 lu par ffprobe, musique, arrêt, refus d'écrire dans une source, aucune connexion
+  réseau, erreur d'ffmpeg, absence d'ffmpeg) ; `tests/test_gui_video.py` (19 vérifications dans
+  l'application) ; mesures `tests/mesure_video.py` ; vidéo d'exemple fabriquée par l'application sur
+  la photothèque de démonstration (`reports/v4.1/exemple/`).
 
 ### Modifié
 - Paquet Debian (étape 4) : `ffmpeg` et `libreoffice-writer` en `Suggests`.
 - Windows (étape 4) : `ffmpeg` est cherché aussi à côté d'`iphotor.exe`, dans `C:\ffmpeg\bin` et
   dans les dossiers de winget, Chocolatey et Scoop. Le message d'installation propose
   `winget install Gyan.FFmpeg`.
+
+### Corrigé
+- Export vidéo : la sortie d'erreur d'ffmpeg est refermée à la fin de la fabrication (fuite signalée
+  par les tests).
+
+### Limites connues
+- Mémoire d'ffmpeg en 1080p : pic d'environ 1,1 Go sur 16 fils (libx264), au-delà de l'objectif de
+  500 Mo ; iphotor lui-même reste à +368 Mo. Mesures dans le rapport final.
 
 ## [4.0.0] — 2026-12-25 — V4 « espaces photographiques »
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Suite complète des tests d'iphotor : ./tests/run_tests.sh
 # 1. compilation  2. tests unitaires (iphotorlib, cœur)  3. non-régression 1.x  4. parcours V2  5. 2.1
-# 6. page d'accueil (2.5)
+# 6. page d'accueil (2.5)  7. espaces V4  8. export vidéo (4.1)
 # Les tests d'interface nécessitent un affichage (ils sont ignorés sinon).
 set -e
 cd "$(dirname "$0")/.."
@@ -16,6 +16,7 @@ python3 -m unittest discover -s tests -p "test_v4.py" 2>&1 | grep -E "^(Ran|OK|F
 python3 -m unittest discover -s tests -p "test_carnets.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : carnets de voyages, documents
 python3 -m unittest discover -s tests -p "test_catalogues.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : catalogues, mise en page
 python3 -m unittest discover -s tests -p "test_visuel.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : recherche visuelle locale
+python3 -m unittest discover -s tests -p "test_video.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"   # 4.1 : export vidéo
 echo "== Bibliothèques Photos 5 à 10"
 python3 -m unittest discover -s tests -p "test_photos_versions.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"
 echo "== Non-régression (interface 1.x)"
@@ -28,6 +29,8 @@ echo "== Page d'accueil (2.5)"
 python3 tests/test_accueil.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^Ran|^OK|FAILED"
 echo "== Espaces V4 (collections, EXIF, carnets, carte par journées, catalogues, recherche visuelle)"
 python3 tests/test_gui_v4.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^Ran|^OK|FAILED"
+echo "== Export vidéo (4.1)"
+python3 tests/test_gui_video.py 2>&1 | grep -E "ÉCHEC|RÉSULTAT|^Ran|^OK$|FAILED"
 echo "== Fermetures (V4, A19)"
 python3 tests/fermeture_gui.py 3 2>&1 | grep -E "ÉCHEC|RÉSULTAT"
 echo "== Cohérence de l'index (démo)"
