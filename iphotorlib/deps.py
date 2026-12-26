@@ -52,6 +52,26 @@ def _visual() -> list[Dep]:
                 "pip : onnxruntime" if osutil.IS_WINDOWS else "python3-onnxruntime")]
 
 
+def _programs() -> list[Dep]:
+    """Programmes externes facultatifs : LibreOffice (V4, PDF des carnets et catalogues) et ffmpeg (4.1, vidéo)."""
+    out = []
+    try:
+        from .documents import pdf
+        p = pdf.find_soffice()
+    except Exception:
+        p = None
+    out.append(Dep("LibreOffice", "export PDF des carnets et des catalogues", p is not None, p or "absent", False,
+                   "libreoffice.org (Program Files\\LibreOffice)" if osutil.IS_WINDOWS else "libreoffice-writer"))
+    try:
+        from . import video
+        p = video.find_ffmpeg()
+    except Exception:
+        p = None
+    out.append(Dep("ffmpeg", "vidéo d'un itinéraire ou d'un carnet (MP4)", p is not None, p or "absent", False,
+                   "winget install Gyan.FFmpeg (ou ffmpeg.org)" if osutil.IS_WINDOWS else "ffmpeg"))
+    return out
+
+
 def check() -> list[Dep]:
     out = []
     ok, v = _module("tkinter")
@@ -61,7 +81,7 @@ def check() -> list[Dep]:
     ok, v = _module("PIL.ImageTk")
     out.append(Dep("Pillow ImageTk", "affichage des images", ok, v, True, "python3-pil.imagetk"))
     if osutil.IS_WINDOWS:
-        return out + _windows_extras() + _visual()
+        return out + _windows_extras() + _programs() + _visual()
     heif_gdk = False
     try:
         import gi
@@ -84,7 +104,7 @@ def check() -> list[Dep]:
                             ("xdg-open", "ouvrir un fichier, un dossier, OpenStreetMap", "xdg-utils")):
         p = shutil.which(tool)
         out.append(Dep(tool, role, p is not None, p or "absent", False, pkg))
-    return out + _visual()
+    return out + _programs() + _visual()
 
 
 def _windows_extras() -> list[Dep]:

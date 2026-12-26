@@ -585,7 +585,12 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > reste). Boutons « − / niveau / + » dans la barre (le niveau bascule ajusté ↔ 100 %), vue
 > d'ensemble cliquable en bas à droite quand la photo est zoomée ; le zoom en pleine résolution
 > (molette, double-clic, + − 0 1, glissé) existait déjà mais n'était pas visible. À citer dans
-> le CHANGELOG de la 4.1.0. L'auteur indexe ses 83 000 photos avec
+> le CHANGELOG de la 4.1.0 (fait à l'étape 4).
+> **Étape 4 faite le 26/12** (validée sur le paquet `v41etape4`) : `ffmpeg` et `libreoffice-writer` en `Suggests` du
+> paquet, recherche d'`ffmpeg` sous Windows (winget, Chocolatey, Scoop, à côté d'`iphotor.exe`),
+> LibreOffice et ffmpeg dans *Aide › Diagnostic*, README, guide et CHANGELOG (section 4.1.0 non
+> publiée) ; `reports/v4.1/ETAPE_4_PAQUET_DOCUMENTATION.md`. Prochaine : étape 5 (tests, mesures,
+> vidéo d'exemple réelle, version 4.1.0). L'auteur indexe ses 83 000 photos avec
 > DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
 > approximative ») : ses retours éventuels passent avant toute autre évolution.
 
@@ -619,7 +624,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
 | 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
-| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 à 3 faites (`c244d21`, `fc89192`, étape 3 et zoom de la visionneuse commités le 26/12) ; étape 4 en cours ; étape 5 sur accord | **`reports/v4.1/`** |
+| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 à 4 commitées (`c244d21`, `fc89192`, `7e411c3`, étape 4 le 26/12) ; étape 5 en cours | **`reports/v4.1/`** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 

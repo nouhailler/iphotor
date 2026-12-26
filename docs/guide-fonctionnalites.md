@@ -274,6 +274,57 @@ des tuiles **déjà en cache** : rien n'est téléchargé pendant l'export. Une 
 dans la carte d'iphotor apparaît en fond uni, avec une note dans le carnet. L'attribution
 « © les contributeurs d'OpenStreetMap » figure sur les cartes et dans le pied du carnet.
 
+### Vidéo d'un itinéraire ou d'un carnet (4.1)
+
+Une vidéo MP4 du voyage, fabriquée sur l'ordinateur. Elle demande le programme `ffmpeg`
+(`sudo apt install ffmpeg` sous Debian, `winget install Gyan.FFmpeg` sous Windows). Sans lui, la
+commande reste visible et explique comment l'installer.
+
+**Deux entrées, un même dialogue :**
+
+| Depuis | Commande | Ce que reprend la vidéo |
+|---|---|---|
+| La carte | itinéraire affiché › *Créer la vidéo…* | les journées montrées (ou une seule), la plage horaire, les arrêts ; en option, les photos sans coordonnées prises ces jours-là |
+| Un carnet de voyage | *Exporter… › Vidéo (MP4)…* | l'ordre du carnet, son nom, les titres et textes des journées, les légendes ; les photos écartées restent absentes |
+
+**Contenu de la vidéo :**
+1. le titre, la période et une photo en fond ;
+2. la carte du voyage, avec le tracé de chaque journée ;
+3. pour chaque journée :
+   - un intertitre : « Jour 3 », la date, les villes et la distance ; avec un carnet, le titre et le texte du jour, avec le temps de les lire ;
+   - la carte du jour, qui avance d'arrêt en arrêt ;
+   - les photos de chaque arrêt ;
+4. une image de fin, avec l'attribution OpenStreetMap.
+
+Chaque photo porte un bandeau discret : date, heure, lieu (si les noms de lieux sont installés) et
+légende du carnet. Les vidéos de la photothèque sont représentées par une image tirée du fichier.
+
+**Réglages** (mémorisés) :
+- contenu : carte et photos, ou diaporama seul ;
+- taille : 1080p ou 720p ; 25 ou 30 images par seconde ;
+- durée par photo : 2 à 8 s ; fondu : 0 à 1 s ;
+- photos par arrêt : toutes, ou au plus N ;
+- zoom lent et bandeau ;
+- musique : un fichier audio de votre choix, répété s'il est trop court, avec un fondu à la fin.
+  Vous restez responsable des droits sur cette musique.
+
+Le dialogue affiche la durée estimée et le nombre de tuiles de carte absentes du cache. Une zone
+jamais affichée dans la carte apparaît en fond uni ; zoomer une fois sur chaque journée dans la
+carte l'ajoute au cache.
+
+**Choix des photos.** *Choisir les photos…* montre toutes les photos dans l'ordre exact de la vidéo,
+groupées par journée. Chacune a une case cochée en dessous : décochez celles qui ne doivent pas y
+figurer. Un clic sur la vignette fait de même. *Retour* garde vos choix ; *Continuer…* demande où
+enregistrer le fichier.
+
+**Fabrication.** Elle se fait en arrière-plan, avec la progression et le temps restant. *Annuler*
+ne laisse aucun fichier. Le bilan donne la durée, la taille, les photos illisibles et les tuiles
+absentes, avec *Ouvrir la vidéo* et *Ouvrir le dossier*. Quitter iphotor pendant une fabrication
+demande une confirmation.
+
+La vidéo est un **nouveau fichier**, dans le dossier que vous choisissez : les photos ne sont ni
+copiées ni modifiées, et rien n'est envoyé ni téléchargé.
+
 ### Catalogues (V4)
 
 *Outils › Catalogues…*, ou *Catalogues* dans le groupe PUBLICATION du panneau latéral. Un catalogue
@@ -619,7 +670,7 @@ emplacement. Clic droit : *Ouvrir son dossier*.
 
 Les historiques ne lisent que les fichiers d'iphotor ; ils ne relisent aucune bibliothèque.
 
-## 20. Visionneuse (2.7, 2.8, 2.15, V3)
+## 20. Visionneuse (2.7, 2.8, 2.15, V3, 4.1)
 
 | Fonction | Où / comment |
 |---|---|
@@ -630,6 +681,7 @@ Les historiques ne lisent que les fichiers d'iphotor ; ils ne relisent aucune bi
 | **Vidéos** (2.8) | Bouton ▶ ou <kbd>Entrée</kbd> : lecture avec VLC s'il est installé, sinon le lecteur par défaut ; le fichier est seulement lu |
 | **Photo introuvable** (2.7) | Vignette conservée et dernier emplacement connu |
 | **Photos proches** (2.11) | <kbd>M</kbd> |
+| **Zoom** (2.1, visible depuis la 4.1) | Boutons − / niveau / + de la barre ; le niveau bascule entre « Ajusté » et 100 %. Aussi : molette, double-clic, <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> <kbd>1</kbd>. Faites glisser la photo pour vous déplacer ; la photo est chargée en pleine résolution. Quand elle est zoomée, une vue d'ensemble en bas à droite montre la partie affichée ; un clic dedans y déplace la vue |
 
 ## 21. Nuages de mots-clés et de commentaires (2.9)
 

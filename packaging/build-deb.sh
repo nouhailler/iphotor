@@ -55,7 +55,7 @@ Priority: optional
 Architecture: all
 Depends: python3 (>= 3.10), python3-tk, python3-pil, python3-pil.imagetk
 Recommends: xdg-utils, python3-gi, gir1.2-gdkpixbuf-2.0, gir1.2-gtk-3.0, heif-gdk-pixbuf, fonts-inter
-Suggests: wl-clipboard, xclip, libimage-exiftool-perl, python3-pillow-heif, python3-numpy, python3-onnxruntime
+Suggests: ffmpeg, libreoffice-writer, wl-clipboard, xclip, libimage-exiftool-perl, python3-pillow-heif, python3-numpy, python3-onnxruntime
 Installed-Size: $SIZE
 Maintainer: Mainteneurs d'iphotor <iphotor@users.noreply.github.com>
 Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
@@ -85,6 +85,10 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  Version 4 : collections intelligentes à groupes ET / OU,
  explorateur EXIF, carnets de voyages et catalogues exportés en HTML, ODT,
  Word et PDF, recherche visuelle locale facultative (aucune photo envoyée).
+ .
+ Version 4.1 : vidéo MP4 d'un itinéraire ou d'un carnet de voyage (carte,
+ journées, photos, légendes ; ffmpeg facultatif), zoom visible dans la
+ visionneuse.
  .
  Logiciel libre sous licence MIT.
  .

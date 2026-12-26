@@ -18,11 +18,13 @@ Cahier des charges : reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md (validé le
 from __future__ import annotations
 
 import collections
+import glob
 import io
 import math
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -60,8 +62,9 @@ MUTED = (168, 175, 186)
 DAY_COLORS = cartefixe.DAY_COLORS
 
 INSTALL_HINT_LINUX = "Installez le paquet ffmpeg : sudo apt install ffmpeg"
-INSTALL_HINT_WINDOWS = ("Installez ffmpeg (site officiel : https://ffmpeg.org) et ajoutez son dossier « bin » "
-                        "au PATH, ou placez-le dans « Program Files\\ffmpeg ».")
+INSTALL_HINT_WINDOWS = ("Installez ffmpeg, par exemple dans un terminal : winget install Gyan.FFmpeg "
+                        "(site officiel : https://ffmpeg.org). Ou placez ffmpeg.exe dans « Program Files\\ffmpeg\\bin » "
+                        "ou à côté d'iphotor.exe. Relancez ensuite iphotor.")
 
 _NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}     # pas de fenêtre de console sous Windows
 
@@ -70,18 +73,43 @@ def install_hint() -> str:
     return INSTALL_HINT_WINDOWS if os.name == "nt" else INSTALL_HINT_LINUX
 
 
+def _windows_candidates(env: dict, app_dir: str) -> list:
+    """Emplacements habituels d'ffmpeg.exe sous Windows (installé à la main, par winget, Chocolatey ou Scoop, ou
+    posé à côté d'iphotor), dans l'ordre où ils sont essayés. Rien n'est téléchargé."""
+    out = []
+    if app_dir:
+        out += [os.path.join(app_dir, "ffmpeg.exe"), os.path.join(app_dir, "ffmpeg", "bin", "ffmpeg.exe")]
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "LOCALAPPDATA"):
+        base = env.get(var)
+        if base:
+            out += [os.path.join(base, "ffmpeg", "bin", "ffmpeg.exe"), os.path.join(base, "ffmpeg", "ffmpeg.exe")]
+    local = env.get("LOCALAPPDATA")
+    if local:
+        out.append(os.path.join(local, "Microsoft", "WinGet", "Links", "ffmpeg.exe"))
+        # winget install Gyan.FFmpeg : …\WinGet\Packages\Gyan.FFmpeg_…\ffmpeg-7.1-full_build\bin\ffmpeg.exe
+        out += sorted(glob.glob(os.path.join(local, "Microsoft", "WinGet", "Packages", "*FFmpeg*", "*", "bin",
+                                             "ffmpeg.exe")), reverse=True)
+    pdata = env.get("ProgramData") or env.get("ALLUSERSPROFILE")
+    if pdata:
+        out.append(os.path.join(pdata, "chocolatey", "bin", "ffmpeg.exe"))
+    home = env.get("USERPROFILE")
+    if home:
+        out.append(os.path.join(home, "scoop", "shims", "ffmpeg.exe"))
+    drive = env.get("SystemDrive", "C:")
+    out.append(os.path.join(drive + os.sep, "ffmpeg", "bin", "ffmpeg.exe"))
+    return out
+
+
 def find_ffmpeg() -> Optional[str]:
-    """ffmpeg du PATH ; sous Windows aussi « Program Files\\ffmpeg\\bin »."""
+    """ffmpeg du PATH ; sous Windows aussi les emplacements habituels (_windows_candidates)."""
     p = shutil.which("ffmpeg")
     if p:
         return p
     if os.name == "nt":
-        for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
-            base = os.environ.get(env)
-            if base:
-                c = os.path.join(base, "ffmpeg", "bin", "ffmpeg.exe")
-                if os.path.isfile(c):
-                    return c
+        app_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else sys.argv[0]))
+        for c in _windows_candidates(dict(os.environ), app_dir):
+            if os.path.isfile(c):
+                return c
     return None
 
 

@@ -41,6 +41,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   et PDF, toujours dans de nouveaux fichiers.
 - 🖼 **Recherche visuelle locale** *(V4)* : retrouver les photos qui se ressemblent, sans
   rien envoyer.
+- 🎬 **Vidéo d'un voyage** *(4.1, en développement)* : un itinéraire ou un carnet de voyage en
+  vidéo MP4 (carte, journées, photos, légendes), avec `ffmpeg`.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
@@ -74,6 +76,30 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 <a id="nouveautes"></a>
 
 ## ✨ Nouveautés
+
+<a id="v41"></a>
+
+### 🎬 Version 4.1 — vidéo d'un voyage (en développement, non publiée)
+
+> [!NOTE]
+> Développée étape par étape d'après
+> [reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md](reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md).
+> Les étapes 1 à 4 ont été essayées par l'auteur sur des paquets d'essai. La 4.1.0 n'est pas encore
+> publiée.
+
+| | Nouveauté | Où | État |
+|---|---|---|---|
+| 🎬 | **Vidéo d'un itinéraire** : titre, carte du voyage, puis pour chaque journée un intertitre, la carte du jour qui avance d'arrêt en arrêt et les photos (zoom lent, bandeau date, heure, lieu) | carte, itinéraire affiché › *Créer la vidéo…* | ✅ étape 2 |
+| 🧳 | **Vidéo d'un carnet** : ordre du carnet, titres et textes des journées, légendes ; photos écartées absentes | carnet › *Exporter… › Vidéo (MP4)…* | ✅ étape 3 |
+| ☑ | **Choix des photos** avant la fabrication : toutes les photos dans l'ordre de la vidéo, une case à décocher sous chacune | *Choisir les photos…* | ✅ étape 2 |
+| 🎵 | Diaporama seul (sans carte), musique facultative (répétée si elle est trop courte), 1080p ou 720p | dialogue de la vidéo | ✅ étape 3 |
+| 🔍 | **Zoom visible dans la visionneuse** : boutons − / niveau / +, vue d'ensemble de la photo zoomée | barre de la visionneuse | ✅ étape 3 |
+
+> [!IMPORTANT]
+> La vidéo est un **nouveau fichier** MP4, à l'endroit que vous choisissez. Les photos ne sont ni
+> copiées ni modifiées. La carte n'utilise que les tuiles **déjà en cache** : rien n'est téléchargé.
+> `ffmpeg` est nécessaire : `sudo apt install ffmpeg` (Debian) ou `winget install Gyan.FFmpeg`
+> (Windows). Sans lui, iphotor explique comment l'installer.
 
 <a id="v4"></a>
 
@@ -300,9 +326,10 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 | `libimage-exiftool-perl` | *facultatif* : informations EXIF des fichiers HEIC |
 | `python3-pillow-heif` | *facultatif* : HEIC via Pillow (affichage et EXIF) |
 | `rawpy` (pip) | *facultatif* : développement des RAW sans aperçu intégré |
-| `libreoffice` | *facultatif* (V4) : export PDF des carnets et des catalogues (conversion de l'ODT) |
+| `libreoffice-writer` | *facultatif* (V4) : export PDF des carnets et des catalogues (conversion de l'ODT) |
 | `python3-numpy` | *facultatif* (V4) : recherche visuelle plus rapide ; nécessaire à DINOv2 |
 | `python3-onnxruntime` | *facultatif* (V4) : modèle DINOv2 de la recherche visuelle (Meta, Apache 2.0, 24 Mo téléchargés à la demande) |
+| `ffmpeg` | *facultatif* (4.1) : vidéo MP4 d'un itinéraire ou d'un carnet (appelé comme programme externe) |
 
 > [!TIP]
 > *Aide › Diagnostic* (ou `iphotor --diagnostic`) indique les modules facultatifs présents.
@@ -340,12 +367,14 @@ Pour reconstruire le paquet depuis les sources : `./packaging/build-deb.sh` (ré
 |---|---|
 | 🖼 Photos HEIC (iPhone) | `sudo apt install python3-gi gir1.2-gdkpixbuf-2.0 heif-gdk-pixbuf` (installés avec le paquet, recommandés) |
 | 📄 Export **PDF** des carnets et catalogues (V4) | `sudo apt install libreoffice-writer` |
+| 🎬 **Vidéo** d'un itinéraire ou d'un carnet (4.1) | `sudo apt install ffmpeg` |
 | 🔍 Recherche visuelle **DINOv2** (V4) | `sudo apt install python3-onnxruntime python3-numpy`, puis dans iphotor : *Outils › Recherche visuelle…* › *Télécharger le modèle (24 Mo)…* |
 | ▶ Lecture des vidéos | `sudo apt install vlc` (sinon le lecteur par défaut) |
 | 🏷 EXIF des fichiers HEIC | `sudo apt install libimage-exiftool-perl` |
 
-Sans ces modules, iphotor fonctionne : l'entrée PDF est grisée et la recherche visuelle propose
-l'empreinte intégrée. *Aide › Diagnostic* indique ce qui est présent.
+Le paquet iphotor les cite en `Suggests` (LibreOffice et ffmpeg depuis la 4.1). Sans ces modules,
+iphotor fonctionne : l'entrée PDF est grisée, la vidéo explique comment installer ffmpeg et la
+recherche visuelle propose l'empreinte intégrée. *Aide › Diagnostic* indique ce qui est présent.
 
 #### Option B : script seul
 
@@ -382,7 +411,8 @@ modules facultatifs sont les mêmes que ci-dessus.
 > ```
 >
 > Facultatif : `py -m pip install numpy onnxruntime` pour la recherche visuelle DINOv2,
-> `pillow-heif` pour les HEIC ; LibreOffice installé dans `Program Files` pour l'export PDF.
+> `pillow-heif` pour les HEIC ; LibreOffice installé dans `Program Files` pour l'export PDF ;
+> `ffmpeg` pour la vidéo (4.1) : `winget install Gyan.FFmpeg`.
 
 Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip` depuis la
 [page des releases](../../releases), décompressez-le, puis double-cliquez sur
@@ -405,6 +435,9 @@ Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip
   Tcl/Tk, Pillow et ses bibliothèques, PyInstaller, ressources utilisées à la demande).
 - 🔍 L'archive n'embarque ni numpy ni onnxruntime : la recherche visuelle y propose l'empreinte
   intégrée seulement. LibreOffice, s'il est installé, sert à l'export PDF.
+- 🎬 L'archive n'embarque pas `ffmpeg` (4.1). iphotor le cherche dans le `PATH`, à côté
+  d'`iphotor.exe`, dans `Program Files\ffmpeg\bin`, `C:\ffmpeg\bin` et dans les dossiers de winget,
+  Chocolatey et Scoop. Cette recherche n'a pas encore été essayée sous Windows.
 
 <a id="lancement"></a>
 
@@ -974,6 +1007,11 @@ python3 video/capture/capturer.py
 | 🧪 Suite de tests | ✅ toutes les suites réussies le 25/12 sous Debian 13, nouvelle suite `test_gui_v4` ; ⚠ tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est pas jointe à la release 4.0.0 |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
+| 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
+| 🗺 4.1 étape 2 : « Créer la vidéo… » depuis la carte, choix des photos | ✅ validée par l'auteur (paquets `v41etape2`, `v41etape2b`) |
+| 🧳 4.1 étape 3 : vidéo d'un carnet, textes et légendes ; zoom de la visionneuse | ✅ validée par l'auteur (paquet `v41etape3`) |
+| 📦 4.1 étape 4 : paquet Debian (`Suggests`), ffmpeg sous Windows, documentation | ✅ validée par l'auteur (paquet `v41etape4`) |
+| 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ⏳ à faire |
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).

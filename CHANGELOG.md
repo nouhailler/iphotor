@@ -4,6 +4,35 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [4.1.0] — non publiée — vidéo d'un voyage
+
+En développement d'après `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (validé le 25/12/2026),
+en 5 étapes validées une à une avec des paquets d'essai `4.0.0+v41etapeN`. Aucune écriture dans les
+sources, rien de téléchargé ni d'envoyé.
+
+### Ajouté
+- **Vidéo d'un itinéraire** (étapes 1 et 2) : *Créer la vidéo…* dans la barre de l'itinéraire de la
+  carte. Titre, carte du voyage, intertitres des journées, carte du jour qui avance d'arrêt en arrêt,
+  photos avec zoom lent et bandeau (date, heure, lieu), image de fin avec l'attribution
+  OpenStreetMap. MP4 H.264 en 1080p ou 720p, fabriqué par `ffmpeg` à partir d'images composées par
+  Pillow (`iphotorlib/video.py`). Cartes faites des seules tuiles en cache.
+- **Choix des photos** (étape 2) : page « Photos de la vidéo », dans l'ordre de la vidéo, une case
+  cochée sous chaque photo.
+- Fabrication en arrière-plan avec progression, temps restant et *Annuler* (aucun fichier laissé) ;
+  bilan avec *Ouvrir la vidéo* ; confirmation en quittant iphotor pendant une fabrication.
+- **Vidéo d'un carnet de voyage** (étape 3) : *Exporter… › Vidéo (MP4)…* ; ordre du carnet, titres
+  et textes des journées dans les intertitres, légendes, photos écartées absentes.
+- Mode « Diaporama seul » et musique facultative (répétée, fondu final).
+- **Zoom visible dans la visionneuse** (demande de l'auteur) : boutons − / niveau / + et vue
+  d'ensemble cliquable de la photo zoomée ; *Ouvrir avec l'application par défaut* reste.
+- *Aide › Diagnostic* : LibreOffice et ffmpeg.
+
+### Modifié
+- Paquet Debian (étape 4) : `ffmpeg` et `libreoffice-writer` en `Suggests`.
+- Windows (étape 4) : `ffmpeg` est cherché aussi à côté d'`iphotor.exe`, dans `C:\ffmpeg\bin` et
+  dans les dossiers de winget, Chocolatey et Scoop. Le message d'installation propose
+  `winget install Gyan.FFmpeg`.
+
 ## [4.0.0] — 2026-12-25 — V4 « espaces photographiques »
 
 Développement de la V4 demandé par l'auteur le 24/12/2026 (cahier des charges :
