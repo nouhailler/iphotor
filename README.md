@@ -88,7 +88,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 > [!NOTE]
 > Demandes de l'auteur après ses essais de la 4.1.0, essayées sur les paquets d'essai
 > `4.1.0+v411essai1` et `4.1.0+v411essai2`. Toutes les suites de tests réussissent, avec une nouvelle
-> suite `test_parcours` et 6 tests de plus dans `test_video`.
+> suite `test_parcours` et 6 tests de plus dans `test_video`. **4.1.1 publiée le 26/12/2026** (paquet
+> Debian seul).
 
 | | Nouveauté | Où | État |
 |---|---|---|---|
@@ -433,7 +434,7 @@ modules facultatifs sont les mêmes que ci-dessus.
 ### 🪟 Windows 10 / 11
 
 > [!WARNING]
-> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.0.
+> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.1.
 > Depuis la V4, la CI fabrique l'exécutable et l'essaie automatiquement avec succès, mais il n'a pas
 > encore été essayé à la main sous Windows ; il ne sera joint à une release qu'après cet essai.
 > En attendant, la version Python fonctionne sous Windows :
@@ -1014,7 +1015,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 4.1.0 publié dans la [release v4.1.0](../../releases) ; 4.1.1 fabriqué le 26/12, pas encore publié dans une release |
+| 🐧 Paquet Debian | ✅ 4.1.1 publié dans la [release v4.1.1](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -1047,7 +1048,7 @@ python3 video/capture/capturer.py
 | 🧳 4.1 étape 3 : vidéo d'un carnet, textes et légendes ; zoom de la visionneuse | ✅ validée par l'auteur (paquet `v41etape3`) |
 | 📦 4.1 étape 4 : paquet Debian (`Suggests`), ffmpeg sous Windows, documentation | ✅ validée par l'auteur (paquet `v41etape4`) |
 | 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ✅ faite le 26/12 : [RAPPORT_FINAL.md](reports/v4.1/RAPPORT_FINAL.md) (8 critères sur 9 remplis, 1 en partie) ; ffmpeg limité à 8 fils ; **publiée le 26/12** |
-| 🧭 4.1.1 : parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF, vidéo affinée | ✅ essayée par l'auteur (paquets `v411essai1`, `v411essai2`), toutes les suites réussies ; version 4.1.1 et paquet fabriqués le 26/12 |
+| 🧭 4.1.1 : parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF, vidéo affinée | ✅ essayée par l'auteur (paquets `v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (paquet Debian seul) |
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).

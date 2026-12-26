@@ -80,7 +80,7 @@ essai) ont ajouté, dans l'ordre :
 - **4.1.0 (publiée le 26/12)** : vidéo MP4 d'un itinéraire ou d'un carnet de voyage (ffmpeg
   facultatif), page de choix des photos, zoom visible dans la visionneuse ; 5 étapes d'après
   `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (§ 8.11).
-- **4.1.1 (26/12, version et paquet fabriqués)** : vidéo affinée (zoom détaillé gardé, tuiles
+- **4.1.1 (publiée le 26/12)** : vidéo affinée (zoom détaillé gardé, tuiles
   agrandies, nombre exact de photos, parcours final, texte de présentation, option décochée), parcours
   GPX / KML / KMZ, journées sous chaque lieu de la carte, mini-carte du point GPS dans la fenêtre EXIF
   (§ 8.11).
@@ -124,7 +124,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 3.0.0 | 24/12/2026 | voir `git log` | V3 « Photo Library Studio » : thème sombre, écran principal, accueil en tableau de bord, visionneuse, Réglages, boîtes thémées (§ 8.9, `reports/v3/`) ; release GitHub avec le `.deb` |
 | 4.0.0 | 25/12/2026 | étapes `566cfda` à `25ccde2`, puis l'étape 7 | V4 « espaces photographiques » : collections intelligentes, explorateur EXIF, carnets de voyages, catalogues, recherche visuelle locale, licence MIT (§ 8.10, `reports/v4/`)  ; publiée le 25/12 (`.deb` seul, pas d'archive Windows) |
 | 4.1.0 | 26/12/2026 | `c244d21` à `739021d`, publication `9c8a540` | Vidéo d'un itinéraire ou d'un carnet (MP4, ffmpeg facultatif), choix des photos, zoom visible dans la visionneuse, encodeur limité à 8 fils (`reports/v4.1/`) ; étiquette `v4.1.0`, release avec le `.deb` seul (pas d'archive Windows) |
-| 4.1.1 | 26/12/2026 | `114f8cb`, puis le commit de la version | Vidéo affinée, parcours GPX / KML / KMZ, journées sous chaque lieu, mini-carte EXIF (§ 8.11) ; paquet `iphotor_4.1.1_all.deb` fabriqué ; étiquette et release **sur accord** |
+| 4.1.1 | 26/12/2026 | `114f8cb`, `855b12d`, puis la publication | Vidéo affinée, parcours GPX / KML / KMZ, journées sous chaque lieu, mini-carte EXIF (§ 8.11) ; étiquette `v4.1.1`, release avec le `.deb` seul (pas d'archive Windows) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -587,14 +587,12 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 26 décembre 2026 : 4.1.0 publiée, 4.1.1 prête)
+## 8. Reste à faire (état au 26 décembre 2026 : 4.1.1 publiée)
 
 > **Pour reprendre (26/12/2026)** :
-> - **4.1.1 prête** : `APP_VERSION = "4.1.1"`, CHANGELOG `## [4.1.1] — 2026-12-26`, README, guide, paquet
->   `dist/iphotor_4.1.1_all.deb` fabriqué et vérifié, commit poussé sur `main`. **Pas d'étiquette
->   `v4.1.1` ni de release GitHub** : à faire sur l'accord explicite de l'auteur (procédure au § 1,
->   « Cycle d'une demande », point 4 ; notes de release sur le modèle de la 4.1.0). Le README dit
->   encore « 4.1.0 publié dans la release » : à mettre à jour avec la release.
+> - **4.1.1 publiée le 26/12** à la demande de l'auteur : étiquette `v4.1.1`, release « Latest » avec
+>   `iphotor_4.1.1_all.deb` seul (pas d'archive Windows), vérifié après téléchargement. Rien n'est en
+>   cours : la suite (§ 8.11, « Ce qui reste à faire ») se fait sur demande.
 > - **4.1.0 publiée** le 26/12 : étiquette `v4.1.0` sur `9c8a540`, release « Latest » avec
 >   `iphotor_4.1.0_all.deb` seul (SHA-256 `0278ced9…6f48`, vérifié après téléchargement).
 > - **Tout le suivi de la 4.1 et de la 4.1.1, et ce qui reste à faire : § 8.11.** Tests : toutes les
@@ -637,7 +635,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
 | 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
 | 1 | **Export vidéo d'un itinéraire** | 4.1.0 | 5 étapes commitées (`c244d21` à `739021d`) ; **publiée le 26/12** (`.deb` seul) | § 8.11, `reports/v4.1/` |
-| 1 | **Vidéo affinée, parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF** | 4.1.1 | essayée par l'auteur (`v411essai1`, `v411essai2`), toutes les suites réussies, version et paquet fabriqués ; **étiquette et release sur accord** | § 8.11 |
+| 1 | **Vidéo affinée, parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF** | 4.1.1 | essayée par l'auteur (`v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (`.deb` seul) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 (parcours, journées sous les lieux, mini-carte) | 4.1.1 | essai scripté seulement | § 8.11 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
@@ -1578,7 +1576,7 @@ validé le 25/12 (« Oui, toutes »), 5 étapes :
 | 5 | `test_video.py`, `test_gui_video.py`, `mesure_video.py`, vidéo d'exemple `reports/v4.1/exemple/`, `RAPPORT_FINAL.md` (8 critères sur 9, HiDPI en partie) | `739021d` | — |
 | Publication | libx264 limité à 8 fils (décision de l'auteur : pic mémoire d'ffmpeg 1 150 → 742 Mo, 92,1 → 93,5 s pour 3 min de 1080p) ; étiquette `v4.1.0`, release | `9c8a540` | paquet `4.1.0` |
 
-**4.1.1 (version et paquet fabriqués le 26/12/2026)** — demandes de l'auteur après ses essais de la 4.1.0 :
+**4.1.1 (publiée le 26/12/2026)** — demandes de l'auteur après ses essais de la 4.1.0 :
 
 | Demande | Réalisation | Où dans le code |
 |---|---|---|
@@ -1613,9 +1611,7 @@ le 26/12** (résultats au § 8.11, « Résultats des tests »).
 
 #### Ce qui reste à faire (dans l'ordre conseillé)
 
-1. **Publier la 4.1.1** sur accord : `git tag -a v4.1.1`, pousser l'étiquette, `gh release create
-   v4.1.1 dist/iphotor_4.1.1_all.deb` (notes : nouveautés, installation, problèmes connus, SHA-256) ;
-   README (ligne « Paquet Debian » du § 13) et ce fichier.
+1. ~~Publier la 4.1.1~~ : fait le 26/12 (étiquette `v4.1.1`, release avec le `.deb` seul).
 2. **Suites d'interface des nouveautés 4.1.1** : ajouter à `test_gui_video.py` (ou une nouvelle suite)
    l'export du parcours depuis la carte, les journées sous un lieu (noms de lieux simulés ou petit
    dictionnaire GeoNames de test), la fenêtre EXIF avec sa mini-carte, le parcours final et le nombre
