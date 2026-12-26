@@ -1,6 +1,7 @@
 """Tests sans interface de l'export vidéo (4.1.0, étape 5) : plan et durées, composition des images, fichier MP4
 lu par ffprobe, arrêt sans fichier partiel, refus d'écrire dans une source, absence d'ffmpeg, aucune connexion
-réseau, lecture seule des photos.
+réseau, lecture seule des photos. 4.1.1 : nombre de photos annoncé, parcours final, texte de présentation, tuile
+absente remplacée par une tuile agrandie, mini-carte d'un point.
 python3 -m unittest discover -s tests -p test_video.py"""
 
 from __future__ import annotations
@@ -165,6 +166,33 @@ class Plan(TmpCase):
         with self.assertRaises(ValueError):
             video.make_plan([], {}, "Vide")
 
+    def test_titre_annonce_les_photos_retenues(self):
+        items = self.items()
+        p = self.plan(items, exclude={video.item_id(it) for it in items[:5]})   # restent 3 photos, le 4 juillet
+        title = p.segments[0].data
+        self.assertEqual(p.photos, 3)
+        self.assertTrue(title["stats"].startswith("1 jour · 3 photos"), title["stats"])
+        self.assertEqual(title["period"], "le 4 juillet 2010")
+        self.assertIn(video.item_id(title["cover"]), {video.item_id(it) for it in items[5:]})  # fond : une photo retenue
+        self.assertTrue(self.plan(items).segments[0].data["stats"].startswith("2 jours · 8 photos"))
+
+    def test_parcours_complet_a_la_fin(self):
+        p = self.plan()
+        kinds = [s.kind for s in p.segments]
+        self.assertEqual(kinds[-2:], ["route", "end"])
+        self.assertEqual(p.segments[-2].data["days"], p.segments[1].data["days"])  # tout le voyage
+        self.assertEqual(p.segments[-2].dur, video.ROUTE_S)
+        self.assertNotIn("route", [s.kind for s in self.plan(mode="diaporama").segments])
+
+    def test_texte_de_presentation_du_carnet(self):
+        intro = "Trois jours entre Annecy et Genève, à pied et en bateau."
+        p = video.make_plan(video.build_days(self.items()), {"size": "720p"}, "Carnet", intro=intro)
+        self.assertEqual(p.segments[0].data["intro"], intro)
+        self.assertAlmostEqual(p.segments[0].dur, video.TITLE_S + len(intro.split()) * video.TEXT_S_PER_WORD)
+        long = video.make_plan(video.build_days(self.items()), {"size": "720p"}, "Carnet", intro="mot " * 200)
+        self.assertAlmostEqual(long.segments[0].dur, video.TITLE_S + video.TEXT_MAX_S)
+        self.assertEqual(self.plan().segments[0].dur, video.TITLE_S)              # sans texte : inchangé
+
     def test_encodeur_limite_a_8_fils(self):
         cmd = video._ffmpeg_cmd("ffmpeg", self.plan(self.items(1), mode="diaporama"), "x.mp4")
         i = cmd.index("-threads")
@@ -221,6 +249,56 @@ class Composition(TmpCase):
         self.assertGreater(sum(f1.getpixel(corner)), 690)          # cartouche clair de l'attribution
         self.assertNotEqual(f0.getpixel(corner), f1.getpixel(corner))
         self.assertNotEqual(e0.tobytes(), e1.tobytes())            # image de fin : ligne d'attribution ajoutée
+
+    def test_parcours_final_sans_points_d_arret(self):
+        p = self.plan()
+        r = video.Renderer(p, "")
+        try:
+            ov = r.segment_frame(1, video.OVERVIEW_S)         # vue d'ensemble achevée : points des journées (bord blanc)
+            route = r.segment_frame(len(p.segments) - 2, 1.0)
+        finally:
+            r.close()
+        white = (255, 255, 255)
+        self.assertGreater(ov.getcolors(1 << 20).__len__(), 1)
+        self.assertIn(white, {c for _n, c in ov.getcolors(1 << 20)})
+        self.assertNotIn(white, {c for _n, c in route.getcolors(1 << 20)})   # tracé seul
+        self.assertIn(cartefixe.DAY_COLORS[0], ["#%02X%02X%02X" % c for _n, c in route.getcolors(1 << 20)])
+
+    def test_tuile_absente_remplacee_par_une_tuile_agrandie(self):
+        p = self.plan()
+        pts = p.map_days()[0][1]
+        big = (int(1280 * video.MAP_K), int(720 * video.MAP_K))
+        z, x0, y0 = cartefixe.view(pts, big, video.MAP_K)
+        tile_dir = os.path.join(self.tmp, "tuiles")
+        z2, x2, y2 = cartefixe.view(pts, big, video.MAP_K, z - 2)   # le cache n'a que le niveau z − 2
+        for _x, _y, path in cartefixe._tiles(tile_dir, z - 2, x2, y2, *big):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            Image.new("RGB", (tiles.TILE_SIZE, tiles.TILE_SIZE), (150, 200, 150)).save(path)
+        plain = cartefixe.render([pts], tile_dir, big, scale=video.MAP_K, route=False)
+        self.assertEqual(plain["tiles"], 0)
+        up = cartefixe.render([pts], tile_dir, big, scale=video.MAP_K, route=False, upscale=True)
+        self.assertEqual(up["zoom"], z)                            # le zoom détaillé est gardé
+        self.assertEqual(up["missing"], 0)
+        self.assertEqual(up["upscaled"], up["tiles"])
+        self.assertEqual(cartefixe.coverage([pts], tile_dir, big, video.MAP_K, upscale=True)[1], 0)
+        self.assertEqual(up["image"].getpixel((big[0] // 2, big[1] // 2))[:3] != cartefixe.BG, True)
+
+    def test_mini_carte_d_un_point(self):
+        lat, lon = SPOTS[0]
+        tile_dir = os.path.join(self.tmp, "tuiles")
+        empty = cartefixe.point_map(lat, lon, tile_dir, (320, 200))
+        self.assertEqual((empty["tiles"], empty["image"].size), (0, (320, 200)))
+        for z in (13, 7):                                          # niveau local (agrandi en 16) et encart régional
+            x, y = tiles.to_world(lat, lon, z)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    path = os.path.join(tile_dir, str(z), str(int(x // 256) + dx), f"{int(y // 256) + dy}.png")
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    Image.new("RGB", (256, 256), (150, 200, 150)).save(path)
+        m = cartefixe.point_map(lat, lon, tile_dir, (320, 200))
+        self.assertEqual(m["zoom"], 16)
+        self.assertGreater(m["tiles"], 0)
+        self.assertEqual(m["image"].getpixel((160, 100))[:3], (54, 114, 207))   # repère au centre
 
     def test_photo_illisible(self):
         items = self.items(2)

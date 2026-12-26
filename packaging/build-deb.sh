@@ -89,6 +89,8 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  Version 4.1 : vidéo MP4 d'un itinéraire ou d'un carnet de voyage (carte,
  journées, photos, légendes ; ffmpeg facultatif), zoom visible dans la
  visionneuse.
+ Version 4.1.1 : parcours en GPX, KML ou KMZ, journées sous chaque lieu de
+ la carte, mini-carte du point GPS dans la fenêtre EXIF, vidéo affinée.
  .
  Logiciel libre sous licence MIT.
  .

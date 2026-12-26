@@ -48,6 +48,7 @@ DEFAULTS = {"mode": "carte", "size": "1080p", "fps": 25, "photo_s": 3.0, "fade_s
 MODES = ("carte", "diaporama")
 
 TITLE_S, OVERVIEW_S, OVERVIEW_DRAW_S, DAYTITLE_S, END_S = 4.0, 5.0, 3.5, 2.5, 3.0
+ROUTE_S = 4.0               # 4.1.1 : parcours complet, sans les arrêts, avant l'image de fin
 DAYMAP_S, LEG_S, HOLD_S = 2.0, 1.2, 0.4
 KB_ZOOM = 0.08              # zoom lent : au plus 8 %
 MAP_K = 1.6                 # carte du jour composée 1,6 fois plus grande que la vidéo (la caméra s'y déplace)
@@ -380,11 +381,10 @@ def _cam_scale(a: tuple, b: tuple, size: tuple) -> float:
 
 def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
               place_name: Optional[Callable] = None, exclude: Optional[Iterable] = None,
-              tile_dir: str = "", intro: str = "") -> Plan:
+              intro: str = "") -> Plan:
     """Plan de la vidéo. days : journées de voyage.build_days ; place_name(lat, lon) → nom de lieu (facultatif) ;
-    exclude : identifiants (item_id) des photos décochées par l'utilisateur ; tile_dir : cache des tuiles, pour
-    limiter le zoom des cartes aux niveaux qu'il contient (4.1.1, cartefixe.cached_zoom) ; intro : texte de
-    présentation d'un carnet, sur l'image de titre (4.1.1). Lève ValueError s'il n'y a aucune photo."""
+    exclude : identifiants (item_id) des photos décochées par l'utilisateur ; intro : texte de présentation d'un
+    carnet, sur l'image de titre (4.1.1). Lève ValueError s'il n'y a aucune photo."""
     excl = frozenset(exclude or ())
     o = normalize(opts)
     size = SIZES[o["size"]]
@@ -405,7 +405,7 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
     if with_map and map_days:
         ov = [p for _i, p in map_days]
         segs.append(Segment("overview", OVERVIEW_S, f, {
-            "days": map_days, "zoom": cartefixe.cached_zoom(ov, tile_dir, size, size[0] / 1280)}))
+            "days": map_days, "zoom": cartefixe.view([p for d in ov for p in d], size, size[0] / 1280)[0]}))
     big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
     scale = size[0] / 1280 * MAP_K
     for di, d in enumerate(days):
@@ -422,7 +422,7 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
         pts = [(st["lat"], st["lon"]) for st in d.get("stops") or []]
         use_map = with_map and bool(pts)
         if use_map:
-            z, x0, y0 = cartefixe.view(pts, big, scale, cartefixe.cached_zoom([pts], tile_dir, big, scale))
+            z, x0, y0 = cartefixe.view(pts, big, scale)
             px = [(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in pts]
         visited: list = []
         cam_s = MAP_K
@@ -450,6 +450,18 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
                 prev_kind = "photo"
     if not any(sg.kind == "photo" for sg in segs):
         raise ValueError("Aucune photo à mettre dans la vidéo.")
+    # 4.1.1 : l'image de titre annonce ce que la vidéo montre vraiment (photos décochées ou limitées par arrêt
+    # exclues) : nombre de photos, journées, période, distance ; la photo de fond en fait partie
+    shown = [sg.data["item"] for sg in segs if sg.kind == "photo"]
+    used = sorted({sg.data["day"] for sg in segs if sg.kind == "photo"})
+    s2 = voyage.summary([days[i] for i in used])
+    stats = [x for x in (f"{s2['days']} jour{'s' if s2['days'] > 1 else ''}" if s2["days"] else "",
+                         f"{len(shown)} photo{'s' if len(shown) > 1 else ''}", voyage.km_label(s2["km"])) if x]
+    segs[0].data.update(period=voyage.period_label(s2), stats=" · ".join(stats),
+                        cover=next((p for p in shown if not p.get("is_video")), None))
+    ov_seg = next((sg for sg in segs if sg.kind == "overview"), None)
+    if ov_seg is not None:
+        segs.append(Segment("route", ROUTE_S, f, dict(ov_seg.data)))
     segs.append(Segment("end", END_S, f, {}))
     return Plan(o, segs, title, days)
 
@@ -463,11 +475,11 @@ def coverage(plan: Plan, tile_dir: str) -> tuple[int, int]:
     ov = next((s for s in plan.segments if s.kind == "overview"), None)
     if ov is not None:
         u, m = cartefixe.coverage([p for _i, p in ov.data["days"]], tile_dir, size, size[0] / 1280,
-                                  ov.data.get("zoom"))
+                                  ov.data.get("zoom"), upscale=True)
         used, missing = used + u, missing + m
     big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
     for _i, pts, z in plan._map_days():
-        u, m = cartefixe.coverage([pts], tile_dir, big, size[0] / 1280 * MAP_K, z)
+        u, m = cartefixe.coverage([pts], tile_dir, big, size[0] / 1280 * MAP_K, z, upscale=True)
         used, missing = used + u, missing + m
     return used, missing
 
@@ -508,7 +520,7 @@ class Renderer:
         s = self.plan.segments[i]
         if s.kind in ("daymap", "leg"):
             return ("day", s.data["day"])
-        if s.kind == "overview":
+        if s.kind in ("overview", "route"):
             return ("overview",)
         return ("seg", i)
 
@@ -519,7 +531,7 @@ class Renderer:
             return self._prep_photo(s.data)
         if k in ("daymap", "leg"):
             return self._prep_map([s.data["pts"]], s.data["big"], self.u * MAP_K, s.data.get("zoom"))
-        if k == "overview":
+        if k in ("overview", "route"):
             return self._prep_map([p for _i, p in s.data["days"]], (self.W, self.H), self.u, s.data.get("zoom"))
         if k == "title":
             return self._card_title(s.data)
@@ -555,7 +567,7 @@ class Renderer:
 
     def _prep_map(self, days_pts: list, size: tuple, scale: float, zoom: Optional[int] = None):
         r = cartefixe.render(days_pts, self.tile_dir, size, muted=True, scale=scale, route=False, attribution=False,
-                             zoom=zoom)
+                             zoom=zoom, upscale=True)
         if r is None:
             return None
         with self._lock:
@@ -815,13 +827,14 @@ class Renderer:
             legs.append(("dot", pts[0], None, DAY_COLORS[di % len(DAY_COLORS)]))
             prev_end = pts[-1]
         total = sum(math.dist(a, b) for kind, a, b, _c in legs if kind != "dot") or 1.0
-        reach = total * _ease(t / OVERVIEW_DRAW_S)
+        final = s.kind == "route"                  # 4.1.1 : parcours complet d'emblée, sans les points des arrêts
+        reach = total if final else total * _ease(t / OVERVIEW_DRAW_S)
         lw = max(3, int(round(4 * self.u)))
         r = max(5, int(round(6 * self.u)))
         done = 0.0
         for kind, a, b, color in legs:
             if kind == "dot":
-                if done <= reach + 1e-6:
+                if not final and done <= reach + 1e-6:
                     draw.ellipse([a[0] - r, a[1] - r, a[0] + r, a[1] + r], fill=color, outline="white", width=2)
                 continue
             seg = math.dist(a, b)
@@ -833,7 +846,10 @@ class Renderer:
                 cartefixe._dashed(draw, a, end, (200, 205, 215, 200), max(1, lw // 2), int(10 * self.u))
             else:
                 draw.line([a, end], fill=color, width=lw)
-                if frac >= 1:
+                if final:
+                    rr = lw / 2                        # jointure arrondie, pas de point d'arrêt
+                    draw.ellipse([end[0] - rr, end[1] - rr, end[0] + rr, end[1] + rr], fill=color)
+                elif frac >= 1:
                     draw.ellipse([b[0] - r, b[1] - r, b[0] + r, b[1] + r], fill=color, outline="white", width=2)
             done += seg
         if res["tiles"]:
@@ -852,7 +868,7 @@ class Renderer:
             return self._compose_photo(res["img"], z, res["banner"])
         if s.kind in ("daymap", "leg"):
             return self._map_frame(s, res, t)
-        if s.kind == "overview":
+        if s.kind in ("overview", "route"):
             return self._overview_frame(s, res, t)
         return res["static"]
 
@@ -988,7 +1004,7 @@ def render_video(plan: Plan, dest: str, *, tile_dir: str = "", loader: Optional[
 
 def _label(plan: Plan, i: int) -> str:
     s = plan.segments[i]
-    names = {"title": "Titre", "overview": "Vue d'ensemble", "end": "Image de fin"}
+    names = {"title": "Titre", "overview": "Vue d'ensemble", "route": "Parcours complet", "end": "Image de fin"}
     if s.kind in names:
         return names[s.kind]
     d = plan.days[s.data["day"]]

@@ -4,7 +4,11 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [4.1.1] — 2026-12-26 — vidéo affinée, parcours GPX / KML / KMZ, mini-carte EXIF
+
+Demandes de l'auteur après ses essais de la 4.1.0, essayées sur les paquets `4.1.0+v411essai1` et
+`4.1.0+v411essai2`. Toujours en lecture seule : un export est un nouveau fichier à l'emplacement
+choisi, rien n'est téléchargé ni envoyé.
 
 ### Modifié
 - Vidéo : l'option « Ajouter les photos sans coordonnées prises ces jours-là » est décochée par
@@ -12,10 +16,35 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - Vidéo d'un carnet : le texte de présentation du carnet s'affiche sous le titre, la période et les
   chiffres de l'image de titre (au plus 6 lignes), qui dure alors le temps de le lire (au plus 8 s de
   plus).
-- Vidéo : chaque carte (vue d'ensemble et carte du jour) prend le niveau de zoom le plus précis que
-  le cache des tuiles contient : le cadrage idéal si 90 % de ses tuiles sont en cache, sinon jusqu'à
-  quatre niveaux en dessous. Les cartes en fond uni deviennent rares ; rien n'est téléchargé. Les
-  cartes figées des carnets et catalogues ne changent pas.
+- Vidéo : les cartes gardent leur zoom détaillé (le trajet d'une photo à l'autre reste lisible) ;
+  une tuile absente du cache est remplacée par la partie agrandie d'une tuile moins détaillée qui s'y
+  trouve (jusqu'à quatre niveaux au-dessus). Les cartes en fond uni deviennent rares ; rien n'est
+  téléchargé. Les cartes figées des carnets et catalogues ne changent pas. (Un premier essai, qui
+  baissait le zoom au niveau présent dans le cache, rendait les déplacements indécelables : abandonné.)
+- Vidéo : l'image de titre annonce le nombre exact de photos de la vidéo (photos décochées et limite
+  par arrêt exclues), ses journées, sa période et sa distance ; la photo de fond en fait partie.
+- Vidéo : avant l'image de fin, le parcours complet sur la carte du voyage, sans les points des
+  arrêts (4 s).
+
+### Ajouté
+- Carte : **Parcours…** enregistre le parcours des jours affichés en GPX, KML ou KMZ : un tracé
+  par journée (heure de chaque point), les arrêts en points de passage ; ni photo ni chemin de
+  fichier. Nouveau fichier à l'emplacement choisi, refusé dans une source (`iphotorlib/parcours.py`).
+- Carte, classement par *Lieux* : une ville photographiée plusieurs jours se déplie en ses journées ;
+  un clic trace l'itinéraire de ce seul jour.
+- Fenêtre EXIF : mini-carte du point GPS (vue locale détaillée, encart régional avec un cadre qui
+  situe la vue), tirée du cache des tuiles seulement ; un clic ouvre la carte autour de la photo.
+- Tests : `tests/test_parcours.py` (4 tests : GPX, KML et KMZ valides et complets, aucun chemin de
+  photo, nouveau fichier seul, refus d'écrire dans une source) ; `tests/test_video.py` passe à
+  27 tests (nombre de photos annoncé, parcours final, texte de présentation, tuile agrandie,
+  mini-carte). Les deux suites sont aussi dans la CI Windows.
+
+### Limites connues
+- Une tuile agrandie depuis un niveau moins détaillé est floue ; zoomer une fois sur la journée dans
+  la carte d'iphotor met les tuiles nettes en cache.
+- Une ville photographiée un seul jour ne se déplie pas en journées (elle correspond déjà à ce jour).
+- Le parcours exporté relie les photos dans l'ordre : ce n'est pas une trace GPS enregistrée.
+- Mini-carte EXIF en fond uni si la zone n'a jamais été affichée dans la carte.
 
 ## [4.1.0] — 2026-12-26 — vidéo d'un voyage
 

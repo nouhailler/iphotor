@@ -143,6 +143,7 @@ try:
     from iphotorlib import visuel as visuellib  # noqa: E402   V4 : recherche visuelle locale (numpy, onnxruntime à la demande)
     from iphotorlib import documents as doclib, cartefixe  # noqa: E402   V4 : documents, carte figée
     from iphotorlib import video as videolib  # noqa: E402   4.1 : export vidéo d'un itinéraire (ffmpeg facultatif)
+    from iphotorlib import parcours as parcourslib  # noqa: E402   4.1.1 : parcours en GPX, KML, KMZ
     from iphotorlib.documents import carnet as _carnet, catalogue as _catalogue, docx as _docx, html as _html, \
         images as _images, odt as _odt, pdf as _pdf  # noqa: E402,F401   (sous-modules : doclib.html, doclib.odt…)
     from iphotorlib import nuages as nuageslib  # noqa: E402
@@ -161,7 +162,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "4.1.0"
+APP_VERSION = "4.1.1"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -1263,6 +1264,7 @@ class Settings:
         self.visual_model: str = "signature"  # V4 : « signature » (intégrée) ou « dinov2 » (facultatif)
         self.video_opts: dict = {}           # 4.1 : derniers réglages de l'export vidéo (videolib.DEFAULTS)
         self.video_dir: str = ""             # 4.1 : dernier dossier d'enregistrement d'une vidéo
+        self.route_dir: str = ""             # 4.1.1 : dernier dossier d'enregistrement d'un parcours (GPX, KML, KMZ)
         self.load()
 
     def load(self) -> None:
@@ -1312,6 +1314,7 @@ class Settings:
             vo = data.get("video_opts")
             self.video_opts = {k: v for k, v in vo.items() if k in videolib.DEFAULTS} if isinstance(vo, dict) else {}
             self.video_dir = str(data.get("video_dir", "") or "")
+            self.route_dir = str(data.get("route_dir", "") or "")
             self.visual_model = data.get("visual_model", "signature") \
                 if data.get("visual_model") in ("signature", "dinov2") else "signature"
             # V4 : taille de chaque fenêtre secondaire (pixels logiques), retrouvée à la réouverture
@@ -1348,7 +1351,7 @@ class Settings:
                            "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted,
                            "map_tiles_sharp": self.map_tiles_sharp,
                            "visual_enabled": self.visual_enabled, "visual_model": self.visual_model,
-                           "video_opts": self.video_opts, "video_dir": self.video_dir,
+                           "video_opts": self.video_opts, "video_dir": self.video_dir, "route_dir": self.route_dir,
                            "window_sizes": {k: list(v) for k, v in getattr(self, "window_sizes", {}).items()}},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
@@ -5807,6 +5810,7 @@ class ExifDialog:
         if data.get("gps"):
             st.foot_action("OpenStreetMap…", self.open_map, icon="external")
             st.foot_action("Photos proches sur la carte", lambda: app.map_around(photo, self.win), icon="pin")
+            self._inset(st.body, data["gps"])
 
         frame = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_L, SPACE_M, SPACE_L, SPACE_S))
         frame.pack(side="top", fill="both", expand=True)
@@ -5834,6 +5838,43 @@ class ExifDialog:
                 self.tree.insert(sec, "end", text=name, values=(value,), tags=("odd",) if i % 2 else ())
         self.win.bind("<Escape>", lambda e: self.win.destroy())
         self.win.focus_force()
+
+    def _inset(self, parent, gps: tuple) -> None:
+        """4.1.1 : mini-carte contextuelle du point GPS : vue locale détaillée, encart régional. Tuiles du cache
+        seulement (rien n'est téléchargé) ; un clic ouvre la carte d'iphotor autour de la photo."""
+        if ImageTk is None:
+            return
+        lat, lon = gps
+        try:
+            res = cartefixe.point_map(lat, lon, os.path.join(CACHE_DIR, "tuiles"), (px(320), px(200)),
+                                      scale=UI_SCALE)
+        except (OSError, ValueError):
+            res = None
+        if res is None:
+            return
+        row = ttk.Frame(parent, style="Panel.TFrame", padding=(SPACE_L, SPACE_M, SPACE_L, 0))
+        row.pack(side="top", fill="x")
+        self._inset_img = ImageTk.PhotoImage(res["image"], master=self.win)
+        lbl = ttk.Label(row, image=self._inset_img, style="Panel.TLabel", cursor="hand2")
+        lbl.pack(side="left", anchor="n")
+        lbl.bind("<Button-1>", lambda e: self.app.map_around(self.photo, self.win))
+        Tooltip(lbl, "Photos proches dans la carte d'iphotor")
+        info = ttk.Frame(row, style="Panel.TFrame", padding=(SPACE_L, 0, 0, 0))
+        info.pack(side="left", fill="both", expand=True)
+        ttk.Label(info, text="POSITION", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(info, text=f"{lat:.6f}, {lon:.6f}", style="Panel.TLabel", font=self.app.font_bold).pack(
+            anchor="w", pady=(SPACE_XS, 0))
+        alt = next((v for k, v in self.data.get("summary", []) if k == "Altitude"), None)
+        if alt:
+            ttk.Label(info, text=f"Altitude : {alt}", style="Panel.TLabel").pack(anchor="w")
+        if res["tiles"]:
+            note = ("Vue locale détaillée ; en encart, la région (le cadre rouge situe la vue). Tuiles déjà en "
+                    "cache : rien n'est téléchargé. Clic sur la carte : photos proches.")
+        else:
+            note = ("Zone jamais affichée dans la carte d'iphotor : fond uni (rien n'est téléchargé). Clic sur la "
+                    "carte : l'ouvrir à cet endroit.")
+        ttk.Label(info, text=note, style="Muted.TLabel", wraplength=px(280), justify="left").pack(
+            anchor="w", pady=(SPACE_S, 0))
 
     def as_text(self) -> str:
         lines = [self.path, ""]
@@ -8311,7 +8352,7 @@ class VideoDialog(_Dialog):
     def update_estimate(self) -> None:
         try:
             plan = videolib.make_plan(self.days(), self.opts(), self.title_var.get(),
-                                      exclude=self.excluded, tile_dir=self.tile_dir, intro=self.intro)
+                                      exclude=self.excluded, intro=self.intro)
         except ValueError as exc:
             self.estimate.config(text=str(exc))
             self.tiles_note.config(text="")
@@ -8340,7 +8381,7 @@ class VideoDialog(_Dialog):
         opts = self.opts()
         try:
             # tout le plan (sans les exclusions) : les photos déjà décochées restent visibles, décochées
-            full = videolib.make_plan(self.days(), opts, title, tile_dir=self.tile_dir, intro=self.intro)
+            full = videolib.make_plan(self.days(), opts, title, intro=self.intro)
         except ValueError as exc:
             messagebox.showinfo("Vidéo", str(exc), parent=self.win)
             return
@@ -8353,8 +8394,7 @@ class VideoDialog(_Dialog):
             return
         self.excluded = pick.result
         self.update_estimate()
-        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded, tile_dir=self.tile_dir,
-                                  intro=self.intro)
+        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded, intro=self.intro)
         if plan.long:
             d = int(round(plan.duration / 60))
             if not messagebox.askyesno("Vidéo", f"La vidéo durera environ {d} minutes ({plural(plan.photos, 'photo')}). "
@@ -10878,6 +10918,11 @@ class GeoWindow:
         self.video_btn.pack(side="right", padx=(SPACE_M, 0))
         Tooltip(self.video_btn, "Vidéo MP4 des jours affichés : carte du voyage, trajet d'arrêt en arrêt et diaporama "
                                 "des photos (ffmpeg ; tuiles de carte déjà en cache seulement)")
+        self.gpx_btn = ttk.Button(self.route_bar, text="Parcours…", image=app.icons.get("export", 16),
+                                  compound="left", command=self.export_route)
+        self.gpx_btn.pack(side="right", padx=(SPACE_M, 0))
+        Tooltip(self.gpx_btn, "Enregistrer le parcours des jours affichés en GPX, KML ou KMZ (Google Earth) : "
+                              "tracé de chaque journée et arrêts, sans les photos")
         self.play_btn = ttk.Button(self.route_bar, text="▶ Lecture", command=self.toggle_play)
         self.play_btn.pack(side="right")
         Tooltip(self.play_btn, "Rejouer le voyage photo par photo (le trajet avance, la carte suit)")
@@ -12583,6 +12628,52 @@ class GeoWindow:
         self.app.voyage_from_map(name, [p.key for p in pts], set(days), with_nogps, self.win,
                                  in_hours=self._in_hours if self.hours else None)
 
+    def export_route(self) -> None:
+        """4.1.1 : parcours des jours affichés (plage horaire comprise) en GPX, KML ou KMZ : un nouveau fichier à
+        l'emplacement choisi ; positions, heures et arrêts seulement (aucune photo, aucun chemin)."""
+        if not self.route:
+            messagebox.showinfo("Parcours", "Choisissez d'abord une journée (liste « Journées »), un lieu ou un groupe "
+                                "de photos datées : le fichier reprend l'itinéraire affiché.", parent=self.win)
+            return
+        self._stop_play()
+        shown = [self.route[i] for i in self._days_shown()]
+        days = []
+        for d in shown:
+            days.append({"label": f"Jour {d['n']} · {voyagelib.day_label(d['day'], weekday=False)}",
+                         "points": [(p.lat, p.lon, p.date) for _x, _y, p in d["pts"]],
+                         "stops": [(st["lat"], st["lon"], st.get("t0"), st.get("t1"), st.get("n", 1))
+                                   for st in d["stops"]]})
+        pts = [p for d in shown for _x, _y, p in d["pts"]]
+        label = voyagelib.period_label({"start": shown[0]["day"], "end": shown[-1]["day"]})
+        where = self._day_places(pts)
+        city = where.split(" → ")[0] if where else ""
+        label = label[3:] if label.startswith("le ") else label
+        name = f"{city}, {label}" if city else f"Parcours {label}"
+        st = self.app.settings
+        start = st.route_dir if os.path.isdir(st.route_dir or "") else (
+            st.video_dir if os.path.isdir(st.video_dir or "") else os.path.expanduser("~"))
+        safe = "".join(ch for ch in name if ch not in '<>:"/\\|?*').strip() or "Parcours"
+        dest = filedialog.asksaveasfilename(
+            parent=self.win, title="Enregistrer le parcours", initialdir=start, initialfile=f"{safe}.gpx",
+            defaultextension=".gpx", filetypes=[("GPX (GPS, randonnée)", "*.gpx"), ("KML (Google Earth, cartes)", "*.kml"),
+                                                ("KMZ (KML compressé)", "*.kmz")])
+        if not dest:
+            return
+        if parcourslib.fmt_of(dest) is None:
+            dest += ".gpx"
+        try:
+            fmt = parcourslib.write(dest, name, days, self.app._protected_roots())
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Parcours", str(exc), parent=self.win)
+            return
+        st.route_dir = os.path.dirname(dest)
+        st.save()
+        n_stops = sum(len(d["stops"]) for d in days)
+        self.app._set_status(f"Parcours enregistré en {fmt} : {os.path.basename(dest)} — "
+                            f"{plural(len(pts), 'point')}, {plural(n_stops, 'arrêt')}, {plural(len(days), 'journée')}")
+        messagebox.showinfo("Parcours", f"Parcours enregistré en {fmt} :\n{dest}\n\n{plural(len(pts), 'point')}, "
+                            f"{plural(n_stops, 'arrêt')}, {plural(len(days), 'journée')}.", parent=self.win)
+
     def make_video(self) -> None:
         """4.1 : vidéo des jours affichés de l'itinéraire (un jour isolé, ou tous), plage horaire comprise."""
         if not self.route:
@@ -12641,6 +12732,19 @@ class GeoWindow:
                     vid = f"{rid}.{vi}"
                     t.insert(rid, "end", iid=vid, text=f" {city}", values=(format_count(len(pts)),))
                     self._node_points[vid] = (pts, f"{city} ({region}, {country})")
+                    # 4.1.1 : les journées du lieu, quand il y en a plusieurs : l'itinéraire d'un seul jour sur place
+                    by_day: dict = {}
+                    for p in pts:
+                        if p.date is not None:
+                            lt = time.localtime(p.date)
+                            by_day.setdefault((lt.tm_year, lt.tm_mon, lt.tm_mday), []).append(p)
+                    if len(by_day) > 1:
+                        for di, (day, dpts) in enumerate(sorted(by_day.items())):
+                            did = f"{vid}.d{di}"
+                            when = voyagelib.day_label(day, weekday=True)
+                            t.insert(vid, "end", iid=did, text=f" {when}", values=(format_count(len(dpts)),),
+                                     image=ic.get("event", 14, "faint"))
+                            self._node_points[did] = (dpts, f"{city} ({region}, {country}), {when}")
         if isolated:
             t.insert("", "end", iid="ISO", text=" Lieux isolés (à plus de 40 km d'une ville)",
                      values=(format_count(len(isolated)),), image=ic.get("pin", 14, "faint"))
@@ -20856,7 +20960,7 @@ class MainWindow:
                     return res[0] if res else None
             task.text = "Préparation du plan de la vidéo…"
             plan = videolib.make_plan(videolib.build_days(items, texts), opts, title, place_of, exclude=excluded,
-                                      tile_dir=tile_dir, intro=intro)
+                                      intro=intro)
             t0 = time.monotonic()
 
             def progress(done, total, text):

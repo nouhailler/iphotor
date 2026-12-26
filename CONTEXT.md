@@ -76,8 +76,14 @@ essai) ont ajouté, dans l'ordre :
 - **3.0** : V3 « Photo Library Studio » (refonte graphique sombre, § 8.9).
 - **4.0 (publiée le 25/12)** : V4 « espaces photographiques » : stabilisation de la V3,
   collections intelligentes enrichies, explorateur EXIF, carnets de voyages, catalogues, recherche
-  visuelle locale, licence MIT. Étapes 0 à 5 faites sur 7 ; **tout est au § 8.10**, qui dit aussi
-  exactement par où reprendre.
+  visuelle locale, licence MIT. **Tout est au § 8.10**.
+- **4.1.0 (publiée le 26/12)** : vidéo MP4 d'un itinéraire ou d'un carnet de voyage (ffmpeg
+  facultatif), page de choix des photos, zoom visible dans la visionneuse ; 5 étapes d'après
+  `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (§ 8.11).
+- **4.1.1 (26/12, version et paquet fabriqués)** : vidéo affinée (zoom détaillé gardé, tuiles
+  agrandies, nombre exact de photos, parcours final, texte de présentation, option décochée), parcours
+  GPX / KML / KMZ, journées sous chaque lieu de la carte, mini-carte du point GPS dans la fenêtre EXIF
+  (§ 8.11).
 Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
 est au § 8.1, la liste d'ensemble au § 8.0.
 
@@ -117,7 +123,8 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
 | 3.0.0 | 24/12/2026 | voir `git log` | V3 « Photo Library Studio » : thème sombre, écran principal, accueil en tableau de bord, visionneuse, Réglages, boîtes thémées (§ 8.9, `reports/v3/`) ; release GitHub avec le `.deb` |
 | 4.0.0 | 25/12/2026 | étapes `566cfda` à `25ccde2`, puis l'étape 7 | V4 « espaces photographiques » : collections intelligentes, explorateur EXIF, carnets de voyages, catalogues, recherche visuelle locale, licence MIT (§ 8.10, `reports/v4/`)  ; publiée le 25/12 (`.deb` seul, pas d'archive Windows) |
-| 4.1.0 | 26/12/2026 | `c244d21` à `739021d`, puis la publication | Vidéo d'un itinéraire ou d'un carnet (MP4, ffmpeg facultatif), choix des photos, zoom visible dans la visionneuse (`reports/v4.1/`) ; publiée le 26/12 (`.deb` seul, pas d'archive Windows) |
+| 4.1.0 | 26/12/2026 | `c244d21` à `739021d`, publication `9c8a540` | Vidéo d'un itinéraire ou d'un carnet (MP4, ffmpeg facultatif), choix des photos, zoom visible dans la visionneuse, encodeur limité à 8 fils (`reports/v4.1/`) ; étiquette `v4.1.0`, release avec le `.deb` seul (pas d'archive Windows) |
+| 4.1.1 | 26/12/2026 | `114f8cb`, puis le commit de la version | Vidéo affinée, parcours GPX / KML / KMZ, journées sous chaque lieu, mini-carte EXIF (§ 8.11) ; paquet `iphotor_4.1.1_all.deb` fabriqué ; étiquette et release **sur accord** |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -203,6 +210,13 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
   de temps et de jetons, et c'est redondant avec mes propres essais ») ; toutes les suites d'interface
   à l'étape 7. L'auteur essaie lui-même chaque paquet et revient avec ses demandes (souvent une
   capture) : elles sont traitées dans l'étape en cours (exemple : étape 4 b, c, d).
+- **4.1 et 4.1.1** (depuis le 25/12/2026) : mêmes règles que la V4. Un cahier des charges validé
+  (`reports/v4.1/`), 5 étapes une à une, chacune essayée par l'auteur sur un paquet d'essai
+  (`4.0.0+v41etapeN`, puis `4.1.0+v411essaiN` pour la 4.1.1) avant le commit. Tests **à la fin**
+  seulement (pendant le développement : compilation, ruff et, au besoin, un court essai rendu en image
+  et regardé). Les retours de l'auteur arrivent souvent groupés, avec des captures : chaque point est
+  traité, puis un nouveau paquet d'essai. Une version (numéro, CHANGELOG daté, `.deb`) peut être
+  demandée sans release : l'étiquette et la release GitHub restent soumises à un accord explicite.
 - Le mot « essayé » est réservé à ce que l'auteur a lui-même vérifié dans l'application ;
   « publié pour essai » veut dire construit et publié, sans essai.
 
@@ -445,7 +459,14 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── exifexplorer   (V4) couverture, répartition, évolution par année, comparaison (sur les enregistrements des statistiques)
 ├── voyage         (V4) journées (numéro selon le calendrier), arrêts (50 m / 30 min, partagé avec la carte), distances, ligne EXIF
 ├── projets        (V4) projets.sqlite3 : voyages, photos, journées ; catalogues
-├── cartefixe      (V4) carte figée composée des seules tuiles en cache (aucun téléchargement), attribution OSM
+├── cartefixe      (V4) carte figée composée des seules tuiles en cache (aucun téléchargement), attribution OSM ;
+│                  4.1 : view / coverage / fond sans tracé (route=False) / zoom imposé ; 4.1.1 : upscale=True
+│                  (tuile absente → partie agrandie d'une tuile moins détaillée, _ancestor / _upscaled, au plus
+│                  UPSCALE_DOWN = 4 niveaux), point_map (mini-carte d'un point + encart zoom 7)
+├── video          (4.1) export vidéo : Plan / Segment (title, overview, daytitle, daymap, leg, photo, route, end),
+│                  make_plan(days, opts, title, place_name, exclude, intro), Renderer (composition, 2 fils de
+│                  préparation), render_video (ffmpeg par tube, libx264 8 fils, fichier .partiel), find_ffmpeg
+├── parcours       (4.1.1) parcours de la carte en GPX 1.1, KML 2.2 ou KMZ ; write() : garde-fou, fichier temporaire
 ├── documents/     (V4) moteur de documents sans dépendance :
 │   ├── modele     Document → Section → Block (A4 portrait / paysage, pied, numéros, page « photo »)
 │   ├── images     copies réduites redressées, sans aucune métadonnée
@@ -458,7 +479,8 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 
 Tests : `tests/run_tests.sh` (unitaires `test_lib.py`, `test_core.py`, `test_osutil.py`,
 `test_photos_versions.py`, `test_design.py` (V3), `test_v4.py`, `test_carnets.py`, `test_catalogues.py`,
-`test_visuel.py` (V4) ; banc de fermeture `fermeture_gui.py` (V4) ; démonstrations `demo_carnets.py`,
+`test_visuel.py` (V4), `test_video.py` (4.1, 27 tests), `test_parcours.py` (4.1.1) ; interface
+`test_gui_v4.py` (V4), `test_gui_video.py` (4.1) ; mesures `mesure_video.py` (4.1) ; banc de fermeture `fermeture_gui.py` (V4) ; démonstrations `demo_carnets.py`,
 `demo_catalogues.py`, `demo_visuel.py`, mesures `mesure_visuel.py` (V4) ; interface `regression_gui.py` (1.x), `test_gui_v2.py` (2.0), `test_gui_21.py`
 (2.1 à 2.4, Photos 5+), `test_accueil.py` (2.5) ; mesures `perf.py` / `perf_gui.py` ; banc d'essai
 `gui_harness.py` / `helpers.py` ; données générées par `fixtures.py`). Le workflow Windows lance les
@@ -565,47 +587,24 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 25 décembre 2026 : V4 publiée en 4.0.0)
+## 8. Reste à faire (état au 26 décembre 2026 : 4.1.0 publiée, 4.1.1 prête)
 
-> **Pour reprendre** : la V4 est **publiée** en 4.0.0 le 25/12/2026 (étiquette `v4.0.0`, release
-> avec `iphotor_4.0.0_all.deb` ; § 8.10, rapport final `reports/v4/RAPPORT_FINAL.md`). La CI Windows
-> réussit entièrement depuis le correctif A36 ; l'archive n'est pas jointe tant qu'elle n'a pas été
-> essayée à la main (variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui` pour la joindre).
-> **Prochain chantier : l'export vidéo d'un itinéraire (4.1.0)**, cahier des charges validé le 25/12 :
-> `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (5 étapes, chacune sur accord). **Étape 1 faite le
-> 25/12** (commit `c244d21`) : module `iphotorlib/video.py` (plan, composition, ffmpeg, arrêt, fichier
-> partiel) et `cartefixe` (fond sans tracé, `view`, `coverage`). **Étape 2 faite les 25 et 26/12,
-> essayée par l'auteur sur le paquet d'essai** : bouton « Créer la vidéo… » de la carte, `VideoDialog`, fabrication en arrière-plan,
-> page « Photos de la vidéo » (cases à décocher), bilan, confirmation en quittant
-> (`reports/v4.1/ETAPE_2_DIALOGUE_CARTE.md`, commit `fc89192`). **Étape 3 faite le 26/12** : « Vidéo (MP4)… » dans l'export d'un carnet (ordre du carnet, titres et textes des
-> journées dans les intertitres, légendes, photos écartées absentes) ; diaporama seul et musique
-> essayés par l'interface (`reports/v4.1/ETAPE_3_CARNETS.md`). Prochaine : étape 4 (Debian
-> `Suggests`, ffmpeg sous Windows, documentation).
-> **Demande de l'auteur hors cahier des charges (26/12)** : zoom visible dans la
-> visionneuse (`PhotoViewer`), pour voir les détails sans ouvrir l'application par défaut (qui
-> reste). Boutons « − / niveau / + » dans la barre (le niveau bascule ajusté ↔ 100 %), vue
-> d'ensemble cliquable en bas à droite quand la photo est zoomée ; le zoom en pleine résolution
-> (molette, double-clic, + − 0 1, glissé) existait déjà mais n'était pas visible. À citer dans
-> le CHANGELOG de la 4.1.0 (fait à l'étape 4).
-> **Étape 4 faite le 26/12** (validée sur le paquet `v41etape4`) : `ffmpeg` et `libreoffice-writer` en `Suggests` du
-> paquet, recherche d'`ffmpeg` sous Windows (winget, Chocolatey, Scoop, à côté d'`iphotor.exe`),
-> LibreOffice et ffmpeg dans *Aide › Diagnostic*, README, guide et CHANGELOG (section 4.1.0 non
-> publiée) ; `reports/v4.1/ETAPE_4_PAQUET_DOCUMENTATION.md` (commit `ad2ffab`).
-> **Étape 5 faite et commitée le 26/12** : `tests/test_video.py` (21 tests), `tests/test_gui_video.py`
-> (19 vérifications), toutes les suites réussies ; mesures `tests/mesure_video.py` (composition
-> 16,5 ms, 3 min de 1080p en 92 s ; mémoire d'ffmpeg 1,1 Go, ramenée à 742 Mo en limitant libx264 à
-> 8 fils, décision de l'auteur du 26/12 ; toujours au-delà de l'objectif de 500 Mo) ; vidéo d'exemple `reports/v4.1/exemple/` ; **APP_VERSION 4.1.0** ;
-> `reports/v4.1/RAPPORT_FINAL.md` (8 critères sur 9, 1 en partie : HiDPI à l'échelle 2). Reste, sur
-> CI Windows du 26/12 réussie (fabrication de la vidéo non essayée sous Windows : ffmpeg absent de la
-> machine de GitHub). **Publication de la 4.1.0 demandée par l'auteur le 26/12** (tag `v4.1.0`, `.deb`
-> seul).
-> **Après la 4.1.0 (26/12, « Non publié » au CHANGELOG, essayé par l'auteur sur le paquet
-> `4.1.0+v411essai1`)** : option « photos sans coordonnées » de la vidéo décochée par défaut ; texte de
-> présentation du carnet sur l'image de titre ; zoom des cartes de la vidéo limité aux niveaux en cache
-> (`cartefixe.cached_zoom` : cadrage gardé si 90 % en cache, sinon jusqu'à 4 niveaux en dessous ; zoom
-> stocké dans le plan, `make_plan(tile_dir=, intro=)`). Suites de tests non relancées. L'auteur indexe ses 83 000 photos avec
-> DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
-> approximative ») : ses retours éventuels passent avant toute autre évolution.
+> **Pour reprendre (26/12/2026)** :
+> - **4.1.1 prête** : `APP_VERSION = "4.1.1"`, CHANGELOG `## [4.1.1] — 2026-12-26`, README, guide, paquet
+>   `dist/iphotor_4.1.1_all.deb` fabriqué et vérifié, commit poussé sur `main`. **Pas d'étiquette
+>   `v4.1.1` ni de release GitHub** : à faire sur l'accord explicite de l'auteur (procédure au § 1,
+>   « Cycle d'une demande », point 4 ; notes de release sur le modèle de la 4.1.0). Le README dit
+>   encore « 4.1.0 publié dans la release » : à mettre à jour avec la release.
+> - **4.1.0 publiée** le 26/12 : étiquette `v4.1.0` sur `9c8a540`, release « Latest » avec
+>   `iphotor_4.1.0_all.deb` seul (SHA-256 `0278ced9…6f48`, vérifié après téléchargement).
+> - **Tout le suivi de la 4.1 et de la 4.1.1, et ce qui reste à faire : § 8.11.** Tests : toutes les
+>   suites réussies le 26/12 avec la 4.1.1 (§ 8.11).
+> - La V4 (4.0.0) reste au § 8.10 ; la CI Windows réussit entièrement depuis le correctif A36 ;
+>   l'archive Windows n'est jointe à aucune release tant qu'elle n'a pas été essayée à la main
+>   (variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui` pour la joindre).
+> - L'auteur indexe ses 83 000 photos avec DINOv2 pour juger la recherche visuelle (l'empreinte
+>   intégrée lui a paru « très très approximative ») : ses retours éventuels passent avant toute autre
+>   évolution.
 
 Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir que c'est fini.
 
@@ -637,7 +636,9 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
 | 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
-| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 à 4 commitées (`c244d21` à `ad2ffab`) ; étape 5 commitée le 26/12 ; **4.1.0 publiée le 26/12** (`.deb` seul) | **`reports/v4.1/`** |
+| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | 5 étapes commitées (`c244d21` à `739021d`) ; **publiée le 26/12** (`.deb` seul) | § 8.11, `reports/v4.1/` |
+| 1 | **Vidéo affinée, parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF** | 4.1.1 | essayée par l'auteur (`v411essai1`, `v411essai2`), toutes les suites réussies, version et paquet fabriqués ; **étiquette et release sur accord** | § 8.11 |
+| 2 | Suites d'interface des nouveautés 4.1.1 (parcours, journées sous les lieux, mini-carte) | 4.1.1 | essai scripté seulement | § 8.11 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
@@ -1211,7 +1212,7 @@ Tout ce qui a été demandé ou envisagé pendant les versions 2.7 à 2.17 et la
 | Vitesse de lecture de l'itinéraire réglable | 2.14 | aujourd'hui 700 ms par étape |
 | Mise à l'échelle HiDPI des dessins du canevas | 2.9.2 | icônes et pastilles faites en V3 ; tuiles : option « Tuiles nettes » (V4 étape 1, désactivée par défaut) ; marqueurs et traits de la carte à vérifier à l'étape 7 |
 | Écart de fuseau horaire des dates EXIF | 2.13 | les dates EXIF sont l'heure locale de l'appareil ; l'itinéraire d'un voyage entre fuseaux peut être mal ordonné |
-| Trace GPS réelle | 2.13 | l'itinéraire relie les photos à vol d'oiseau ; importer un fichier GPX serait une autre fonction |
+| Trace GPS réelle | 2.13 | l'itinéraire relie les photos à vol d'oiseau ; l'**export** GPX / KML / KMZ existe depuis la 4.1.1, l'**import** d'une trace GPX enregistrée (pour la tracer sous l'itinéraire) reste une autre fonction |
 
 ### 8.9 V3 « Photo Library Studio » (publiée en 3.0.0 le 24/12/2026)
 
@@ -1561,6 +1562,95 @@ Pillow 12.2 et onnxruntime 1.24.3 de pip).
 - Le jeu de démonstration de la recherche visuelle, des carnets et des catalogues est entièrement
   généré (aucune photo réelle) : documenté dans chaque rapport d'étape.
 
+### 8.11 Export vidéo (4.1.0) et ses suites (4.1.1)
+
+#### Ce qui a été fait
+
+**4.1.0 (publiée le 26/12/2026)** — cahier des charges `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md`,
+validé le 25/12 (« Oui, toutes »), 5 étapes :
+
+| Étape | Contenu | Commit | Essai |
+|---|---|---|---|
+| 1 | `iphotorlib/video.py` (plan, composition, ffmpeg, arrêt, fichier partiel) ; `cartefixe` (fond sans tracé, `view`, `coverage`) | `c244d21` | — |
+| 2 | « Créer la vidéo… » de la carte, `VideoDialog`, page « Photos de la vidéo » (`VideoPickDialog`, cases à décocher, demande de l'auteur après des photos « parasites »), fabrication en arrière-plan (`TaskDialog`), bilan, confirmation en quittant | `fc89192` | `v41etape2`, `v41etape2b` |
+| 3 | Vidéo d'un carnet (« Exporter… › Vidéo (MP4)… » : ordre, titres et textes des journées, légendes, photos écartées absentes) ; diaporama seul, musique ; **zoom visible dans la visionneuse** (demande de l'auteur : boutons − / niveau / +, vue d'ensemble cliquable) | `7e411c3` | `v41etape3` |
+| 4 | `Suggests: ffmpeg, libreoffice-writer` ; recherche d'`ffmpeg` sous Windows (`_windows_candidates` : à côté de l'exe, Program Files, WinGet, Chocolatey, Scoop, `C:\ffmpeg`) ; *Aide › Diagnostic* ; documentation | `ad2ffab` | `v41etape4` |
+| 5 | `test_video.py`, `test_gui_video.py`, `mesure_video.py`, vidéo d'exemple `reports/v4.1/exemple/`, `RAPPORT_FINAL.md` (8 critères sur 9, HiDPI en partie) | `739021d` | — |
+| Publication | libx264 limité à 8 fils (décision de l'auteur : pic mémoire d'ffmpeg 1 150 → 742 Mo, 92,1 → 93,5 s pour 3 min de 1080p) ; étiquette `v4.1.0`, release | `9c8a540` | paquet `4.1.0` |
+
+**4.1.1 (version et paquet fabriqués le 26/12/2026)** — demandes de l'auteur après ses essais de la 4.1.0 :
+
+| Demande | Réalisation | Où dans le code |
+|---|---|---|
+| Option « photos sans coordonnées » décochée par défaut | `VideoDialog.nogps` à `False` | `iphotor.py`, `VideoDialog.__init__` |
+| Texte de présentation du carnet sur l'image de titre | `make_plan(intro=)` (durée + 0,3 s par mot, 8 s au plus, 6 lignes) ; `_card_title` | `video.py` ; `video_from_carnet` lit `projets.get(vid)["description"]` |
+| Éviter les cartes en fond uni | **1er essai abandonné** (`cached_zoom`, commit `114f8cb` : baisser le zoom au niveau du cache rendait les déplacements indécelables, capture de l'auteur à Peschici). **Solution gardée** : zoom détaillé de la 4.1.0, tuile absente remplacée par la partie agrandie (bicubique) d'une tuile moins détaillée du cache | `cartefixe.render(upscale=True)`, `coverage(upscale=True)`, `_ancestor`, `_upscaled` ; zoom stocké dans le plan (`data["zoom"]`) |
+| Nombre exact de photos dans la vidéo | stats de l'image de titre recalculées après exclusions : photos retenues, journées, période, distance ; photo de fond parmi les retenues | fin de `make_plan` |
+| Parcours complet à la fin, sans les cercles | séquence `route` (4 s, `ROUTE_S`) avant `end`, mêmes journées que la vue d'ensemble, tracé seul | `make_plan`, `_overview_frame(final)` |
+| Export du parcours GPX, KML, KMZ | bouton « Parcours… » de la barre de l'itinéraire ; un `trkseg` / `LineString` par journée (heure de chaque point, UTC), arrêts en `wpt` / `Placemark` ; ni photo ni chemin ; garde-fou `check_destination`, fichier temporaire puis `os.replace` ; dossier mémorisé (`Settings.route_dir`) | `iphotorlib/parcours.py`, `GeoWindow.export_route` |
+| Journées comme clé de filtrage d'un lieu | classement *Lieux* : une ville photographiée plusieurs jours a un nœud par journée (« samedi 23 mars 2012 · 92 ») ; clic → itinéraire de ce seul jour | `GeoWindow._rebuild_names` (iid `….dN`) |
+| Mini-carte contextuelle (inset) des données EXIF-GPS | en haut de la fenêtre EXIF : vue locale (zoom 16, sinon 13, sinon 10, tuiles agrandies au besoin), repère, encart régional zoom 7 avec un cadre rouge, attribution ; clic → `map_around` | `cartefixe.point_map`, `ExifDialog._inset` |
+
+Tests de la 4.1.1 : `test_parcours.py` (4 tests) ; `test_video.py` passe de 21 à 27 tests ; les deux
+sont dans `run_tests.sh` et la CI Windows. Essai scripté dans l'application à 1366 × 768 (bouton
+« Parcours… » visible en entier, trois formats écrits, journées sous un lieu avec des noms simulés,
+fenêtre EXIF avec sa mini-carte, sources inchangées, aucune erreur Tk). **Toutes les suites réussies
+le 26/12** (résultats au § 8.11, « Résultats des tests »).
+
+#### Résultats des tests (26/12/2026, 4.1.1)
+
+`sh tests/run_tests.sh` sous Xephyr (1600 × 1000), Debian 13, en 333 s. Le script renvoie toujours 0
+(A37) : chaque ligne a été lue, aucun « ÉCHEC ».
+
+| Suite | Résultat |
+|---|---|
+| `test_lib`, `test_core`, `test_osutil`, `test_design`, `test_v4` | 25, 7, 13 (1 ignoré), 8, 18 OK |
+| `test_carnets`, `test_catalogues`, `test_visuel` | 12, 17, 13 (1 ignoré) OK |
+| **`test_video`** (27), **`test_parcours`** (4), `test_photos_versions` (8) | OK |
+| Non-régression 1.x, parcours V2, 2.1, accueil | 49/49, 67/67, 44/44, 36/36 |
+| Espaces V4, export vidéo 4.1, fermetures | 42/42, 19/19, 12/12 |
+| Cohérence de l'index (démo) | cohérent |
+
+#### Ce qui reste à faire (dans l'ordre conseillé)
+
+1. **Publier la 4.1.1** sur accord : `git tag -a v4.1.1`, pousser l'étiquette, `gh release create
+   v4.1.1 dist/iphotor_4.1.1_all.deb` (notes : nouveautés, installation, problèmes connus, SHA-256) ;
+   README (ligne « Paquet Debian » du § 13) et ce fichier.
+2. **Suites d'interface des nouveautés 4.1.1** : ajouter à `test_gui_video.py` (ou une nouvelle suite)
+   l'export du parcours depuis la carte, les journées sous un lieu (noms de lieux simulés ou petit
+   dictionnaire GeoNames de test), la fenêtre EXIF avec sa mini-carte, le parcours final et le nombre
+   de photos dans une vraie vidéo. Aujourd'hui : essai scripté hors dépôt seulement.
+3. **Windows** : la fabrication d'une vidéo n'a jamais été essayée sous Windows (ffmpeg absent de la
+   machine de la CI : les 6 tests de fabrication y sont ignorés). Installer ffmpeg dans le workflow
+   (`choco install ffmpeg` ou `winget`) pour les lancer, puis essayer à la main. L'archive Windows
+   reste à essayer à la main avant d'être jointe à une release.
+4. **HiDPI à l'échelle 2** : dialogue de la vidéo, page de choix des photos, mini-carte EXIF (taille
+   `px(320) × px(200)`, `scale=UI_SCALE`) jamais essayés à l'échelle 2.
+5. **Mémoire d'ffmpeg** : 742 Mo en 1080p à 8 fils, toujours au-delà de l'objectif de 500 Mo du cahier
+   des charges ; pistes : 4 fils (629 Mo, plus lent), `-rc-lookahead` plus court, preset `fast`.
+6. **Mesures sur de vraies photos** (4 à 8 Mo, HEIC, RAW) : les mesures du rapport portent sur des
+   photos générées légères.
+7. **Dialogue « Créer le carnet… » de la carte** : son option « photos sans coordonnées » est encore
+   cochée par défaut (seule celle de la vidéo a été décochée) ; à aligner si l'auteur le souhaite.
+8. **Journées sous les lieux** : faites au niveau de la ville seulement (pas des régions ni des pays),
+   et seulement quand la ville a plusieurs jours ; à étendre si l'auteur le demande.
+9. **Mini-carte EXIF** : pas de zoom ni de déplacement ; rendue dans le fil de l'interface (quelques
+   tuiles lues, rapide) ; fond uni si la zone n'a jamais été affichée dans la carte.
+10. **Tuiles agrandies** : floues au-delà de 2 niveaux ; zoomer une fois sur la journée dans la carte
+    d'iphotor met les tuiles nettes en cache. Les cartes figées des carnets et catalogues n'utilisent
+    pas encore `upscale` (elles gardent le fond uni) : à proposer.
+11. **Parcours exporté** : heures écrites en UTC à partir des dates d'iphotor (l'heure EXIF est l'heure
+    locale de l'appareil : même réserve de fuseau qu'au § 8.8) ; pas d'altitude (non tenue dans
+    l'index de la carte) ; c'est l'ordre des photos, pas une trace enregistrée.
+12. **Numérotation des journées** sur une longue période (« Jour 1 », « Jour 110 ») : règle des carnets
+    gardée telle quelle ; à revoir si l'auteur le souhaite.
+13. Anomalies antérieures toujours ouvertes : A35 (échecs intermittents de `test_gui_v2`), A37
+    (`run_tests.sh` renvoie toujours 0 : lire chaque ligne) ; CI Windows du 25/12 sur `main` : un
+    contrôle de `test_gui_v2` a échoué une fois (renommage du faux disque refusé par Windows, fichier
+    sans doute encore ouvert), réussi sur l'étiquette au même moment : intermittent, à surveiller.
+14. Pistes du cahier des charges laissées hors périmètre (§ 11) : extraits des vidéos de la
+    photothèque, montage à la main, voix off, autres formats que MP4, publication en ligne.
+
 ## 9. Pistes pour les versions suivantes
 
 - Valider l'import des mots-clés, personnes et lieux Apple (`applemeta`) sur des bibliothèques
@@ -1569,6 +1659,9 @@ Pillow 12.2 et onnxruntime 1.24.3 de pip).
   (testé sur des bases synthétiques, y compris les fiches de lieux et le GPS) ; albums
   intelligents, albums partagés.
 - Lecture vidéo intégrée (aujourd'hui : lecteur système).
+- Import d'une trace GPX enregistrée (randonnée, vélo), tracée sous l'itinéraire des photos et
+  utilisable par la vidéo (4.1.1 : export seulement).
+- Cartes figées des carnets et catalogues avec les tuiles agrandies de la 4.1.1 (`upscale=True`).
 - Critères des albums intelligents d'iPhoto (bases `Database/`).
 - ~~Géocodage hors ligne des coordonnées GPS~~ : fait en 2.12 (GeoNames, villes de plus de
   1 000 habitants).

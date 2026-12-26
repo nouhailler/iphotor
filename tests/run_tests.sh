@@ -17,6 +17,7 @@ python3 -m unittest discover -s tests -p "test_carnets.py" 2>&1 | grep -E "^(Ran
 python3 -m unittest discover -s tests -p "test_catalogues.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : catalogues, mise en page
 python3 -m unittest discover -s tests -p "test_visuel.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"  # V4 : recherche visuelle locale
 python3 -m unittest discover -s tests -p "test_video.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"   # 4.1 : export vidéo
+python3 -m unittest discover -s tests -p "test_parcours.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"   # 4.1.1 : parcours GPX, KML, KMZ
 echo "== Bibliothèques Photos 5 à 10"
 python3 -m unittest discover -s tests -p "test_photos_versions.py" 2>&1 | grep -E "^(Ran|OK|FAILED)"
 echo "== Non-régression (interface 1.x)"

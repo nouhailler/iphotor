@@ -211,10 +211,13 @@ position, et inversement. L'itinéraire n'est pas une trace GPS réelle : il rel
 | *Afficher les photos dans la grille* | Photos du groupe choisi |
 | *Copier les coordonnées* | Coordonnées du groupe dans le presse-papiers |
 | *Ouvrir dans OpenStreetMap…* | Ouvre le navigateur après confirmation explicite, car la position est alors envoyée au site |
+| *Parcours…* (4.1.1, barre de l'itinéraire) | Enregistre le parcours des jours affichés (plage horaire comprise) en **GPX**, **KML** ou **KMZ** (Google Earth), selon l'extension choisie : un tracé par journée, avec l'heure de chaque point, et les arrêts en points de passage. Le fichier ne contient ni photo ni chemin de fichier |
 
 **Journées et carnet depuis la carte (V4).** Au-dessus de la liste de gauche, *Classer par* propose
 *Lieux* ou *Journées*. Avec *Journées*, la liste range les photos géolocalisées par année, mois et jour,
-avec les villes traversées si les noms de lieux sont installés. Un clic sur un jour trace son
+avec les villes traversées si les noms de lieux sont installés. Avec *Lieux* (4.1.1), une ville
+photographiée plusieurs jours se déplie en ses journées : un clic sur l'une d'elles trace
+l'itinéraire de ce seul jour sur place. Un clic sur un jour trace son
 itinéraire et met ses photos dans le bandeau ; un clic sur un mois ou une année trace tous ses jours,
 et les puces J1, J2… isolent un jour. *Heures : de … à …*, dans la barre de l'itinéraire, limite
 le jour à une plage horaire (14, 14:30 ou 14h30 ; une plage peut passer minuit) : itinéraire, bandeau
@@ -288,13 +291,16 @@ commande reste visible et explique comment l'installer.
 | Un carnet de voyage | *Exporter… › Vidéo (MP4)…* | l'ordre du carnet, son nom et son texte de présentation, les titres et textes des journées, les légendes ; les photos écartées restent absentes |
 
 **Contenu de la vidéo :**
-1. le titre, la période et une photo en fond ; avec un carnet, son texte de présentation, avec le temps de le lire ;
+1. le titre, la période et une photo en fond ; le nombre de photos, de journées et la distance
+   sont ceux de la vidéo (photos décochées exclues) ; avec un carnet, son texte de présentation,
+   avec le temps de le lire ;
 2. la carte du voyage, avec le tracé de chaque journée ;
 3. pour chaque journée :
    - un intertitre : « Jour 3 », la date, les villes et la distance ; avec un carnet, le titre et le texte du jour, avec le temps de les lire ;
    - la carte du jour, qui avance d'arrêt en arrêt ;
    - les photos de chaque arrêt ;
-4. une image de fin, avec l'attribution OpenStreetMap.
+4. le parcours complet sur la carte du voyage, sans les points des arrêts (4.1.1) ;
+5. une image de fin, avec l'attribution OpenStreetMap.
 
 Chaque photo porte un bandeau discret : date, heure, lieu (si les noms de lieux sont installés) et
 légende du carnet. Les vidéos de la photothèque sont représentées par une image tirée du fichier.
@@ -309,9 +315,10 @@ légende du carnet. Les vidéos de la photothèque sont représentées par une i
   Vous restez responsable des droits sur cette musique.
 
 Le dialogue affiche la durée estimée et le nombre de tuiles de carte absentes du cache. Rien n'est
-téléchargé : chaque carte prend le niveau de zoom le plus précis que le cache contient, jusqu'à
-quatre niveaux en dessous du cadrage idéal. Une zone jamais affichée dans la carte apparaît en fond
-uni ; zoomer une fois sur chaque journée dans la carte l'ajoute au cache.
+téléchargé : les cartes gardent leur zoom détaillé, et une tuile absente du cache est remplacée par
+la partie agrandie d'une tuile moins détaillée qui s'y trouve (jusqu'à quatre niveaux au-dessus),
+plus floue mais à sa place (4.1.1). Une zone jamais affichée dans la carte apparaît en fond uni ;
+zoomer une fois sur chaque journée dans la carte l'ajoute au cache.
 
 **Choix des photos.** *Choisir les photos…* montre toutes les photos dans l'ordre exact de la vidéo,
 groupées par journée. Chacune a une case cochée en dessous : décochez celles qui ne doivent pas y
@@ -677,6 +684,7 @@ Les historiques ne lisent que les fichiers d'iphotor ; ils ne relisent aucune bi
 |---|---|
 | **Fenêtre sombre** (V3) | Dans les deux thèmes ; la barre supérieure, posée sur la photo, s'efface après 2 s |
 | **Panneau d'informations** (V3) | Touche <kbd>I</kbd> : date, appareil, réglages, dimensions, lieu (GeoNames si installé) ; la fenêtre EXIF complète reste accessible |
+| **Mini-carte de la fenêtre EXIF** (4.1.1) | Pour une photo géolocalisée, en haut de la fenêtre EXIF : vue locale détaillée centrée sur le point et, en encart, la région, avec un cadre rouge qui situe la vue. Tuiles déjà en cache seulement, rien n'est téléchargé ; une zone jamais affichée dans la carte reste en fond uni. Un clic ouvre la carte d'iphotor autour de la photo |
 | **Diaporama, rotation** (V3, 2.15) | Boutons de la barre ; <kbd>R</kbd> tourne l'**affichage** d'un quart de tour (le fichier n'est pas modifié) ; <kbd>F11</kbd> plein écran |
 | **Emplacement** (2.9.2) | Ligne « Sur le disque : … · Albums : dossier › album » |
 | **Vidéos** (2.8) | Bouton ▶ ou <kbd>Entrée</kbd> : lecture avec VLC s'il est installé, sinon le lecteur par défaut ; le fichier est seulement lu |
