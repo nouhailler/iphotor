@@ -598,7 +598,12 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > `reports/v4.1/RAPPORT_FINAL.md` (8 critères sur 9, 1 en partie : HiDPI à l'échelle 2). Reste, sur
 > CI Windows du 26/12 réussie (fabrication de la vidéo non essayée sous Windows : ffmpeg absent de la
 > machine de GitHub). **Publication de la 4.1.0 demandée par l'auteur le 26/12** (tag `v4.1.0`, `.deb`
-> seul). L'auteur indexe ses 83 000 photos avec
+> seul).
+> **Après la 4.1.0 (26/12, « Non publié » au CHANGELOG, essayé par l'auteur sur le paquet
+> `4.1.0+v411essai1`)** : option « photos sans coordonnées » de la vidéo décochée par défaut ; texte de
+> présentation du carnet sur l'image de titre ; zoom des cartes de la vidéo limité aux niveaux en cache
+> (`cartefixe.cached_zoom` : cadrage gardé si 90 % en cache, sinon jusqu'à 4 niveaux en dessous ; zoom
+> stocké dans le plan, `make_plan(tile_dir=, intro=)`). Suites de tests non relancées. L'auteur indexe ses 83 000 photos avec
 > DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
 > approximative ») : ses retours éventuels passent avant toute autre évolution.
 

@@ -284,11 +284,11 @@ commande reste visible et explique comment l'installer.
 
 | Depuis | Commande | Ce que reprend la vidéo |
 |---|---|---|
-| La carte | itinéraire affiché › *Créer la vidéo…* | les journées montrées (ou une seule), la plage horaire, les arrêts ; en option, les photos sans coordonnées prises ces jours-là |
-| Un carnet de voyage | *Exporter… › Vidéo (MP4)…* | l'ordre du carnet, son nom, les titres et textes des journées, les légendes ; les photos écartées restent absentes |
+| La carte | itinéraire affiché › *Créer la vidéo…* | les journées montrées (ou une seule), la plage horaire, les arrêts ; en option (décochée par défaut), les photos sans coordonnées prises ces jours-là |
+| Un carnet de voyage | *Exporter… › Vidéo (MP4)…* | l'ordre du carnet, son nom et son texte de présentation, les titres et textes des journées, les légendes ; les photos écartées restent absentes |
 
 **Contenu de la vidéo :**
-1. le titre, la période et une photo en fond ;
+1. le titre, la période et une photo en fond ; avec un carnet, son texte de présentation, avec le temps de le lire ;
 2. la carte du voyage, avec le tracé de chaque journée ;
 3. pour chaque journée :
    - un intertitre : « Jour 3 », la date, les villes et la distance ; avec un carnet, le titre et le texte du jour, avec le temps de les lire ;
@@ -308,9 +308,10 @@ légende du carnet. Les vidéos de la photothèque sont représentées par une i
 - musique : un fichier audio de votre choix, répété s'il est trop court, avec un fondu à la fin.
   Vous restez responsable des droits sur cette musique.
 
-Le dialogue affiche la durée estimée et le nombre de tuiles de carte absentes du cache. Une zone
-jamais affichée dans la carte apparaît en fond uni ; zoomer une fois sur chaque journée dans la
-carte l'ajoute au cache.
+Le dialogue affiche la durée estimée et le nombre de tuiles de carte absentes du cache. Rien n'est
+téléchargé : chaque carte prend le niveau de zoom le plus précis que le cache contient, jusqu'à
+quatre niveaux en dessous du cadrage idéal. Une zone jamais affichée dans la carte apparaît en fond
+uni ; zoomer une fois sur chaque journée dans la carte l'ajoute au cache.
 
 **Choix des photos.** *Choisir les photos…* montre toutes les photos dans l'ordre exact de la vidéo,
 groupées par journée. Chacune a une case cochée en dessous : décochez celles qui ne doivent pas y

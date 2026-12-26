@@ -287,11 +287,14 @@ class Plan:
 
     def map_days(self) -> list:
         """[(indice de la journée, [(lat, lon) des arrêts])] des cartes du jour, pour la couverture des tuiles."""
+        return [(d, pts) for d, pts, _z in self._map_days()]
+
+    def _map_days(self) -> list:
         seen, out = set(), []
         for s in self.segments:
             if s.kind in ("daymap", "leg") and s.data["day"] not in seen:
                 seen.add(s.data["day"])
-                out.append((s.data["day"], s.data["pts"]))
+                out.append((s.data["day"], s.data["pts"], s.data.get("zoom")))
         return out
 
 
@@ -376,10 +379,12 @@ def _cam_scale(a: tuple, b: tuple, size: tuple) -> float:
 
 
 def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
-              place_name: Optional[Callable] = None, exclude: Optional[Iterable] = None) -> Plan:
+              place_name: Optional[Callable] = None, exclude: Optional[Iterable] = None,
+              tile_dir: str = "", intro: str = "") -> Plan:
     """Plan de la vidéo. days : journées de voyage.build_days ; place_name(lat, lon) → nom de lieu (facultatif) ;
-    exclude : identifiants (item_id) des photos décochées par l'utilisateur. Lève ValueError s'il n'y a aucune
-    photo."""
+    exclude : identifiants (item_id) des photos décochées par l'utilisateur ; tile_dir : cache des tuiles, pour
+    limiter le zoom des cartes aux niveaux qu'il contient (4.1.1, cartefixe.cached_zoom) ; intro : texte de
+    présentation d'un carnet, sur l'image de titre (4.1.1). Lève ValueError s'il n'y a aucune photo."""
     excl = frozenset(exclude or ())
     o = normalize(opts)
     size = SIZES[o["size"]]
@@ -390,11 +395,17 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
     stats = [x for x in (f"{s['days']} jour{'s' if s['days'] > 1 else ''}" if s["days"] else "",
                          f"{s['photos']} photo{'s' if s['photos'] > 1 else ''}", voyage.km_label(s["km"])) if x]
     cover = next((p for d in days for p in d["photos"] if not p.get("is_video")), None)
-    segs.append(Segment("title", TITLE_S, 0.0, {"title": title or "Itinéraire", "period": voyage.period_label(s),
-                                                 "stats": " · ".join(stats), "cover": cover}))
+    intro = " ".join((intro or "").split())
+    intro_s = min(TEXT_MAX_S, len(intro.split()) * TEXT_S_PER_WORD) if intro else 0.0
+    segs.append(Segment("title", TITLE_S + intro_s, 0.0, {"title": title or "Itinéraire",
+                                                          "period": voyage.period_label(s),
+                                                          "stats": " · ".join(stats), "cover": cover,
+                                                          "intro": intro}))
     map_days = [(i, [(st["lat"], st["lon"]) for st in d["stops"]]) for i, d in enumerate(days) if d.get("stops")]
     if with_map and map_days:
-        segs.append(Segment("overview", OVERVIEW_S, f, {"days": map_days}))
+        ov = [p for _i, p in map_days]
+        segs.append(Segment("overview", OVERVIEW_S, f, {
+            "days": map_days, "zoom": cartefixe.cached_zoom(ov, tile_dir, size, size[0] / 1280)}))
     big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
     scale = size[0] / 1280 * MAP_K
     for di, d in enumerate(days):
@@ -411,7 +422,7 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
         pts = [(st["lat"], st["lon"]) for st in d.get("stops") or []]
         use_map = with_map and bool(pts)
         if use_map:
-            z, x0, y0 = cartefixe.view(pts, big, scale)
+            z, x0, y0 = cartefixe.view(pts, big, scale, cartefixe.cached_zoom([pts], tile_dir, big, scale))
             px = [(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in pts]
         visited: list = []
         cam_s = MAP_K
@@ -423,12 +434,13 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
                 if not visited:
                     s_to = 1.0
                     segs.append(Segment("daymap", DAYMAP_S + HOLD_S, f, {
-                        "day": di, "pts": pts, "px": px, "big": big, "to": g["stop"], "s_from": MAP_K, "s_to": s_to}))
+                        "day": di, "pts": pts, "px": px, "big": big, "zoom": z, "to": g["stop"],
+                        "s_from": MAP_K, "s_to": s_to}))
                 else:
                     a, b = visited[-1], g["stop"]
                     s_to = _cam_scale(px[a], px[b], size)
                     segs.append(Segment("leg", LEG_S + HOLD_S, f if prev_kind == "photo" else 0.0, {
-                        "day": di, "pts": pts, "px": px, "big": big, "path": list(visited), "a": a, "b": b,
+                        "day": di, "pts": pts, "px": px, "big": big, "zoom": z, "path": list(visited), "a": a, "b": b,
                         "s_from": cam_s, "s_to": s_to}))
                 visited.append(g["stop"])
                 cam_s = s_to
@@ -448,13 +460,14 @@ def coverage(plan: Plan, tile_dir: str) -> tuple[int, int]:
         return 0, 0
     size = plan.size
     used = missing = 0
-    md = plan.map_days()
-    if md and any(s.kind == "overview" for s in plan.segments):
-        u, m = cartefixe.coverage([p for _i, p in md], tile_dir, size, size[0] / 1280)
+    ov = next((s for s in plan.segments if s.kind == "overview"), None)
+    if ov is not None:
+        u, m = cartefixe.coverage([p for _i, p in ov.data["days"]], tile_dir, size, size[0] / 1280,
+                                  ov.data.get("zoom"))
         used, missing = used + u, missing + m
     big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
-    for _i, pts in md:
-        u, m = cartefixe.coverage([pts], tile_dir, big, size[0] / 1280 * MAP_K)
+    for _i, pts, z in plan._map_days():
+        u, m = cartefixe.coverage([pts], tile_dir, big, size[0] / 1280 * MAP_K, z)
         used, missing = used + u, missing + m
     return used, missing
 
@@ -505,9 +518,9 @@ class Renderer:
         if k == "photo":
             return self._prep_photo(s.data)
         if k in ("daymap", "leg"):
-            return self._prep_map([s.data["pts"]], s.data["big"], self.u * MAP_K)
+            return self._prep_map([s.data["pts"]], s.data["big"], self.u * MAP_K, s.data.get("zoom"))
         if k == "overview":
-            return self._prep_map([p for _i, p in s.data["days"]], (self.W, self.H), self.u)
+            return self._prep_map([p for _i, p in s.data["days"]], (self.W, self.H), self.u, s.data.get("zoom"))
         if k == "title":
             return self._card_title(s.data)
         if k == "daytitle":
@@ -540,8 +553,9 @@ class Renderer:
             for key in [k for k in self._res if self._last.get(k, -1) < i]:
                 self._res.pop(key, None)
 
-    def _prep_map(self, days_pts: list, size: tuple, scale: float):
-        r = cartefixe.render(days_pts, self.tile_dir, size, muted=True, scale=scale, route=False, attribution=False)
+    def _prep_map(self, days_pts: list, size: tuple, scale: float, zoom: Optional[int] = None):
+        r = cartefixe.render(days_pts, self.tile_dir, size, muted=True, scale=scale, route=False, attribution=False,
+                             zoom=zoom)
         if r is None:
             return None
         with self._lock:
@@ -598,11 +612,24 @@ class Renderer:
                 ph = ImageOps.fit(ph, (self.W, self.H), Image.LANCZOS)
                 img = Image.blend(ph, img, 0.68)
         draw = ImageDraw.Draw(img)
-        H = self.H
-        self._center(draw, int(H * 0.36), d["title"], font(int(H * 0.075), "Bold"), TEXT)
-        self._center(draw, int(H * 0.50), d["period"], font(int(H * 0.036), "Medium"), TEXT)
+        H, W = self.H, self.W
+        intro = d.get("intro") or ""
+        ft = font(int(H * 0.030))
+        lines = _wrap(draw, intro, ft, int(W * 0.7), TEXT_MAX_LINES) if intro else []
+        lh = int(H * 0.045)
+        # sans texte de présentation : mise en page d'origine ; avec : le bloc remonte de la moitié du texte
+        y = H * 0.36 - (len(lines) * lh + H * 0.04) / 2 if lines else H * 0.36
+        self._center(draw, int(y), d["title"], font(int(H * 0.075), "Bold"), TEXT)
+        self._center(draw, int(y + H * 0.14), d["period"], font(int(H * 0.036), "Medium"), TEXT)
+        yy = y + H * 0.21
         if d.get("stats"):
-            self._center(draw, int(H * 0.57), d["stats"], font(int(H * 0.028)), MUTED)
+            self._center(draw, int(yy), d["stats"], font(int(H * 0.028)), MUTED)
+            yy += H * 0.08
+        else:
+            yy += H * 0.02
+        for ln in lines:
+            draw.text(((W - _text_w(draw, ln, ft)) / 2, yy), ln, font=ft, fill=TEXT)
+            yy += lh
         return {"static": img}
 
     def _card_day(self, d: dict):

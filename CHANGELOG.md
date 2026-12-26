@@ -4,6 +4,19 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Modifié
+- Vidéo : l'option « Ajouter les photos sans coordonnées prises ces jours-là » est décochée par
+  défaut. Cochée, elle faisait entrer des photos prises ailleurs le même jour.
+- Vidéo d'un carnet : le texte de présentation du carnet s'affiche sous le titre, la période et les
+  chiffres de l'image de titre (au plus 6 lignes), qui dure alors le temps de le lire (au plus 8 s de
+  plus).
+- Vidéo : chaque carte (vue d'ensemble et carte du jour) prend le niveau de zoom le plus précis que
+  le cache des tuiles contient : le cadrage idéal si 90 % de ses tuiles sont en cache, sinon jusqu'à
+  quatre niveaux en dessous. Les cartes en fond uni deviennent rares ; rien n'est téléchargé. Les
+  cartes figées des carnets et catalogues ne changent pas.
+
 ## [4.1.0] — 2026-12-26 — vidéo d'un voyage
 
 Développée d'après `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (validé le 25/12/2026), en

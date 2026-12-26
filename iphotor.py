@@ -8167,8 +8167,10 @@ class VideoDialog(_Dialog):
     PER_STOP = [(0, "toutes")] + [(n, f"au plus {n}") for n in (1, 2, 3, 4, 5, 8, 10)]
 
     def __init__(self, app: "MainWindow", parent, title: str, base_items: list, extra_items: list, n_days: int,
-                 photo_of: Optional[dict] = None, texts: Optional[dict] = None, carnet: bool = False):
-        """carnet : éléments dans l'ordre du carnet (gardé), texts = {AAAA-MM-JJ: (titre, texte)} des journées."""
+                 photo_of: Optional[dict] = None, texts: Optional[dict] = None, carnet: bool = False,
+                 intro: str = ""):
+        """carnet : éléments dans l'ordre du carnet (gardé), texts = {AAAA-MM-JJ: (titre, texte)} des journées,
+        intro : texte de présentation du carnet (image de titre, 4.1.1)."""
         if carnet:
             heading = "Créer la vidéo du carnet"
             sub = (f"{plural(len(base_items), 'photo')} sur {plural(n_days, 'journée')}, dans l'ordre du carnet, "
@@ -8180,7 +8182,7 @@ class VideoDialog(_Dialog):
         super().__init__(app, parent, "Vidéo — iphotor", heading, sub, icon="video")
         self.result: Optional[tuple] = None
         self.base, self.extra = base_items, extra_items
-        self.texts, self.carnet = texts or {}, carnet
+        self.texts, self.carnet, self.intro = texts or {}, carnet, intro or ""
         self.photo_of = photo_of or {}
         self.excluded: set = set()
         self.tile_dir = os.path.join(CACHE_DIR, "tuiles")
@@ -8235,7 +8237,8 @@ class VideoDialog(_Dialog):
             cb.bind("<<ComboboxSelected>>", lambda _e, cb=cb: (cb.selection_clear(), self.update_estimate()))
         self.kenburns = tk.BooleanVar(value=o["kenburns"])
         self.banner = tk.BooleanVar(value=o["banner"])
-        self.nogps = tk.BooleanVar(value=bool(extra_items))
+        # 4.1.1 : décochée par défaut (des photos sans position, prises le même jour ailleurs, s'invitaient)
+        self.nogps = tk.BooleanVar(value=False)
         ttk.Checkbutton(b, text="Zoom lent sur les photos", variable=self.kenburns).pack(anchor="w")
         ttk.Checkbutton(b, text="Bandeau : date, heure et lieu sur chaque photo", variable=self.banner).pack(anchor="w")
         cb = ttk.Checkbutton(b, text=f"Ajouter les photos sans coordonnées prises ces jours-là "
@@ -8308,7 +8311,7 @@ class VideoDialog(_Dialog):
     def update_estimate(self) -> None:
         try:
             plan = videolib.make_plan(self.days(), self.opts(), self.title_var.get(),
-                                      exclude=self.excluded)
+                                      exclude=self.excluded, tile_dir=self.tile_dir, intro=self.intro)
         except ValueError as exc:
             self.estimate.config(text=str(exc))
             self.tiles_note.config(text="")
@@ -8337,7 +8340,7 @@ class VideoDialog(_Dialog):
         opts = self.opts()
         try:
             # tout le plan (sans les exclusions) : les photos déjà décochées restent visibles, décochées
-            full = videolib.make_plan(self.days(), opts, title)
+            full = videolib.make_plan(self.days(), opts, title, tile_dir=self.tile_dir, intro=self.intro)
         except ValueError as exc:
             messagebox.showinfo("Vidéo", str(exc), parent=self.win)
             return
@@ -8350,7 +8353,8 @@ class VideoDialog(_Dialog):
             return
         self.excluded = pick.result
         self.update_estimate()
-        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded)
+        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded, tile_dir=self.tile_dir,
+                                  intro=self.intro)
         if plan.long:
             d = int(round(plan.duration / 60))
             if not messagebox.askyesno("Vidéo", f"La vidéo durera environ {d} minutes ({plural(plan.photos, 'photo')}). "
@@ -20820,14 +20824,15 @@ class MainWindow:
             messagebox.showinfo("Vidéo", "Ce carnet n'a aucune photo retenue.", parent=parent)
             return
         n_days = len({voyagelib.day_of(it.get("ts")) for it in items})
-        d = VideoDialog(self, parent, v["name"], items, [], n_days, {}, texts=texts, carnet=True)
+        intro = v.get("description") or ""
+        d = VideoDialog(self, parent, v["name"], items, [], n_days, {}, texts=texts, carnet=True, intro=intro)
         if not d.result:
             return
         name, opts, dest, _nogps, excluded = d.result
-        self.make_video(name, d.items(), opts, dest, parent, excluded, texts)
+        self.make_video(name, d.items(), opts, dest, parent, excluded, texts, intro)
 
     def make_video(self, title: str, items: list, opts: dict, dest: str, parent,
-                   excluded: Optional[set] = None, texts: Optional[dict] = None) -> None:
+                   excluded: Optional[set] = None, texts: Optional[dict] = None, intro: str = "") -> None:
         """Fabrique la vidéo dans un fil (TaskDialog : progression, Annuler). Rien n'est écrit dans les sources :
         dest et son fichier partiel passent par le garde-fou de lecture seule."""
         roots = self._protected_roots()
@@ -20850,7 +20855,8 @@ class MainWindow:
                     res = gaz.nearest(lat, lon)
                     return res[0] if res else None
             task.text = "Préparation du plan de la vidéo…"
-            plan = videolib.make_plan(videolib.build_days(items, texts), opts, title, place_of, exclude=excluded)
+            plan = videolib.make_plan(videolib.build_days(items, texts), opts, title, place_of, exclude=excluded,
+                                      tile_dir=tile_dir, intro=intro)
             t0 = time.monotonic()
 
             def progress(done, total, text):
