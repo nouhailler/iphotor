@@ -1,7 +1,7 @@
 # Rapport final — export vidéo d'un voyage (4.1.0)
 
 Date : 26/12/2026. Cahier des charges : `CAHIER_DES_CHARGES_EXPORT_VIDEO.md`, validé le 25/12/2026 avec toutes les réponses proposées.
-Statut : **étape 5 faite et commitée le 26/12. Version 4.1.0 prête, non publiée** : ni tag, ni release, ni paquet 4.1.0 sans l'accord de l'auteur.
+Statut : **étape 5 faite et commitée le 26/12. Version 4.1.0 publiée le 26/12/2026** à la demande de l'auteur : tag `v4.1.0`, release avec le paquet Debian seul (pas d'archive Windows).
 
 ## 1. Les cinq étapes
 
@@ -19,7 +19,7 @@ Deux demandes de l'auteur ont été ajoutées en cours de route :
 
 ## 2. Tests
 
-**Nouvelle suite sans interface : `tests/test_video.py`** (20 tests, tous réussis). Elle vérifie :
+**Nouvelle suite sans interface : `tests/test_video.py`** (21 tests, tous réussis ; le 21e, ajouté après la décision du § 3, vérifie la limite de 8 fils de l'encodeur). Elle vérifie :
 - **le plan** :
   - l'ordre des séquences (titre, vue d'ensemble, intertitre, carte du jour, photos, trajet, image de fin) ;
   - les durées : la durée estimée est la somme des séquences moins les fondus, et le nombre d'images vaut durée × cadence ;
@@ -76,7 +76,7 @@ Données d'essai : 60 photos **générées** de 12 Mpx (4000 × 3000) et un faux
 |---|---|---|
 | Composition d'une image 1080p : 40 ms au plus en moyenne | **16,5 ms** en moyenne (médiane 13,7 ms, 95 % sous 33,3 ms, pire 221 ms : ouverture d'une photo) | ✅ |
 | Vidéo de 3 min en 1080p25 en moins de 4 min | **92 s** pour 175 s de vidéo (0,53 × la durée), fichier de 13,1 Mo | ✅ |
-| Mémoire : moins de 500 Mo en plus de l'application | iphotor (Python) : pic à 445 Mo, soit **+368 Mo** ; **`ffmpeg` : pic à 1 150 Mo**, dans son propre processus | ⚠ écart |
+| Mémoire : moins de 500 Mo en plus de l'application | iphotor (Python) : pic à 445 Mo, soit **+368 Mo** ; `ffmpeg` : pic à 1 150 Mo sans limite, **742 Mo** limité à 8 fils (décision de l'auteur, 26/12), dans son propre processus | ⚠ écart réduit |
 
 **L'écart de mémoire vient d'`ffmpeg`**, plus précisément de l'encodeur `libx264` : il garde des images d'avance et en encode plusieurs à la fois. Sa mémoire grandit avec le nombre de fils, ici 16.
 
@@ -88,7 +88,18 @@ Mesure séparée (20 s de vidéo 1080p, `preset medium`) :
 | 8 | 719 Mo | 3,5 s |
 | 4 | 629 Mo | 4,7 s |
 
-Même à 4 fils, l'objectif n'est pas tenu. La composition étant le facteur limitant (92 s au total), limiter à 8 fils coûterait peu de temps. Ce réglage n'a pas été changé sans l'avis de l'auteur.
+Même à 4 fils, l'objectif n'est pas tenu. La composition étant le facteur limitant (92 s au total), limiter à 8 fils coûte peu de temps.
+
+**Décision de l'auteur (26/12) : limiter `libx264` à 8 fils** (`ENCODER_THREADS`, au plus le nombre de cœurs). Mesure refaite sur le même plan :
+
+| | Sans limite | 8 fils |
+|---|---|---|
+| Fabrication de 175 s de vidéo 1080p | 92,1 s | 93,5 s |
+| Pic mémoire d'`ffmpeg` | 1 150 Mo | **742 Mo** |
+| Composition moyenne d'une image | 16,5 ms | 17,1 ms |
+| Fichier | 13,1 Mo | 13,2 Mo |
+
+L'écart à l'objectif de 500 Mo demeure, réduit d'un tiers. Il tient à l'encodeur H.264 lui-même.
 
 **Limite de la mesure** : les photos générées sont des dégradés (258 Ko pour 12 Mpx). De vraies photos de 4 à 8 Mo demandent plus de décodage ; la composition moyenne restera sans doute sous l'objectif, mais ce n'est pas mesuré.
 
@@ -122,7 +133,7 @@ Deux points visibles :
 | 4 | Attribution OpenStreetMap dès qu'une tuile sert | ✅ | `test_attribution_des_qu_une_tuile_sert` |
 | 5 | Arrêt sans fichier partiel | ✅ | `test_arret_sans_fichier_partiel` ; `test_gui_video` B1 |
 | 6 | Sans `ffmpeg` : message clair, pas de plantage | ✅ | `SansFfmpeg.test_message_clair` ; message d'installation dans l'application (étape 2) |
-| 7 | Objectifs du § 10 tenus, ou écart mesuré et expliqué | ✅ avec un écart | Temps tenus largement ; mémoire d'`ffmpeg` au-delà de l'objectif, mesurée et expliquée (§ 3) |
+| 7 | Objectifs du § 10 tenus, ou écart mesuré et expliqué | ✅ avec un écart | Temps tenus largement ; mémoire d'`ffmpeg` au-delà de l'objectif (742 Mo à 8 fils), mesurée et expliquée (§ 3) |
 | 8 | Thèmes clair et sombre, HiDPI dans le dialogue | ⚠ en partie | Thèmes vérifiés (`test_gui_video` D1, captures en sombre). Dimensions en `px()` comme le reste de l'application, mais **pas essayé à l'échelle 2** |
 | 9 | Toutes les suites existantes réussissent | ✅ | § 2 |
 
@@ -130,10 +141,10 @@ Huit critères remplis, dont un avec un écart expliqué, et un en partie.
 
 ## 6. Ce qui reste ouvert
 
-- **Mémoire d'`ffmpeg`** : limiter `libx264` à 8 fils ramène le pic de 1,1 Go à 0,7 Go, pour un coût en temps faible. À décider par l'auteur.
-- **Windows** : la recherche d'`ffmpeg` et la fabrication n'ont été essayées que par simulation ; la CI les essaiera au prochain envoi.
+- **Mémoire d'`ffmpeg`** : limitée à 8 fils le 26/12 (742 Mo au lieu de 1 150 Mo) ; toujours au-delà de l'objectif de 500 Mo.
+- **Windows** : la CI du 26/12 (commit `739021d`) a réussi entièrement. `test_video` y a passé 14 tests et en a ignoré 6, ceux de la fabrication, car `ffmpeg` est absent de la machine de GitHub. Le diagnostic de l'exécutable l'indique bien (« ffmpeg absent — winget install Gyan.FFmpeg »). La fabrication sous Windows n'est donc **pas encore essayée**.
 - **HiDPI** : le dialogue n'a pas été essayé à l'échelle 2.
 - **De vraies photos** : pas de mesure sur de gros fichiers, des HEIC ou des RAW ; l'auteur a fait ses essais sur les paquets d'essai.
 - **Numérotation des journées** sur une longue période (« Jour 110 ») : c'est la règle des carnets, gardée telle quelle.
 - **Anomalies antérieures**, toujours ouvertes : A35 (échecs intermittents de `test_gui_v2`, absents cette fois) et A37 (`run_tests.sh` renvoie toujours 0).
-- **Publication** : l'envoi sur GitHub, le paquet 4.1.0, le tag et la release attendent l'accord de l'auteur.
+- **Publication** : faite le 26/12 à la demande de l'auteur (tag `v4.1.0`, paquet Debian seul). L'archive Windows n'est pas jointe : elle n'a pas été essayée à la main, et la variable `JOINDRE_ARCHIVE_WINDOWS` n'est pas posée.

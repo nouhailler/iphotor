@@ -74,7 +74,7 @@ essai) ont ajouté, dans l'ordre :
 - **2.16** : historique de toutes les bibliothèques déjà ouvertes (essayé par l'auteur : « tout
   marche »). **2.17** : historique des dossiers déjà ouverts.
 - **3.0** : V3 « Photo Library Studio » (refonte graphique sombre, § 8.9).
-- **4.0 (en cours, non publiée)** : V4 « espaces photographiques » : stabilisation de la V3,
+- **4.0 (publiée le 25/12)** : V4 « espaces photographiques » : stabilisation de la V3,
   collections intelligentes enrichies, explorateur EXIF, carnets de voyages, catalogues, recherche
   visuelle locale, licence MIT. Étapes 0 à 5 faites sur 7 ; **tout est au § 8.10**, qui dit aussi
   exactement par où reprendre.
@@ -117,7 +117,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 2.17.0 | 23/12/2026 | `f4d94a9` | historique des dossiers (instantanés de chaque visite, par date, par année), date exacte des fichiers dans les instantanés ; release GitHub avec le `.deb` |
 | 3.0.0 | 24/12/2026 | voir `git log` | V3 « Photo Library Studio » : thème sombre, écran principal, accueil en tableau de bord, visionneuse, Réglages, boîtes thémées (§ 8.9, `reports/v3/`) ; release GitHub avec le `.deb` |
 | 4.0.0 | 25/12/2026 | étapes `566cfda` à `25ccde2`, puis l'étape 7 | V4 « espaces photographiques » : collections intelligentes, explorateur EXIF, carnets de voyages, catalogues, recherche visuelle locale, licence MIT (§ 8.10, `reports/v4/`)  ; publiée le 25/12 (`.deb` seul, pas d'archive Windows) |
-| 4.1.0 | 26/12/2026 | `c244d21` à `ad2ffab`, puis l'étape 5 | Vidéo d'un itinéraire ou d'un carnet (MP4, ffmpeg facultatif), choix des photos, zoom visible dans la visionneuse (`reports/v4.1/`) ; **prête, non publiée** |
+| 4.1.0 | 26/12/2026 | `c244d21` à `739021d`, puis la publication | Vidéo d'un itinéraire ou d'un carnet (MP4, ffmpeg facultatif), choix des photos, zoom visible dans la visionneuse (`reports/v4.1/`) ; publiée le 26/12 (`.deb` seul, pas d'archive Windows) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -591,12 +591,14 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > paquet, recherche d'`ffmpeg` sous Windows (winget, Chocolatey, Scoop, à côté d'`iphotor.exe`),
 > LibreOffice et ffmpeg dans *Aide › Diagnostic*, README, guide et CHANGELOG (section 4.1.0 non
 > publiée) ; `reports/v4.1/ETAPE_4_PAQUET_DOCUMENTATION.md` (commit `ad2ffab`).
-> **Étape 5 faite et commitée le 26/12** : `tests/test_video.py` (20 tests), `tests/test_gui_video.py`
+> **Étape 5 faite et commitée le 26/12** : `tests/test_video.py` (21 tests), `tests/test_gui_video.py`
 > (19 vérifications), toutes les suites réussies ; mesures `tests/mesure_video.py` (composition
-> 16,5 ms, 3 min de 1080p en 92 s ; mémoire d'ffmpeg 1,1 Go au-delà de l'objectif, limiter libx264 à
-> 8 fils à décider) ; vidéo d'exemple `reports/v4.1/exemple/` ; **APP_VERSION 4.1.0**, non publiée ;
+> 16,5 ms, 3 min de 1080p en 92 s ; mémoire d'ffmpeg 1,1 Go, ramenée à 742 Mo en limitant libx264 à
+> 8 fils, décision de l'auteur du 26/12 ; toujours au-delà de l'objectif de 500 Mo) ; vidéo d'exemple `reports/v4.1/exemple/` ; **APP_VERSION 4.1.0** ;
 > `reports/v4.1/RAPPORT_FINAL.md` (8 critères sur 9, 1 en partie : HiDPI à l'échelle 2). Reste, sur
-> accord : envoi sur GitHub, paquet 4.1.0, tag et release ; limiter libx264 à 8 fils (à décider). L'auteur indexe ses 83 000 photos avec
+> CI Windows du 26/12 réussie (fabrication de la vidéo non essayée sous Windows : ffmpeg absent de la
+> machine de GitHub). **Publication de la 4.1.0 demandée par l'auteur le 26/12** (tag `v4.1.0`, `.deb`
+> seul). L'auteur indexe ses 83 000 photos avec
 > DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
 > approximative ») : ses retours éventuels passent avant toute autre évolution.
 
@@ -630,7 +632,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
 | 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
-| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 à 4 commitées (`c244d21` à `ad2ffab`) ; étape 5 commitée le 26/12 ; **4.1.0 prête, non publiée** | **`reports/v4.1/`** |
+| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 à 4 commitées (`c244d21` à `ad2ffab`) ; étape 5 commitée le 26/12 ; **4.1.0 publiée le 26/12** (`.deb` seul) | **`reports/v4.1/`** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 

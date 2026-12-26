@@ -53,6 +53,9 @@ KB_ZOOM = 0.08              # zoom lent : au plus 8 %
 MAP_K = 1.6                 # carte du jour composée 1,6 fois plus grande que la vidéo (la caméra s'y déplace)
 LONG_VIDEO_S = 20 * 60      # au-delà : confirmation dans le dialogue
 MUSIC_FADE_S = 2.0
+# libx264 garde des images d'avance pour chaque fil : sans limite (16 fils), pic mesuré à 1,1 Go en 1080p ;
+# à 8 fils, environ 0,7 Go, pour un temps à peine plus long (la composition des images reste le facteur limitant)
+ENCODER_THREADS = 8
 TEXT_S_PER_WORD, TEXT_MAX_S = 0.3, 8.0      # intertitre d'une journée avec un texte du carnet : temps de lecture
 TEXT_MAX_LINES = 6
 
@@ -865,7 +868,9 @@ def _ffmpeg_cmd(ffmpeg: str, plan: Plan, out: str) -> list:
     if music:
         st = max(0.0, plan.duration - MUSIC_FADE_S)
         cmd += ["-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-af", f"afade=t=out:st={st:.2f}:d={MUSIC_FADE_S}"]
-    cmd += ["-t", f"{plan.duration:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+    threads = max(1, min(ENCODER_THREADS, os.cpu_count() or ENCODER_THREADS))
+    cmd += ["-t", f"{plan.duration:.3f}", "-c:v", "libx264", "-threads", str(threads), "-preset", "medium", "-crf", "20",
+            "-pix_fmt", "yuv420p",
             "-movflags", "+faststart", "-f", "mp4", out]
     return cmd
 

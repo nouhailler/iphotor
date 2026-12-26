@@ -165,6 +165,12 @@ class Plan(TmpCase):
         with self.assertRaises(ValueError):
             video.make_plan([], {}, "Vide")
 
+    def test_encodeur_limite_a_8_fils(self):
+        cmd = video._ffmpeg_cmd("ffmpeg", self.plan(self.items(1), mode="diaporama"), "x.mp4")
+        i = cmd.index("-threads")
+        self.assertLessEqual(int(cmd[i + 1]), video.ENCODER_THREADS)
+        self.assertGreater(i, cmd.index("libx264"))                 # option de l'encodeur, pas de l'entrée
+
     def test_reglages_bornes(self):
         o = video.normalize({"photo_s": 99, "fade_s": -1, "fps": 60, "size": "4k", "mode": "x", "inconnu": 1})
         self.assertEqual((o["photo_s"], o["fade_s"], o["fps"], o["size"], o["mode"]), (8.0, 0.0, 25, "1080p", "carte"))
