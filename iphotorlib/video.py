@@ -26,7 +26,7 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from . import cartefixe, storage, voyage
 from . import tiles as tilelib
@@ -219,6 +219,10 @@ class Plan:
         self.photos = sum(1 for s in segments if s.kind == "photo")
         self.long = t > LONG_VIDEO_S
 
+    def photo_items(self) -> list:
+        """Éléments des photos, dans l'ordre où elles passent dans la vidéo."""
+        return [s.data["item"] for s in self.segments if s.kind == "photo"]
+
     def map_days(self) -> list:
         """[(indice de la journée, [(lat, lon) des arrêts])] des cartes du jour, pour la couverture des tuiles."""
         seen, out = set(), []
@@ -227,6 +231,11 @@ class Plan:
                 seen.add(s.data["day"])
                 out.append((s.data["day"], s.data["pts"]))
         return out
+
+
+def item_id(it: dict) -> tuple:
+    """Identifiant stable d'un élément de la vidéo (portée, clé, chemin) : sert à en écarter certains."""
+    return (it.get("scope"), it.get("key"), it.get("path"))
 
 
 def _pick(photos: list, m: int) -> list:
@@ -238,7 +247,7 @@ def _pick(photos: list, m: int) -> list:
     return [photos[round(i * (len(photos) - 1) / (m - 1))] for i in range(m)]
 
 
-def _groups(day: dict, max_per_stop: int) -> list:
+def _groups(day: dict, max_per_stop: int, exclude: frozenset = frozenset()) -> list:
     """Photos de la journée, dans l'ordre de la journée (ordre du carnet), groupées par arrêt.
     Une photo sans coordonnées reste avec le groupe en cours ; un premier groupe sans arrêt adopte le
     premier arrêt rencontré (la carte arrive avant les photos)."""
@@ -260,7 +269,8 @@ def _groups(day: dict, max_per_stop: int) -> list:
         else:
             groups.append({"stop": si, "photos": [p]})
     for g in groups:
-        g["photos"] = _pick(g["photos"], max_per_stop)
+        # le choix « au plus N par arrêt » est fait d'abord : écarter une photo ne fait pas entrer sa voisine
+        g["photos"] = [p for p in _pick(g["photos"], max_per_stop) if item_id(p) not in exclude]
     return groups
 
 
@@ -304,9 +314,11 @@ def _cam_scale(a: tuple, b: tuple, size: tuple) -> float:
 
 
 def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
-              place_name: Optional[Callable] = None) -> Plan:
-    """Plan de la vidéo. days : journées de voyage.build_days ; place_name(lat, lon) → nom de lieu (facultatif).
-    Lève ValueError s'il n'y a aucune photo."""
+              place_name: Optional[Callable] = None, exclude: Optional[Iterable] = None) -> Plan:
+    """Plan de la vidéo. days : journées de voyage.build_days ; place_name(lat, lon) → nom de lieu (facultatif) ;
+    exclude : identifiants (item_id) des photos décochées par l'utilisateur. Lève ValueError s'il n'y a aucune
+    photo."""
+    excl = frozenset(exclude or ())
     o = normalize(opts)
     size = SIZES[o["size"]]
     f = o["fade_s"]
@@ -324,7 +336,7 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
     big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
     scale = size[0] / 1280 * MAP_K
     for di, d in enumerate(days):
-        groups = _groups(d, o["max_per_stop"])
+        groups = _groups(d, o["max_per_stop"], excl)
         if not any(g["photos"] for g in groups):
             continue
         segs.append(Segment("daytitle", DAYTITLE_S, f, {

@@ -142,6 +142,7 @@ try:
     from iphotorlib import voyage as voyagelib, projets as projetslib  # noqa: E402   V4 : carnets de voyages
     from iphotorlib import visuel as visuellib  # noqa: E402   V4 : recherche visuelle locale (numpy, onnxruntime à la demande)
     from iphotorlib import documents as doclib, cartefixe  # noqa: E402   V4 : documents, carte figée
+    from iphotorlib import video as videolib  # noqa: E402   4.1 : export vidéo d'un itinéraire (ffmpeg facultatif)
     from iphotorlib.documents import carnet as _carnet, catalogue as _catalogue, docx as _docx, html as _html, \
         images as _images, odt as _odt, pdf as _pdf  # noqa: E402,F401   (sous-modules : doclib.html, doclib.odt…)
     from iphotorlib import nuages as nuageslib  # noqa: E402
@@ -1260,6 +1261,8 @@ class Settings:
         self.window_sizes: dict = {}         # V4 : taille des fenêtres secondaires (pixels logiques)
         self.visual_enabled: bool = False    # V4 : recherche visuelle locale (désactivée par défaut)
         self.visual_model: str = "signature"  # V4 : « signature » (intégrée) ou « dinov2 » (facultatif)
+        self.video_opts: dict = {}           # 4.1 : derniers réglages de l'export vidéo (videolib.DEFAULTS)
+        self.video_dir: str = ""             # 4.1 : dernier dossier d'enregistrement d'une vidéo
         self.load()
 
     def load(self) -> None:
@@ -1306,6 +1309,9 @@ class Settings:
             self.map_tiles_muted = bool(data.get("map_tiles_muted", True))
             self.map_tiles_sharp = bool(data.get("map_tiles_sharp", False))
             self.visual_enabled = bool(data.get("visual_enabled", False))
+            vo = data.get("video_opts")
+            self.video_opts = {k: v for k, v in vo.items() if k in videolib.DEFAULTS} if isinstance(vo, dict) else {}
+            self.video_dir = str(data.get("video_dir", "") or "")
             self.visual_model = data.get("visual_model", "signature") \
                 if data.get("visual_model") in ("signature", "dinov2") else "signature"
             # V4 : taille de chaque fenêtre secondaire (pixels logiques), retrouvée à la réouverture
@@ -1342,6 +1348,7 @@ class Settings:
                            "map_year_colors": self.map_year_colors, "map_tiles_muted": self.map_tiles_muted,
                            "map_tiles_sharp": self.map_tiles_sharp,
                            "visual_enabled": self.visual_enabled, "visual_model": self.visual_model,
+                           "video_opts": self.video_opts, "video_dir": self.video_dir,
                            "window_sizes": {k: list(v) for k, v in getattr(self, "window_sizes", {}).items()}},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
@@ -8072,6 +8079,381 @@ class CarnetFromMapDialog(_Dialog):
         self.win.destroy()
 
 
+class VideoDialog(_Dialog):
+    """4.1 : réglages de l'export vidéo d'un itinéraire (reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md, § 6).
+    result : (titre, réglages, chemin du fichier, photos sans coordonnées comprises, photos décochées) ou None."""
+
+    SIZES = (("1080p", "1920 × 1080 (1080p)"), ("720p", "1280 × 720 (720p)"))
+    PER_STOP = [(0, "toutes")] + [(n, f"au plus {n}") for n in (1, 2, 3, 4, 5, 8, 10)]
+
+    def __init__(self, app: "MainWindow", parent, title: str, base_items: list, extra_items: list, n_days: int,
+                 photo_of: Optional[dict] = None):
+        super().__init__(app, parent, "Vidéo — iphotor", "Créer la vidéo de l'itinéraire",
+                         f"{plural(len(base_items), 'photo')} sur {plural(n_days, 'journée')}, d'après l'itinéraire "
+                         "affiché : titre, carte du voyage, puis chaque journée et ses photos.", icon="video")
+        self.result: Optional[tuple] = None
+        self.base, self.extra = base_items, extra_items
+        self.photo_of = photo_of or {}
+        self.excluded: set = set()
+        self.tile_dir = os.path.join(CACHE_DIR, "tuiles")
+        o = videolib.normalize(app.settings.video_opts)
+        b = self.body
+        ttk.Label(b, text="TITRE DE LA VIDÉO", style="Section.TLabel").pack(anchor="w")
+        self.title_var = tk.StringVar(value=title)
+        e = ttk.Entry(b, textvariable=self.title_var, width=52)
+        e.pack(fill="x", pady=(SPACE_XS, SPACE_L))
+        e.focus_set()
+        e.select_range(0, "end")
+
+        ttk.Label(b, text="CONTENU", style="Section.TLabel").pack(anchor="w")
+        self.mode = tk.StringVar(value=o["mode"])
+        row = ttk.Frame(b, style="Panel.TFrame")
+        row.pack(fill="x", pady=(SPACE_XS, SPACE_L))
+        for val, text in (("carte", "Carte et photos"), ("diaporama", "Diaporama seul (sans carte)")):
+            ttk.Radiobutton(row, text=text, value=val, variable=self.mode, command=self.update_estimate).pack(
+                side="left", padx=(0, SPACE_L))
+
+        ttk.Label(b, text="IMAGE", style="Section.TLabel").pack(anchor="w")
+        grid = ttk.Frame(b, style="Panel.TFrame")
+        grid.pack(fill="x", pady=(SPACE_XS, SPACE_L))
+        grid.columnconfigure(1, weight=1)
+
+        def label(r, c, text):
+            ttk.Label(grid, text=text, style="Panel.TLabel").grid(row=r, column=c, sticky="w", padx=(0, SPACE_M),
+                                                                  pady=(0, SPACE_S))
+        label(0, 0, "Taille")
+        self.size = ttk.Combobox(grid, state="readonly", width=20, values=[t for _v, t in self.SIZES])
+        self.size.set(dict(self.SIZES)[o["size"]])
+        self.size.grid(row=0, column=1, sticky="w", pady=(0, SPACE_S))
+        label(0, 2, "Images / s")
+        self.fps = ttk.Combobox(grid, state="readonly", width=5, values=[str(v) for v in videolib.FPS_CHOICES])
+        self.fps.set(str(o["fps"]))
+        self.fps.grid(row=0, column=3, sticky="w", pady=(0, SPACE_S))
+        label(1, 0, "Durée par photo (s)")
+        self.photo_s = tk.StringVar(value=f"{o['photo_s']:g}")
+        lo, hi = videolib.PHOTO_S_RANGE
+        ttk.Spinbox(grid, from_=lo, to=hi, increment=0.5, width=5, textvariable=self.photo_s, state="readonly",
+                    command=self.update_estimate).grid(row=1, column=1, sticky="w", pady=(0, SPACE_S))
+        label(1, 2, "Fondu (s)")
+        self.fade = tk.StringVar(value=f"{o['fade_s']:g}")
+        lo, hi = videolib.FADE_RANGE
+        ttk.Spinbox(grid, from_=lo, to=hi, increment=0.1, width=5, textvariable=self.fade, state="readonly",
+                    command=self.update_estimate).grid(row=1, column=3, sticky="w", pady=(0, SPACE_S))
+        label(2, 0, "Photos par arrêt")
+        self.per_stop = ttk.Combobox(grid, state="readonly", width=12, values=[t for _v, t in self.PER_STOP])
+        self.per_stop.set(dict(self.PER_STOP).get(o["max_per_stop"], f"au plus {o['max_per_stop']}"))
+        self.per_stop.grid(row=2, column=1, sticky="w")
+        for cb in (self.size, self.fps, self.per_stop):
+            cb.bind("<<ComboboxSelected>>", lambda _e, cb=cb: (cb.selection_clear(), self.update_estimate()))
+        self.kenburns = tk.BooleanVar(value=o["kenburns"])
+        self.banner = tk.BooleanVar(value=o["banner"])
+        self.nogps = tk.BooleanVar(value=bool(extra_items))
+        ttk.Checkbutton(b, text="Zoom lent sur les photos", variable=self.kenburns).pack(anchor="w")
+        ttk.Checkbutton(b, text="Bandeau : date, heure et lieu sur chaque photo", variable=self.banner).pack(anchor="w")
+        cb = ttk.Checkbutton(b, text=f"Ajouter les photos sans coordonnées prises ces jours-là "
+                                     f"({format_count(len(extra_items))})", variable=self.nogps,
+                             command=self.update_estimate)
+        cb.pack(anchor="w", pady=(0, SPACE_L))
+        if not extra_items:
+            cb.state(["disabled"])
+
+        ttk.Label(b, text="MUSIQUE", style="Section.TLabel").pack(anchor="w")
+        mrow = ttk.Frame(b, style="Panel.TFrame")
+        mrow.pack(fill="x", pady=(SPACE_XS, 0))
+        self.music = o["music"] if o["music"] and os.path.isfile(o["music"]) else ""
+        self.music_label = ttk.Label(mrow, text="", style="Panel.TLabel")
+        self.music_label.pack(side="left", fill="x", expand=True)
+        ttk.Button(mrow, text="Aucune", command=lambda: self._set_music("")).pack(side="right")
+        ttk.Button(mrow, text="Choisir…", command=self.choose_music).pack(side="right", padx=(0, SPACE_S))
+        ttk.Label(b, text="Seulement lue, répétée si elle est trop courte. Vous restez responsable de ses droits.",
+                  style="Small.TLabel", wraplength=px(540), justify="left").pack(anchor="w", pady=(0, SPACE_M))
+        self._set_music(self.music)
+
+        self.estimate = ttk.Label(b, text="", style="Panel.TLabel", wraplength=px(540), justify="left")
+        self.estimate.pack(anchor="w")
+        self.tiles_note = ttk.Label(b, text="", style="Small.TLabel", wraplength=px(540), justify="left")
+        self.tiles_note.pack(anchor="w", pady=(SPACE_XS, 0))
+        ttk.Label(b, text="Un nouveau fichier MP4 ; vos photos ne sont ni copiées ni modifiées.", style="Small.TLabel",
+                  wraplength=px(540), justify="left").pack(anchor="w", pady=(SPACE_XS, 0))
+        self.buttons("Choisir les photos…", self.ok)
+        self.win.bind("<Return>", lambda _e: self.ok())
+        self.win.bind("<Escape>", lambda _e: self.win.destroy())
+        self.update_estimate()
+        self._grab()
+        self.win.wait_window()
+
+    def _set_music(self, path: str) -> None:
+        self.music = path
+        self.music_label.config(text=safe_text(os.path.basename(path)) if path else "Aucune musique")
+
+    def choose_music(self) -> None:
+        start = os.path.dirname(self.music) if self.music else os.path.expanduser("~")
+        path = filedialog.askopenfilename(parent=self.win, title="Musique de la vidéo", initialdir=start,
+                                          filetypes=[("Fichiers audio", "*.mp3 *.m4a *.aac *.ogg *.oga *.opus *.flac "
+                                                                        "*.wav *.MP3 *.M4A *.FLAC *.WAV"),
+                                                     ("Tous les fichiers", "*")])
+        if path:
+            self._set_music(path)
+
+    def opts(self) -> dict:
+        size = next(v for v, t in self.SIZES if t == self.size.get())
+        per = next((v for v, t in self.PER_STOP if t == self.per_stop.get()), 0)
+        return videolib.normalize({"mode": self.mode.get(), "size": size, "fps": int(self.fps.get()),
+                                   "photo_s": float(self.photo_s.get().replace(",", ".")),
+                                   "fade_s": float(self.fade.get().replace(",", ".")),
+                                   "kenburns": bool(self.kenburns.get()), "banner": bool(self.banner.get()),
+                                   "max_per_stop": per, "music": self.music})
+
+    def items(self) -> list:
+        return sorted(self.base + (self.extra if self.nogps.get() else []),
+                      key=lambda it: it.get("ts") if it.get("ts") is not None else float("inf"))
+
+    def update_estimate(self) -> None:
+        try:
+            plan = videolib.make_plan(voyagelib.build_days(self.items()), self.opts(), self.title_var.get(),
+                                      exclude=self.excluded)
+        except ValueError as exc:
+            self.estimate.config(text=str(exc))
+            self.tiles_note.config(text="")
+            return
+        d = int(round(plan.duration))
+        dur = f"{d // 60} min {d % 60:02d} s" if d >= 60 else f"{d} s"
+        off = sum(1 for it in self.items() if videolib.item_id(it) in self.excluded)
+        self.estimate.config(text=f"Durée estimée : {dur} · {plural(plan.photos, 'photo')}"
+                                  + (f" ({plural(off, 'photo écartée', 'photos écartées')})" if off else "")
+                                  + (" — vidéo longue" if plan.long else ""))
+        used, missing = videolib.coverage(plan, self.tile_dir)
+        if plan.opts["mode"] != "carte":
+            note = ""
+        elif missing:
+            note = (f"Carte : {plural(missing, 'tuile absente', 'tuiles absentes')} du cache (rien n'est téléchargé), "
+                    "en fond uni. Zoomez une fois sur chaque journée dans la carte pour les inclure.")
+        else:
+            note = f"Carte : {plural(used, 'tuile')} en cache, aucune absente (rien n'est téléchargé)."
+        self.tiles_note.config(text=note)
+
+    def ok(self) -> None:
+        title = self.title_var.get().strip()
+        if not title:
+            messagebox.showwarning("Vidéo", "Donnez un titre à la vidéo.", parent=self.win)
+            return
+        opts = self.opts()
+        try:
+            # tout le plan (sans les exclusions) : les photos déjà décochées restent visibles, décochées
+            full = videolib.make_plan(voyagelib.build_days(self.items()), opts, title)
+        except ValueError as exc:
+            messagebox.showinfo("Vidéo", str(exc), parent=self.win)
+            return
+        pick = VideoPickDialog(self.app, self.win, full, self.photo_of, self.excluded)
+        try:
+            self.win.grab_set()
+        except tk.TclError:
+            pass
+        if pick.result is None:
+            return
+        self.excluded = pick.result
+        self.update_estimate()
+        plan = videolib.make_plan(voyagelib.build_days(self.items()), opts, title, exclude=self.excluded)
+        if plan.long:
+            d = int(round(plan.duration / 60))
+            if not messagebox.askyesno("Vidéo", f"La vidéo durera environ {d} minutes ({plural(plan.photos, 'photo')}). "
+                                       "Vous pouvez limiter le nombre de photos par arrêt ou réduire la durée par "
+                                       "photo.\n\nLa créer quand même ?", parent=self.win):
+                return
+        app = self.app
+        start = app.settings.video_dir if os.path.isdir(app.settings.video_dir or "") else (
+            app.settings.copy_dest if os.path.isdir(app.settings.copy_dest or "") else os.path.expanduser("~"))
+        safe = "".join(ch for ch in title if ch not in '<>:"/\\|?*').strip() or "Itinéraire"
+        dest = filedialog.asksaveasfilename(parent=self.win, title="Enregistrer la vidéo", initialdir=start,
+                                            initialfile=f"{safe}.mp4", defaultextension=".mp4",
+                                            filetypes=[("Vidéo MP4", "*.mp4")])
+        if not dest:
+            return
+        if not dest.lower().endswith(".mp4"):
+            dest += ".mp4"
+        app.settings.video_opts = dict(opts)
+        app.settings.video_dir = os.path.dirname(dest)
+        app.settings.save()
+        self.result = (title, opts, dest, bool(self.nogps.get()), set(self.excluded))
+        self.win.destroy()
+
+
+class VideoPickDialog(_Dialog):
+    """4.1 : choix des photos de la vidéo, dans l'ordre où elles passeront, une case cochée sous chacune.
+    result : identifiants (videolib.item_id) des photos décochées, ou None (Retour)."""
+
+    COLS = 5
+
+    def __init__(self, app: "MainWindow", parent, plan, photo_of: dict, excluded: set):
+        items = plan.photo_items()
+        days = [sg.data["day"] for sg in plan.segments if sg.kind == "photo"]
+        super().__init__(app, parent, "Photos de la vidéo — iphotor", "Photos de la vidéo",
+                         f"{plural(len(items), 'photo')}, dans l'ordre de la vidéo. Décochez celles qui ne doivent "
+                         "pas y figurer.", icon="video")
+        self.win.resizable(True, True)
+        self.result: Optional[set] = None
+        self.items = items
+        self.vars: list = []
+        self._imgs: dict = {}
+        self._labels: list = []
+        b = self.body
+        tools = ttk.Frame(b, style="Panel.TFrame")
+        tools.pack(fill="x", pady=(0, SPACE_S))
+        self.count = ttk.Label(tools, text="", style="Panel.TLabel")
+        self.count.pack(side="left")
+        ttk.Button(tools, text="Tout décocher", command=lambda: self._set_all(False)).pack(side="right")
+        ttk.Button(tools, text="Tout cocher", command=lambda: self._set_all(True)).pack(side="right",
+                                                                                      padx=(0, SPACE_S))
+        wrap = ttk.Frame(b, style="Panel.TFrame")
+        wrap.pack(fill="both", expand=True)
+        self.thumb = px(140)
+        cell = self.thumb + px(12)
+        self.canvas = c = tk.Canvas(wrap, bg=COLORS["panel"], highlightthickness=0,
+                                    width=self.COLS * cell + px(4), height=px(430))
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=c.yview)
+        c.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        c.pack(side="left", fill="both", expand=True)
+        inner = ttk.Frame(c, style="Panel.TFrame")
+        c.create_window(0, 0, window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda _e: c.configure(scrollregion=c.bbox("all")))
+        self._wheel(c)
+        self._wheel(inner)
+        day_of = {}
+        for sg in plan.segments:
+            if sg.kind == "daytitle":
+                day_of[sg.data["day"]] = f"{sg.data['head']} — {sg.data['label']}"
+        row, col, cur = 0, 0, object()
+        for k, it in enumerate(items):
+            sg_day = days[k]
+            if sg_day != cur:
+                cur = sg_day
+                if col:
+                    row, col = row + 1, 0
+                h = ttk.Label(inner, text=safe_text(day_of.get(sg_day, "")).upper(), style="Section.TLabel")
+                h.grid(row=row, column=0, columnspan=self.COLS, sticky="w", pady=(SPACE_M if row else 0, SPACE_XS))
+                self._wheel(h)
+                row += 1
+            box = ttk.Frame(inner, style="Panel.TFrame", padding=(px(6), px(4)))
+            box.grid(row=row, column=col, sticky="n")
+            lab = tk.Label(box, width=self.thumb, height=self.thumb, bg=COLORS["well"], bd=0,
+                           text="Vidéo" if it.get("is_video") else "", fg=COLORS["muted"], compound="center",
+                           image=self._blank())
+            lab.pack()
+            var = tk.BooleanVar(value=videolib.item_id(it) not in excluded)
+            self.vars.append(var)
+            when = ""
+            if it.get("ts") is not None:
+                try:
+                    when = f"{storage.local_datetime(it['ts']):%H:%M}"
+                except (OverflowError, OSError, ValueError):
+                    when = ""
+            cb = ttk.Checkbutton(box, text=f"{k + 1}" + (f" · {when}" if when else ""), variable=var,
+                                 command=lambda k=k: self._changed(k))
+            cb.pack(anchor="w", pady=(px(2), 0))
+            Tooltip(lab, safe_text(it.get("label") or it.get("filename") or os.path.basename(it.get("path") or "")))
+            lab.bind("<Button-1>", lambda _e, k=k: (self.vars[k].set(not self.vars[k].get()), self._changed(k)))
+            for w in (box, lab, cb):
+                self._wheel(w)
+            self._labels.append(lab)
+            col += 1
+            if col == self.COLS:
+                row, col = row + 1, 0
+        self.buttons("Continuer…", self.ok, cancel_text="Retour")
+        self.win.bind("<Escape>", lambda _e: self.win.destroy())
+        self._update_count()
+        photos = [photo_of.get((it.get("scope"), it.get("key"))) for it in items]
+        idx = [k for k, p in enumerate(photos) if p is not None]
+        self._feeder = ThumbFeeder(app, self.canvas, [photos[k] for k in idx], self.thumb,
+                                   lambda j, img: self._on_thumb(idx[j], img)) if idx else None
+        self._grab()
+        self.win.wait_window()
+        if self._feeder is not None:
+            self._feeder.cancel()
+
+    def _blank(self):
+        if "blank" not in self._imgs:
+            self._imgs["blank"] = tk.PhotoImage(master=self.win, width=1, height=1)
+        return self._imgs["blank"]
+
+    def _wheel(self, w) -> None:
+        c = self.canvas
+        w.bind("<Button-4>", lambda _e: c.yview_scroll(-3, "units"), add="+")
+        w.bind("<Button-5>", lambda _e: c.yview_scroll(3, "units"), add="+")
+        w.bind("<MouseWheel>", lambda e: c.yview_scroll(-3 if e.delta > 0 else 3, "units"), add="+")
+
+    def _on_thumb(self, k: int, img) -> None:
+        if img is None or not self.win.winfo_exists():
+            return
+        self._imgs[k] = (ImageTk.PhotoImage(img, master=self.win), self._dim(img))
+        self._show(k)
+
+    def _dim(self, img):
+        """Vignette d'une photo décochée : assombrie."""
+        from PIL import ImageEnhance
+        im = ImageEnhance.Brightness(img.convert("RGB")).enhance(0.35)
+        return ImageTk.PhotoImage(im, master=self.win)
+
+    def _show(self, k: int) -> None:
+        pair = self._imgs.get(k)
+        if pair is not None:
+            self._labels[k].configure(image=pair[0] if self.vars[k].get() else pair[1], text="")
+
+    def _changed(self, k: int) -> None:
+        self._show(k)
+        self._update_count()
+
+    def _set_all(self, value: bool) -> None:
+        for k, v in enumerate(self.vars):
+            v.set(value)
+            self._show(k)
+        self._update_count()
+
+    def _update_count(self) -> None:
+        n = sum(1 for v in self.vars if v.get())
+        self.count.config(text=f"{format_count(n)} sur {plural(len(self.vars), 'photo')} dans la vidéo")
+
+    def ok(self) -> None:
+        if not any(v.get() for v in self.vars):
+            messagebox.showinfo("Vidéo", "Cochez au moins une photo.", parent=self.win)
+            return
+        self.result = {videolib.item_id(it) for it, v in zip(self.items, self.vars) if not v.get()}
+        self.win.destroy()
+
+
+class VideoDoneDialog(_Dialog):
+    """4.1 : bilan d'une vidéo fabriquée (durée, taille, photos illisibles, tuiles absentes)."""
+
+    def __init__(self, app: "MainWindow", parent, r: dict):
+        d = int(round(r["duration"]))
+        dur = f"{d // 60} min {d % 60:02d} s" if d >= 60 else f"{d} s"
+        super().__init__(app, parent, "Vidéo — iphotor", "Vidéo créée",
+                         f"{dur} · {plural(r['photos'], 'photo')} · {format_size(r['bytes'])} · fabriquée en "
+                         f"{int(round(r['elapsed']))} s", icon="video")
+        b = self.body
+        ttk.Label(b, text=safe_text(r["path"]), style="Panel.TLabel", wraplength=px(540), justify="left").pack(
+            anchor="w", pady=(0, SPACE_M))
+        if r["unreadable"]:
+            names = ", ".join(safe_text(n) for n in r["unreadable"][:8]) + (" …" if len(r["unreadable"]) > 8 else "")
+            ttk.Label(b, text=f"{plural(len(r['unreadable']), 'photo illisible', 'photos illisibles')} (remplacée"
+                              f"{'s' if len(r['unreadable']) > 1 else ''} par un carton) : {names}",
+                      style="Small.TLabel", wraplength=px(540), justify="left").pack(anchor="w", pady=(0, SPACE_S))
+        if r["missing"]:
+            ttk.Label(b, text=f"{plural(r['missing'], 'tuile de carte absente', 'tuiles de carte absentes')} du cache : "
+                              "ces zones sont en fond uni.", style="Small.TLabel", wraplength=px(540),
+                      justify="left").pack(anchor="w", pady=(0, SPACE_S))
+        path = r["path"]
+        ttk.Button(self.footer, text="Fermer", command=self.win.destroy).pack(side="right")
+        ttk.Button(self.footer, text="Ouvrir le dossier",
+                   command=lambda: (osutil.open_external(os.path.dirname(path)), self.win.destroy())).pack(
+            side="right", padx=(0, SPACE_S))
+        ttk.Button(self.footer, text="Ouvrir la vidéo", style="Accent.TButton",
+                   command=lambda: (osutil.open_external(path), self.win.destroy())).pack(side="right",
+                                                                                          padx=(0, SPACE_S))
+        self.win.bind("<Escape>", lambda _e: self.win.destroy())
+        self._grab()
+
+
 class NewVoyageDialog(_Dialog):
     """V4 : création d'un voyage à partir de la sélection ou de la vue affichée (une période de la
     chronologie, une collection, un album, un résultat de recherche par pays, l'itinéraire de la carte…)."""
@@ -10345,6 +10727,11 @@ class GeoWindow:
         self.carnet_btn.pack(side="right", padx=(SPACE_M, 0))
         Tooltip(self.carnet_btn, "Carnet de voyage des jours affichés (un jour isolé, ou tous) : textes, légendes, "
                                  "puis export en ODT, PDF ou Word, page après page")
+        self.video_btn = ttk.Button(self.route_bar, text="Créer la vidéo…", image=app.icons.get("video", 16),
+                                    compound="left", command=self.make_video)
+        self.video_btn.pack(side="right", padx=(SPACE_M, 0))
+        Tooltip(self.video_btn, "Vidéo MP4 des jours affichés : carte du voyage, trajet d'arrêt en arrêt et diaporama "
+                                "des photos (ffmpeg ; tuiles de carte déjà en cache seulement)")
         self.play_btn = ttk.Button(self.route_bar, text="▶ Lecture", command=self.toggle_play)
         self.play_btn.pack(side="right")
         Tooltip(self.play_btn, "Rejouer le voyage photo par photo (le trajet avance, la carte suit)")
@@ -12050,6 +12437,24 @@ class GeoWindow:
         self.app.voyage_from_map(name, [p.key for p in pts], set(days), with_nogps, self.win,
                                  in_hours=self._in_hours if self.hours else None)
 
+    def make_video(self) -> None:
+        """4.1 : vidéo des jours affichés de l'itinéraire (un jour isolé, ou tous), plage horaire comprise."""
+        if not self.route:
+            messagebox.showinfo("Vidéo", "Choisissez d'abord une journée (liste « Journées ») ou un groupe de photos "
+                                "datées : la vidéo reprend l'itinéraire affiché.", parent=self.win)
+            return
+        self._stop_play()
+        shown = [self.route[i] for i in self._days_shown()]
+        pts = [p for d in shown for _x, _y, p in d["pts"]]
+        days = [d["day"] for d in shown]
+        label = voyagelib.period_label({"start": days[0], "end": days[-1]})
+        where = self._day_places(pts)
+        city = where.split(" → ")[0] if where else ""
+        label = label[3:] if label.startswith("le ") else label
+        title = f"{city}, {label}" if city else f"Voyage {label}"
+        self.app.video_from_map(title, [p.key for p in pts], set(days), self.win,
+                                in_hours=self._in_hours if self.hours else None)
+
     def _rebuild_names(self) -> None:
         """Accordéon : pays › région › ville, triés par nombre de photos."""
         t = self.tree
@@ -13424,6 +13829,7 @@ class MainWindow:
         self.collections = vcoll.Collections(protected=self._protected_roots)
         self.projets = projetslib.Projets(protected=self._protected_roots)      # V4 : carnets de voyages
         self._visual_job: Optional[dict] = None        # V4 : indexation visuelle en cours (fil à part)
+        self._video_task: Optional["TaskDialog"] = None  # 4.1 : fabrication d'une vidéo en cours
         self._visual_cache = None                      # V4 : vecteurs chargés pour la recherche
         self.coll_browser: Optional[CollectionBrowser] = None
         self.hist_browser: Optional[HistoryBrowser] = None
@@ -20188,6 +20594,124 @@ class MainWindow:
                          + (f" (dont {format_count(nogps)} sans coordonnées)" if nogps else "")
                          + ". « Exporter… » le produit en ODT, PDF ou Word.")
 
+    # -- 4.1 : export vidéo d'un itinéraire --------------------------------------------------------------
+    def video_items(self, photos: list) -> list[dict]:
+        """Éléments de la vidéo : références des photos (voyage_items) et des vidéos (une image en sera tirée par
+        ffmpeg ; sinon la vignette conservée par iphotor). Lecture de l'index et du cache seulement."""
+        stills = [p for p in photos if not p.is_video]
+        out = self.voyage_items(stills)
+        for p, it in zip(stills, out):
+            it["label"] = p.filename or p.label
+        vids = [p for p in photos if p.is_video]
+        if vids:
+            metas = self.meta_records([self.meta_key(p) for p in vids])
+            lib = self.library
+            for p in vids:
+                m = metas.get(self.meta_key(p), {})
+                ref = self.photo_ref(p)
+                path = None
+                for mp in (p.original_path, p.image_path):
+                    path = lib.existing(lib.to_linux(mp)) if mp else None
+                    if path and file_ext(path) in VIDEO_EXTS:
+                        break
+                thumb = ""
+                if hasattr(self.cache, "thumb_cache_path"):
+                    base = self.cache.thumb_cache_path(p)
+                    thumb = next((c for c in (base[:-4] + "_400.jpg", base) if os.path.isfile(c)), "")
+                ref.update(ts=m.get("taken") or storage.apple_to_unix(p.date), lat=m.get("gps_lat"),
+                           lon=m.get("gps_lon"), is_video=True, video_path=path or "", thumb=thumb,
+                           label=p.filename or p.label, caption="")
+                out.append(ref)
+        return out
+
+    def video_from_map(self, title: str, keys: list, days: set, parent,
+                       in_hours: Optional[Callable] = None) -> None:
+        """Dialogue « Créer la vidéo » pour l'itinéraire affiché (clés des points de la carte), puis fabrication en
+        arrière-plan."""
+        if not videolib.available():
+            messagebox.showinfo("Vidéo", "La création de vidéos utilise le programme ffmpeg, introuvable sur cet "
+                                "ordinateur.\n\n" + videolib.install_hint(), parent=parent)
+            return
+        if self._video_task is not None:
+            messagebox.showinfo("Vidéo", "Une vidéo est déjà en cours de fabrication.", parent=parent)
+            return
+        wanted = set(keys)
+        uniq, seen = [], set()
+        for p in self.photos_for_map_keys(keys):
+            k = self._key(p)
+            if k not in seen and self.meta_key(p) in wanted:
+                seen.add(k)
+                uniq.append(p)
+        base = self.video_items(uniq)
+        extra_photos = [p for p in self.photos_in_days(days) if self._key(p) not in seen and not p.is_video]
+        extra = [it for it in self.video_items(extra_photos)
+                 if not voyagelib.has_gps(it) and voyagelib.day_of(it.get("ts")) in days
+                 and (in_hours is None or in_hours(it.get("ts")))]
+        photo_of = {self._key(p): p for p in uniq + extra_photos}
+        d = VideoDialog(self, parent, title, base, extra, len(days), photo_of)
+        if not d.result:
+            return
+        name, opts, dest, _with_nogps, excluded = d.result
+        self.make_video(name, d.items(), opts, dest, parent, excluded)
+
+    def make_video(self, title: str, items: list, opts: dict, dest: str, parent,
+                   excluded: Optional[set] = None) -> None:
+        """Fabrique la vidéo dans un fil (TaskDialog : progression, Annuler). Rien n'est écrit dans les sources :
+        dest et son fichier partiel passent par le garde-fou de lecture seule."""
+        roots = self._protected_roots()
+        try:
+            mexport.check_destination(dest, roots)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Vidéo", str(exc), parent=parent)
+            return
+        tile_dir = os.path.join(CACHE_DIR, "tuiles")
+        places = lieuxlib.is_installed(PLACES_DIR)
+        app = self
+
+        def work(task):
+            place_of = None
+            if places:
+                gaz = getattr(app, "_gazetteer", None) or lieuxlib.Gazetteer(PLACES_DIR)
+                app._gazetteer = gaz
+
+                def place_of(lat, lon):
+                    res = gaz.nearest(lat, lon)
+                    return res[0] if res else None
+            task.text = "Préparation du plan de la vidéo…"
+            plan = videolib.make_plan(voyagelib.build_days(items), opts, title, place_of, exclude=excluded)
+            t0 = time.monotonic()
+
+            def progress(done, total, text):
+                task.done, task.total = done, total
+                el = time.monotonic() - t0
+                left = el * (total - done) / done if done > 20 else None
+                eta = (f" — reste environ {int(left // 60)} min {int(left % 60):02d} s" if left and left >= 60 else
+                       f" — reste environ {int(left)} s" if left else "")
+                task.text = f"{text} · image {format_count(done)} / {format_count(total)}{eta}"
+            try:
+                return videolib.render_video(plan, dest, tile_dir=tile_dir,
+                                             loader=lambda it, w, h: load_pil_image(it["path"], w, h)
+                                             if it.get("path") else None,
+                                             check_dest=lambda p: mexport.check_destination(p, roots),
+                                             progress=progress, cancel=task.cancel)
+            except videolib.Cancelled:
+                return None
+
+        def finished(res, error):
+            app._video_task = None
+            target = parent if parent is not None and parent.winfo_exists() else app.root
+            if error is not None:
+                messagebox.showerror("Vidéo", f"La vidéo n'a pas pu être créée :\n{error}", parent=target)
+                return
+            if res is None:
+                app._set_status("Vidéo annulée : aucun fichier n'a été laissé.")
+                return
+            app._set_status(f"Vidéo « {title} » créée : {safe_text(res['path'])}")
+            VideoDoneDialog(app, target, res)
+        # rattachée à la fenêtre principale : fermer la carte ne doit pas interrompre l'affichage de la progression
+        self._video_task = TaskDialog(self, self.root, "Vidéo", f"Création de la vidéo « {title} »", work, finished,
+                                      icon="video")
+
     def export_voyage(self, vid: int, fmt: str, dest: str, parent, done: Optional[Callable] = None) -> None:
         """Génère le carnet (HTML : dest est un dossier à créer ; sinon le fichier) dans un thread.
         Les photos sont copiées en taille réduite sans métadonnées ; rien n'est écrit dans les sources."""
@@ -20934,6 +21458,19 @@ class MainWindow:
         self.status_var.set(text)
 
     def quit(self) -> None:
+        task = self._video_task
+        if task is not None:     # 4.1 : vidéo en cours : confirmation, puis arrêt propre (fichier partiel retiré)
+            if not messagebox.askyesno("Quitter", "Une vidéo est en cours de fabrication.\n\nL'arrêter et quitter ? "
+                                       "Le fichier inachevé sera supprimé.", parent=self.root):
+                return
+            task.cancel.set()
+            limit = time.monotonic() + 15
+            while not task._result and time.monotonic() < limit:
+                try:
+                    self.root.update()
+                except tk.TclError:
+                    break
+                time.sleep(0.05)
         if self._scanner is not None:
             self._scanner.cancel()
         for st in self._mode_states.values():

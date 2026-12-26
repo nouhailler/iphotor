@@ -572,9 +572,12 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > essayée à la main (variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui` pour la joindre).
 > **Prochain chantier : l'export vidéo d'un itinéraire (4.1.0)**, cahier des charges validé le 25/12 :
 > `reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md` (5 étapes, chacune sur accord). **Étape 1 faite le
-> 25/12, non commitée** : module `iphotorlib/video.py` (plan, composition, ffmpeg, arrêt, fichier
-> partiel) et `cartefixe` (fond sans tracé, `view`, `coverage`) ; bilan dans
-> `reports/v4.1/ETAPE_1_MODULE_VIDEO.md`. Prochaine : étape 2 (dialogue, entrée depuis la carte). L'auteur indexe ses 83 000 photos avec
+> 25/12** (commit `c244d21`) : module `iphotorlib/video.py` (plan, composition, ffmpeg, arrêt, fichier
+> partiel) et `cartefixe` (fond sans tracé, `view`, `coverage`). **Étape 2 faite les 25 et 26/12,
+> essayée par l'auteur sur le paquet d'essai** : bouton « Créer la vidéo… » de la carte, `VideoDialog`, fabrication en arrière-plan,
+> page « Photos de la vidéo » (cases à décocher), bilan, confirmation en quittant
+> (`reports/v4.1/ETAPE_2_DIALOGUE_CARTE.md`). Prochaine : étape 3
+> (entrée depuis les carnets, textes et légendes). L'auteur indexe ses 83 000 photos avec
 > DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
 > approximative ») : ses retours éventuels passent avant toute autre évolution.
 
@@ -608,7 +611,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
 | 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
-| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étape 1 (module `video.py`) faite, non commitée ; étapes 2 à 5 sur accord | **`reports/v4.1/`** |
+| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 (`c244d21`) et 2 faites ; étape 3 en cours ; étapes 4 et 5 sur accord | **`reports/v4.1/`** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 
