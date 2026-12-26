@@ -51,6 +51,8 @@ KB_ZOOM = 0.08              # zoom lent : au plus 8 %
 MAP_K = 1.6                 # carte du jour composée 1,6 fois plus grande que la vidéo (la caméra s'y déplace)
 LONG_VIDEO_S = 20 * 60      # au-delà : confirmation dans le dialogue
 MUSIC_FADE_S = 2.0
+TEXT_S_PER_WORD, TEXT_MAX_S = 0.3, 8.0      # intertitre d'une journée avec un texte du carnet : temps de lecture
+TEXT_MAX_LINES = 6
 
 BG = (18, 20, 24)
 TEXT = (240, 242, 245)
@@ -148,6 +150,35 @@ def _fit_text(draw, text: str, f, max_w: int) -> str:
     while text and _text_w(draw, text + "…", f) > max_w:
         text = text[:-1]
     return text.rstrip() + "…"
+
+
+def _wrap(draw, text: str, f, max_w: int, max_lines: int) -> list:
+    """Lignes de text tenant dans max_w pixels (au plus max_lines, la dernière coupée par « … »)."""
+    lines: list = []
+    for para in (text or "").splitlines():
+        words, cur = para.split(), ""
+        for w in words:
+            t = f"{cur} {w}".strip()
+            if not cur or _text_w(draw, t, f) <= max_w:
+                cur = t
+            else:
+                lines.append(cur)
+                cur = w
+        if cur:
+            lines.append(cur)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = _fit_text(draw, lines[-1] + " …", f, max_w)
+    return [_fit_text(draw, ln, f, max_w) for ln in lines]
+
+
+def build_days(items: list, texts: Optional[dict] = None) -> list:
+    """Journées de voyage.build_days (l'ordre des éléments est gardé dans chaque journée), avec le titre et le
+    texte du carnet s'il y en a : texts = {AAAA-MM-JJ: (titre, texte)}."""
+    days = voyage.build_days(items)
+    for d in days:
+        d["title"], d["text"] = (texts or {}).get(d["iso"], ("", ""))
+    return days
 
 
 def _ease(u: float) -> float:
@@ -339,9 +370,12 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
         groups = _groups(d, o["max_per_stop"], excl)
         if not any(g["photos"] for g in groups):
             continue
-        segs.append(Segment("daytitle", DAYTITLE_S, f, {
+        text = (d.get("text") or "").strip()
+        read_s = min(TEXT_MAX_S, len(text.split()) * TEXT_S_PER_WORD) if text else 0.0
+        segs.append(Segment("daytitle", DAYTITLE_S + read_s, f, {
             "day": di, "head": f"Jour {d['n']}" if d.get("n") else "Sans date",
             "label": d["label"] if d.get("n") else "Photos sans date",
+            "title": (d.get("title") or "").strip(), "text": text,
             "towns": _town_names(d, place_name), "km": voyage.km_label(d.get("km") or 0.0)}))
         pts = [(st["lat"], st["lon"]) for st in d.get("stops") or []]
         use_map = with_map and bool(pts)
@@ -541,18 +575,38 @@ class Renderer:
         return {"static": img}
 
     def _card_day(self, d: dict):
+        """Intertitre : « Jour 3 », la date, les villes et la distance ; avec un carnet, son titre de journée (en
+        grand, « Jour 3 · date » dessous) et son texte (quelques lignes)."""
         img = self._canvas()
         draw = ImageDraw.Draw(img)
         H, W = self.H, self.W
         color = DAY_COLORS[d["day"] % len(DAY_COLORS)]
-        self._center(draw, int(H * 0.34), d["head"], font(int(H * 0.065), "Bold"), TEXT)
+        title, text = d.get("title") or "", d.get("text") or ""
+        ft = font(int(H * 0.030))
+        lines = _wrap(draw, text, ft, int(W * 0.7), TEXT_MAX_LINES) if text else []
+        lh = int(H * 0.045)
+        y = H * 0.34 - (len(lines) * lh) / 2 if lines else H * 0.34
+        if title:
+            self._center(draw, int(y), title, font(int(H * 0.06), "Bold"), TEXT)
+            head2 = f"{d['head']} · {d['label']}"
+        else:
+            self._center(draw, int(y), d["head"], font(int(H * 0.065), "Bold"), TEXT)
+            head2 = d["label"]
         lw = int(W * 0.06)
-        draw.rounded_rectangle([(W - lw) / 2, H * 0.45, (W + lw) / 2, H * 0.45 + max(4, int(5 * self.u))],
-                               radius=3, fill=color)
-        self._center(draw, int(H * 0.49), d["label"], font(int(H * 0.04), "Medium"), TEXT)
+        yb = y + H * 0.11
+        draw.rounded_rectangle([(W - lw) / 2, yb, (W + lw) / 2, yb + max(4, int(5 * self.u))], radius=3, fill=color)
+        self._center(draw, int(yb + H * 0.04), head2, font(int(H * 0.04 if not title else H * 0.034), "Medium"),
+                     TEXT)
         sub = " — ".join(x for x in (d.get("towns"), d.get("km")) if x)
+        yy = yb + H * 0.12
         if sub:
-            self._center(draw, int(H * 0.57), sub, font(int(H * 0.027)), MUTED)
+            self._center(draw, int(yy), sub, font(int(H * 0.027)), MUTED)
+            yy += H * 0.07
+        else:
+            yy += H * 0.02
+        for ln in lines:
+            draw.text(((W - _text_w(draw, ln, ft)) / 2, yy), ln, font=ft, fill=TEXT)
+            yy += lh
         return {"static": img}
 
     def _card_end(self):

@@ -576,8 +576,16 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > partiel) et `cartefixe` (fond sans tracé, `view`, `coverage`). **Étape 2 faite les 25 et 26/12,
 > essayée par l'auteur sur le paquet d'essai** : bouton « Créer la vidéo… » de la carte, `VideoDialog`, fabrication en arrière-plan,
 > page « Photos de la vidéo » (cases à décocher), bilan, confirmation en quittant
-> (`reports/v4.1/ETAPE_2_DIALOGUE_CARTE.md`). Prochaine : étape 3
-> (entrée depuis les carnets, textes et légendes). L'auteur indexe ses 83 000 photos avec
+> (`reports/v4.1/ETAPE_2_DIALOGUE_CARTE.md`, commit `fc89192`). **Étape 3 faite le 26/12** : « Vidéo (MP4)… » dans l'export d'un carnet (ordre du carnet, titres et textes des
+> journées dans les intertitres, légendes, photos écartées absentes) ; diaporama seul et musique
+> essayés par l'interface (`reports/v4.1/ETAPE_3_CARNETS.md`). Prochaine : étape 4 (Debian
+> `Suggests`, ffmpeg sous Windows, documentation).
+> **Demande de l'auteur hors cahier des charges (26/12)** : zoom visible dans la
+> visionneuse (`PhotoViewer`), pour voir les détails sans ouvrir l'application par défaut (qui
+> reste). Boutons « − / niveau / + » dans la barre (le niveau bascule ajusté ↔ 100 %), vue
+> d'ensemble cliquable en bas à droite quand la photo est zoomée ; le zoom en pleine résolution
+> (molette, double-clic, + − 0 1, glissé) existait déjà mais n'était pas visible. À citer dans
+> le CHANGELOG de la 4.1.0. L'auteur indexe ses 83 000 photos avec
 > DINOv2 pour juger la recherche visuelle (l'empreinte intégrée lui a paru « très très
 > approximative ») : ses retours éventuels passent avant toute autre évolution.
 
@@ -611,7 +619,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | — | Demandes de l'auteur pas encore faites | — | à proposer | § 8.8 |
 | 1 | **V3 « Photo Library Studio »** | 3.0.0 | publiée ; étapes essayées par l'auteur sur les paquets d'essai ; suites d'interface à relancer | § 8.9 |
 | 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
-| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 (`c244d21`) et 2 faites ; étape 3 en cours ; étapes 4 et 5 sur accord | **`reports/v4.1/`** |
+| 1 | **Export vidéo d'un itinéraire** | 4.1.0 | cahier des charges validé le 25/12 ; étapes 1 à 3 faites (`c244d21`, `fc89192`, étape 3 et zoom de la visionneuse commités le 26/12) ; étape 4 en cours ; étape 5 sur accord | **`reports/v4.1/`** |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
 

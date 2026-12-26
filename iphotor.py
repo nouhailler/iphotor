@@ -3500,6 +3500,12 @@ def draw_icon(name: str, size: int, color: str):
     elif name == "search":
         P.circle(10.5, 10.5, 6.5)
         P.line((15.5, 15.5), (20.5, 20.5))
+    elif name in ("zoom_in", "zoom_out"):          # loupe avec + ou − (visionneuse)
+        P.circle(10.5, 10.5, 6.5)
+        P.line((15.5, 15.5), (20.5, 20.5))
+        P.line((7.5, 10.5), (13.5, 10.5))
+        if name == "zoom_in":
+            P.line((10.5, 7.5), (10.5, 13.5))
     elif name == "close":
         P.line((6.5, 6.5), (17.5, 17.5))
         P.line((17.5, 6.5), (6.5, 17.5))
@@ -4691,6 +4697,24 @@ class PhotoViewer:
                 b.pack(side="right", padx=(2, 0))
                 Tooltip(b, tip)
                 self.action_buttons[action] = b
+        # 4.1 : zoom visible dans la barre (il n'existait qu'à la molette, au double-clic et au clavier) : pour voir
+        # les détails sans quitter iphotor ; « Ouvrir avec l'application par défaut » reste à côté
+        tk.Frame(bar, width=1, height=px(22), bg=V["border"]).pack(side="right", padx=SPACE_S)
+        b = ttk.Button(bar, image=ic("zoom_in"), style="ViewerIcon.TButton", command=lambda: self.zoom_by(1.5),
+                       takefocus=False)
+        b.pack(side="right", padx=(2, 0))
+        Tooltip(b, "Zoomer (+ ou molette) — la photo est chargée en pleine résolution")
+        self.zoom_btn = ttk.Button(bar, text="Ajusté", width=7, style="ViewerIcon.TButton", command=self.zoom_cycle,
+                                   takefocus=False)
+        self.zoom_btn.pack(side="right", padx=(2, 0))
+        Tooltip(self.zoom_btn, "Taille réelle (100 %) ou ajustée à la fenêtre (1 / 0, ou double-clic sur la photo). "
+                               "Faites glisser la photo pour vous déplacer.")
+        b = ttk.Button(bar, image=ic("zoom_out"), style="ViewerIcon.TButton", command=lambda: self.zoom_by(1 / 1.5),
+                       takefocus=False)
+        b.pack(side="right", padx=(2, 0))
+        Tooltip(b, "Dézoomer (− ou molette)")
+        self._ov = None            # vue d'ensemble (coin de la photo zoomée) : (image Tk, rectangle à l'écran)
+        self._ov_src = None
         self.btn_fav = self.action_buttons["fav"]
         self.btn_open = self.action_buttons["open"]
         self.top_title = ttk.Label(bar, text="", style="ViewerStrong.TLabel")
@@ -4726,6 +4750,8 @@ class PhotoViewer:
         self.canvas.bind("<Double-Button-1>", self._toggle_100)
         self.canvas.bind("<ButtonPress-1>", self._press, add="+")
         self.canvas.bind("<B1-Motion>", self._pan)
+        self.canvas.tag_bind("overview", "<ButtonPress-1>", self._ov_click)
+        self.canvas.tag_bind("overview", "<B1-Motion>", self._ov_click)
         for seq in ("<plus>", "<KP_Add>", "<equal>"):
             self.win.bind(seq, lambda e: self.zoom_by(1.25))
         for seq in ("<minus>", "<KP_Subtract>"):
@@ -5261,6 +5287,52 @@ class PhotoViewer:
         self.zoom, self.center = 0.0, (0.5, 0.5)
         self._render()
 
+    def zoom_cycle(self) -> None:
+        """Bouton du niveau de zoom : ajusté → 100 % (ou ×2 pour une petite photo) → ajusté."""
+        if self.pil is None:
+            return
+        if self.zoom:
+            self.zoom_fit()
+        elif self._fit_scale() < 1.0:
+            self.zoom_actual()
+        else:
+            self.zoom_by(2.0)
+
+    def _ov_click(self, event):
+        """Clic ou glissé dans la vue d'ensemble : centre la vue sur ce point."""
+        if not self.zoom or self._ov is None:
+            return "break"
+        x0, y0, w, h = self._ov[1]
+        self.center = (min(1, max(0, (event.x - x0) / w)), min(1, max(0, (event.y - y0) / h)))
+        self._clamp()
+        if not self._resize_job:
+            self._resize_job = self.win.after(16, self._render)
+        return "break"
+
+    def _draw_overview(self, cw: int, ch: int, pad: int, rel: tuple) -> None:
+        """Miniature de toute la photo, en bas à droite, avec le cadre de la partie affichée (rel : x, y, l, h
+        relatifs)."""
+        side = px(150)
+        if cw < side * 3 or ch < side * 2:
+            return
+        if self._ov_src is not self.pil:
+            im = self.pil.copy()
+            im.thumbnail((side, side))
+            self._ov = (ImageTk.PhotoImage(im, master=self.win), None)
+            self._ov_src = self.pil
+            self._ov_size = im.size
+        w, h = self._ov_size
+        hz = max(px(24), self.app.font_small.metrics("linespace") + px(6))
+        x0, y0 = cw - pad - w, ch - pad - hz - px(8) - h
+        self._ov = (self._ov[0], (x0, y0, w, h))
+        c = self.canvas
+        c.create_rectangle(x0 - 2, y0 - 2, x0 + w + 2, y0 + h + 2, fill="#000000", outline="#000000",
+                           tags=("overview",))
+        c.create_image(x0, y0, image=self._ov[0], anchor="nw", tags=("overview",))
+        rx, ry, rw, rh = rel
+        c.create_rectangle(x0 + rx * w, y0 + ry * h, x0 + (rx + rw) * w, y0 + (ry + rh) * h, outline="#ffffff",
+                           width=2, tags=("overview",))
+
     def zoom_actual(self) -> None:
         if self.pil is None:
             return
@@ -5271,7 +5343,7 @@ class PhotoViewer:
 
     def _toggle_100(self, event) -> None:
         if self.pil is None or self.canvas.find_withtag("current") and \
-                any(t in ("navprev", "navnext", "play") for t in self.canvas.gettags("current")):
+                any(t in ("navprev", "navnext", "play", "overview") for t in self.canvas.gettags("current")):
             return
         if self.zoom:
             self.zoom_fit()
@@ -5284,6 +5356,9 @@ class PhotoViewer:
             self.zoom_actual()
 
     def _press(self, event) -> None:
+        if "overview" in self.canvas.gettags("current"):      # la vue d'ensemble a son propre glissé
+            self._drag = None
+            return
         self._drag = (event.x, event.y, self.center)
         self.canvas.configure(cursor="fleur" if self.zoom else "")
 
@@ -5343,6 +5418,7 @@ class PhotoViewer:
             crop = self.pil.crop((int(x0), int(y0), int(x0 + vw), int(y0 + vh)))
             size = (max(1, int(crop.width * s)), max(1, int(crop.height * s)))
             img = crop.resize(size, Image.NEAREST if s >= 2 else Image.BILINEAR)
+            rel = (x0 / iw, y0 / ih, vw / iw, vh / ih)
         else:
             scale = min((cw - 2 * pad) / iw, (ch - 2 * pad) / ih, 1.0)
             size = (max(1, int(iw * scale)), max(1, int(ih * scale)))
@@ -5358,6 +5434,10 @@ class PhotoViewer:
             self.canvas.create_image(cw - pad, ch - pad, image=self.app.pill_image(w, hz), anchor="se")
             self.canvas.create_text(cw - pad - w // 2, ch - pad - hz // 2, text=label, fill=COLORS["on_overlay"],
                                     font=self.app.font_small)
+            if rel[2] < 0.999 or rel[3] < 0.999:
+                self._draw_overview(cw, ch, pad, rel)
+        if hasattr(self, "zoom_btn"):
+            self.zoom_btn.config(text=f"{round(self.zoom * 100)} %" if self.zoom else "Ajusté")
         note = getattr(self, "note", "")
         if note:
             video = bool(self.photo and self.photo.is_video)
@@ -8087,12 +8167,20 @@ class VideoDialog(_Dialog):
     PER_STOP = [(0, "toutes")] + [(n, f"au plus {n}") for n in (1, 2, 3, 4, 5, 8, 10)]
 
     def __init__(self, app: "MainWindow", parent, title: str, base_items: list, extra_items: list, n_days: int,
-                 photo_of: Optional[dict] = None):
-        super().__init__(app, parent, "Vidéo — iphotor", "Créer la vidéo de l'itinéraire",
-                         f"{plural(len(base_items), 'photo')} sur {plural(n_days, 'journée')}, d'après l'itinéraire "
-                         "affiché : titre, carte du voyage, puis chaque journée et ses photos.", icon="video")
+                 photo_of: Optional[dict] = None, texts: Optional[dict] = None, carnet: bool = False):
+        """carnet : éléments dans l'ordre du carnet (gardé), texts = {AAAA-MM-JJ: (titre, texte)} des journées."""
+        if carnet:
+            heading = "Créer la vidéo du carnet"
+            sub = (f"{plural(len(base_items), 'photo')} sur {plural(n_days, 'journée')}, dans l'ordre du carnet, "
+                   "avec ses textes et ses légendes.")
+        else:
+            heading = "Créer la vidéo de l'itinéraire"
+            sub = (f"{plural(len(base_items), 'photo')} sur {plural(n_days, 'journée')}, d'après l'itinéraire "
+                   "affiché : titre, carte du voyage, puis chaque journée et ses photos.")
+        super().__init__(app, parent, "Vidéo — iphotor", heading, sub, icon="video")
         self.result: Optional[tuple] = None
         self.base, self.extra = base_items, extra_items
+        self.texts, self.carnet = texts or {}, carnet
         self.photo_of = photo_of or {}
         self.excluded: set = set()
         self.tile_dir = os.path.join(CACHE_DIR, "tuiles")
@@ -8153,7 +8241,11 @@ class VideoDialog(_Dialog):
         cb = ttk.Checkbutton(b, text=f"Ajouter les photos sans coordonnées prises ces jours-là "
                                      f"({format_count(len(extra_items))})", variable=self.nogps,
                              command=self.update_estimate)
-        cb.pack(anchor="w", pady=(0, SPACE_L))
+        if carnet:
+            # un carnet a déjà ses photos (sans coordonnées comprises, à leur place) : pas d'ajout
+            ttk.Frame(b, style="Panel.TFrame", height=SPACE_L).pack(fill="x")
+        else:
+            cb.pack(anchor="w", pady=(0, SPACE_L))
         if not extra_items:
             cb.state(["disabled"])
 
@@ -8205,12 +8297,17 @@ class VideoDialog(_Dialog):
                                    "max_per_stop": per, "music": self.music})
 
     def items(self) -> list:
+        if self.carnet:
+            return list(self.base)
         return sorted(self.base + (self.extra if self.nogps.get() else []),
                       key=lambda it: it.get("ts") if it.get("ts") is not None else float("inf"))
 
+    def days(self) -> list:
+        return videolib.build_days(self.items(), self.texts)
+
     def update_estimate(self) -> None:
         try:
-            plan = videolib.make_plan(voyagelib.build_days(self.items()), self.opts(), self.title_var.get(),
+            plan = videolib.make_plan(self.days(), self.opts(), self.title_var.get(),
                                       exclude=self.excluded)
         except ValueError as exc:
             self.estimate.config(text=str(exc))
@@ -8240,7 +8337,7 @@ class VideoDialog(_Dialog):
         opts = self.opts()
         try:
             # tout le plan (sans les exclusions) : les photos déjà décochées restent visibles, décochées
-            full = videolib.make_plan(voyagelib.build_days(self.items()), opts, title)
+            full = videolib.make_plan(self.days(), opts, title)
         except ValueError as exc:
             messagebox.showinfo("Vidéo", str(exc), parent=self.win)
             return
@@ -8253,7 +8350,7 @@ class VideoDialog(_Dialog):
             return
         self.excluded = pick.result
         self.update_estimate()
-        plan = videolib.make_plan(voyagelib.build_days(self.items()), opts, title, exclude=self.excluded)
+        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded)
         if plan.long:
             d = int(round(plan.duration / 60))
             if not messagebox.askyesno("Vidéo", f"La vidéo durera environ {d} minutes ({plural(plan.photos, 'photo')}). "
@@ -8322,7 +8419,8 @@ class VideoPickDialog(_Dialog):
         day_of = {}
         for sg in plan.segments:
             if sg.kind == "daytitle":
-                day_of[sg.data["day"]] = f"{sg.data['head']} — {sg.data['label']}"
+                day_of[sg.data["day"]] = " — ".join(x for x in (sg.data["head"], sg.data["label"],
+                                                                 sg.data.get("title")) if x)
         row, col, cur = 0, 0, object()
         for k, it in enumerate(items):
             sg_day = days[k]
@@ -8366,10 +8464,46 @@ class VideoPickDialog(_Dialog):
         idx = [k for k, p in enumerate(photos) if p is not None]
         self._feeder = ThumbFeeder(app, self.canvas, [photos[k] for k in idx], self.thumb,
                                    lambda j, img: self._on_thumb(idx[j], img)) if idx else None
+        rest = [(k, it.get("path")) for k, it in enumerate(items) if photos[k] is None and it.get("path")]
+        if rest:
+            self._load_files(rest)
         self._grab()
         self.win.wait_window()
         if self._feeder is not None:
             self._feeder.cancel()
+
+    def _load_files(self, todo: list) -> None:
+        """Vignettes lues dans les fichiers (photos d'un carnet), dans un fil ; lecture seule."""
+        out: "queue.Queue[tuple]" = queue.Queue()
+        stop = threading.Event()
+        self.win.bind("<Destroy>", lambda e: stop.set() if e.widget is self.win else None, add="+")
+        size = self.thumb
+
+        def run():
+            for k, path in todo:
+                if stop.is_set():
+                    return
+                try:
+                    img = load_pil_image(path, size, size)
+                except Exception:
+                    img = None
+                out.put((k, img))
+            out.put((None, None))
+
+        def poll():
+            if stop.is_set():
+                return
+            try:
+                while True:
+                    k, img = out.get_nowait()
+                    if k is None:
+                        return
+                    self._on_thumb(k, img)
+            except queue.Empty:
+                pass
+            self.win.after(60, poll)
+        threading.Thread(target=run, daemon=True, name="vignettes-video").start()
+        self.win.after(60, poll)
 
     def _blank(self):
         if "blank" not in self._imgs:
@@ -8940,6 +9074,9 @@ class VoyageWindow:
             text = label + ("" if code != "pdf" or pdf_ok else " — LibreOffice absent")
             m.add_command(label=f"  {text}…", command=lambda c=code: self.export(c),
                           state="normal" if code != "pdf" or pdf_ok else "disabled")
+        m.add_separator()
+        m.add_command(label="  Vidéo (MP4)…" + ("" if videolib.available() else " — ffmpeg absent"),
+                      command=self.export_video)
         b = self.btn_export
         m.tk_popup(b.winfo_rootx(), b.winfo_rooty() - px(4) - m.winfo_reqheight())
 
@@ -8969,6 +9106,11 @@ class VoyageWindow:
                     "Carnet de voyage", f"Carnet créé :\n{safe_text(path)}\n\nL'ouvrir maintenant ?", parent=self.win):
                 osutil.open_external(path)
         self.app.export_voyage(self.vid, fmt, dest, self.win, done)
+
+    def export_video(self) -> None:
+        self._flush()
+        if self.vid is not None:
+            self.app.video_from_carnet(self.vid, self.win)
 
     def preview(self) -> None:
         self._flush()
@@ -20628,12 +20770,7 @@ class MainWindow:
                        in_hours: Optional[Callable] = None) -> None:
         """Dialogue « Créer la vidéo » pour l'itinéraire affiché (clés des points de la carte), puis fabrication en
         arrière-plan."""
-        if not videolib.available():
-            messagebox.showinfo("Vidéo", "La création de vidéos utilise le programme ffmpeg, introuvable sur cet "
-                                "ordinateur.\n\n" + videolib.install_hint(), parent=parent)
-            return
-        if self._video_task is not None:
-            messagebox.showinfo("Vidéo", "Une vidéo est déjà en cours de fabrication.", parent=parent)
+        if not self._video_ready(parent):
             return
         wanted = set(keys)
         uniq, seen = [], set()
@@ -20654,8 +20791,43 @@ class MainWindow:
         name, opts, dest, _with_nogps, excluded = d.result
         self.make_video(name, d.items(), opts, dest, parent, excluded)
 
+    def _video_ready(self, parent) -> bool:
+        if not videolib.available():
+            messagebox.showinfo("Vidéo", "La création de vidéos utilise le programme ffmpeg, introuvable sur cet "
+                                "ordinateur.\n\n" + videolib.install_hint(), parent=parent)
+            return False
+        if self._video_task is not None:
+            messagebox.showinfo("Vidéo", "Une vidéo est déjà en cours de fabrication.", parent=parent)
+            return False
+        return True
+
+    def video_from_carnet(self, vid: int, parent) -> None:
+        """4.1 : vidéo d'un carnet de voyage : ordre des photos du carnet, titre, textes des journées et légendes ;
+        les photos écartées du carnet restent absentes. Lecture de projets.sqlite3 seulement."""
+        if not self._video_ready(parent):
+            return
+        v = self.projets.get(vid)
+        if v is None:
+            return
+        texts = self.projets.day_texts(vid)
+        items = []
+        for r in self.projets.photos(vid, include_excluded=False):
+            it = dict(r)
+            it["label"] = r.get("filename") or os.path.basename(r.get("path") or "")
+            it["caption"] = r.get("caption") or ""
+            items.append(it)
+        if not items:
+            messagebox.showinfo("Vidéo", "Ce carnet n'a aucune photo retenue.", parent=parent)
+            return
+        n_days = len({voyagelib.day_of(it.get("ts")) for it in items})
+        d = VideoDialog(self, parent, v["name"], items, [], n_days, {}, texts=texts, carnet=True)
+        if not d.result:
+            return
+        name, opts, dest, _nogps, excluded = d.result
+        self.make_video(name, d.items(), opts, dest, parent, excluded, texts)
+
     def make_video(self, title: str, items: list, opts: dict, dest: str, parent,
-                   excluded: Optional[set] = None) -> None:
+                   excluded: Optional[set] = None, texts: Optional[dict] = None) -> None:
         """Fabrique la vidéo dans un fil (TaskDialog : progression, Annuler). Rien n'est écrit dans les sources :
         dest et son fichier partiel passent par le garde-fou de lecture seule."""
         roots = self._protected_roots()
@@ -20678,7 +20850,7 @@ class MainWindow:
                     res = gaz.nearest(lat, lon)
                     return res[0] if res else None
             task.text = "Préparation du plan de la vidéo…"
-            plan = videolib.make_plan(voyagelib.build_days(items), opts, title, place_of, exclude=excluded)
+            plan = videolib.make_plan(videolib.build_days(items, texts), opts, title, place_of, exclude=excluded)
             t0 = time.monotonic()
 
             def progress(done, total, text):
