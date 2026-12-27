@@ -38,7 +38,8 @@ install -Dm644 "$BUILD/changelog.gz"       "$D/usr/share/doc/iphotor/changelog.g
         "Files: *" "Copyright: 2026 contact@swinux.ch" "License: MIT" \
         "Comment: La licence MIT couvre le code d'iphotor seulement. Ressources tierces" \
         " (non incluses dans ce paquet, utilisées à la demande) : modèle DINOv2 de Meta AI" \
-        " (Apache 2.0) ; noms de lieux GeoNames (CC BY 4.0) ; fond de carte OpenStreetMap" \
+        " (Apache 2.0) ; noms de lieux GeoNames (CC BY 4.0) ; contexte Wikipédia (CC BY-SA 4.0," \
+        " articles et URL cités dans les exports) ; fond de carte OpenStreetMap" \
         " (données © les contributeurs d'OpenStreetMap, ODbL). Voir README.md, section Licence." \
         "" "License: MIT"
     sed -n '/^Permission is hereby granted/,$p' "$ROOT/LICENSE" | sed 's/^$/./; s/^/ /'
@@ -93,6 +94,8 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  la carte, mini-carte du point GPS dans la fenêtre EXIF, vidéo affinée.
  Version 4.1.2 : préparation des tuiles nécessaires à la vidéo sur demande,
  avec progression et annulation ; l'export reste hors ligne.
+ Version 4.1.3 : contexte Wikipédia relu sur la première diapo, zoom maximal des cartes
+ et préchargement allégé ; la fabrication du MP4 reste hors ligne.
  .
  Logiciel libre sous licence MIT.
  .

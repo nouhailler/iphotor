@@ -319,10 +319,26 @@ télécharge rien : les cartes gardent leur zoom détaillé, et une tuile absent
 par la partie agrandie d'une tuile moins détaillée qui s'y trouve (jusqu'à quatre niveaux au-dessus),
 plus floue mais à sa place (4.1.1). Une zone jamais affichée dans la carte apparaît en fond uni.
 
-Le bouton **« Préparer les tuiles… »** calcule les tuiles exactes de la vue d'ensemble et des
-journées, puis télécharge sur confirmation seulement les manquantes (deux connexions au maximum,
-annulation possible, limite de 1 000 tuiles). Il recalcule ensuite les absentes pour les réglages
-actuels. Zoomer et afficher les zones dans la carte reste aussi possible.
+> **Nouveautés 4.1.3 :** préchargement allégé, choix du zoom maximal des cartes et contexte Wikipédia.
+
+Le bouton **« Préparer les tuiles… »** calcule les tuiles de la vue d'ensemble et des journées, puis
+télécharge sur confirmation seulement celles encore inutilisables : ni la tuile exacte ni un ancêtre
+`upscale` disponible (deux connexions au maximum, annulation possible, limite de 1 000 tuiles). Il
+recalcule ensuite les absentes pour les réglages actuels.
+
+Le choix **Zoom** du dialogue est mémorisable : **Auto (16 maximum)**, **15**, **16** ou **17**. Un zoom
+plus faible réduit le nombre de tuiles et le temps de téléchargement, au prix d'une carte moins
+détaillée ; un zoom plus élevé améliore la netteté mais peut allonger le préchargement. La durée
+affichée concerne le MP4, pas le temps réseau. Zoomer et afficher les zones dans la carte reste aussi
+possible.
+
+**Contexte Wikipédia (4.1.3).** Le bouton **« Contexte Wikipédia… »** propose un nom de lieu,
+souvent déduit localement du titre. Vous pouvez le corriger ; une confirmation précise que seul ce nom
+est envoyé à `fr.wikipedia.org` — jamais les coordonnées GPS, les photos ou les chemins. Le court
+extrait français est affiché pour relecture avant insertion, puis enregistré dans
+`wikipedia/wikipedia.json`. Sur la première diapo, il remplace la période redondante et affiche le
+titre de l'article, son URL et la mention « extrait raccourci ». La recherche est une action séparée ;
+la fabrication du MP4 n'utilise que le texte déjà relu et reste hors ligne.
 
 **Choix des photos.** *Choisir les photos…* montre toutes les photos dans l'ordre exact de la vidéo,
 groupées par journée. Chacune a une case cochée en dessous : décochez celles qui ne doivent pas y
@@ -336,7 +352,7 @@ demande une confirmation.
 
 La vidéo est un **nouveau fichier**, dans le dossier que vous choisissez : les photos ne sont ni
 copiées ni modifiées. Pendant la fabrication, rien n'est envoyé ni téléchargé ; un éventuel
-préchargement des tuiles a été demandé séparément.
+préchargement des tuiles ou une recherche Wikipédia a été demandé séparément.
 
 ### Catalogues (V4)
 

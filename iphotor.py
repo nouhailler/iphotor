@@ -62,7 +62,7 @@ from typing import Callable, Iterable, Optional
 try:
     import tkinter as tk
     import tkinter.font as tkfont
-    from tkinter import filedialog, messagebox, ttk
+    from tkinter import filedialog, messagebox, simpledialog, ttk
 except ImportError:  # pragma: no cover - dépend de l'installation
     tk = None  # type: ignore
 
@@ -149,6 +149,7 @@ try:
     from iphotorlib import nuages as nuageslib  # noqa: E402
     from iphotorlib import tiles as tilelib  # noqa: E402
     from iphotorlib import lieux as lieuxlib  # noqa: E402
+    from iphotorlib import wikipedia as wikipedialib  # noqa: E402
     from iphotorlib import design as ds  # noqa: E402   V3 : Photo Library Studio Design System
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
@@ -162,7 +163,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "4.1.2"
+APP_VERSION = "4.1.3"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -8209,6 +8210,7 @@ class VideoDialog(_Dialog):
 
     SIZES = (("1080p", "1920 × 1080 (1080p)"), ("720p", "1280 × 720 (720p)"))
     PER_STOP = [(0, "toutes")] + [(n, f"au plus {n}") for n in (1, 2, 3, 4, 5, 8, 10)]
+    ZOOM_CHOICES = ((0, "Auto (16)"), (15, "15"), (16, "16"), (17, "17"))
 
     def __init__(self, app: "MainWindow", parent, title: str, base_items: list, extra_items: list, n_days: int,
                  photo_of: Optional[dict] = None, texts: Optional[dict] = None, carnet: bool = False,
@@ -8230,6 +8232,11 @@ class VideoDialog(_Dialog):
         self.photo_of = photo_of or {}
         self.excluded: set = set()
         self.tile_dir = os.path.join(CACHE_DIR, "tuiles")
+        self.wiki_cache_dir = os.path.join(CACHE_DIR, "wikipedia")
+        self.wiki_context: dict = {}
+        self._wiki_running = False
+        self._wiki_cancel: Optional[threading.Event] = None
+        self._wiki_result = None
         self._preload_running = False
         self._preload_cancel: Optional[threading.Event] = None
         self._preload_result = None
@@ -8239,8 +8246,16 @@ class VideoDialog(_Dialog):
         b = self.body
         ttk.Label(b, text="TITRE DE LA VIDÉO", style="Section.TLabel").pack(anchor="w")
         self.title_var = tk.StringVar(value=title)
-        e = ttk.Entry(b, textvariable=self.title_var, width=52)
-        e.pack(fill="x", pady=(SPACE_XS, SPACE_L))
+        title_row = ttk.Frame(b, style="Panel.TFrame")
+        title_row.pack(fill="x", pady=(SPACE_XS, SPACE_S))
+        e = ttk.Entry(title_row, textvariable=self.title_var, width=44)
+        e.pack(side="left", fill="x", expand=True)
+        self.wiki_btn = ttk.Button(title_row, text="Contexte Wikipédia…", command=self.choose_wikipedia)
+        self.wiki_btn.pack(side="right", padx=(SPACE_S, 0))
+        Tooltip(self.wiki_btn, "Recherche Wikipédia sur confirmation : seul le nom du lieu saisi est envoyé. "
+                               "Le texte relu est mis en cache ; l'export vidéo reste hors ligne.")
+        self.wiki_note = ttk.Label(b, text="", style="Small.TLabel", wraplength=px(540), justify="left")
+        self.wiki_note.pack(anchor="w", pady=(0, SPACE_S))
         e.focus_set()
         e.select_range(0, "end")
 
@@ -8319,6 +8334,15 @@ class VideoDialog(_Dialog):
         self.tiles_note.pack(anchor="w", pady=(SPACE_XS, 0))
         tile_tools = ttk.Frame(b, style="Panel.TFrame")
         tile_tools.pack(fill="x", pady=(SPACE_XS, 0))
+        ttk.Label(tile_tools, text="Zoom", style="Small.TLabel").pack(side="left")
+        self.map_zoom_var = tk.StringVar(value=dict(self.ZOOM_CHOICES).get(o["map_zoom"], "Auto (16)"))
+        self.map_zoom_box = ttk.Combobox(tile_tools, state="readonly", width=12,
+                                         values=[label for _value, label in self.ZOOM_CHOICES],
+                                         textvariable=self.map_zoom_var)
+        self.map_zoom_box.pack(side="left", padx=(0, SPACE_S))
+        self.map_zoom_box.bind("<<ComboboxSelected>>", lambda _e: self.update_estimate())
+        Tooltip(self.map_zoom_box, "Zoom maximal des cartes : Auto = 16 maximum ; 15 = moins de tuiles et plus rapide ; "
+                                   "17 = plus net mais plus de tuiles.")
         self.preload_btn = ttk.Button(tile_tools, text="Préparer les tuiles…", command=self.prepare_tiles)
         self.preload_btn.pack(side="left")
         Tooltip(self.preload_btn, "Télécharge sur confirmation les tuiles manquantes des cartes de cette vidéo. "
@@ -8333,6 +8357,105 @@ class VideoDialog(_Dialog):
         self.update_estimate()
         self._grab()
         self.win.wait_window()
+
+    def _wiki_note_text(self) -> str:
+        if not self.wiki_context:
+            return ""
+        return "Contexte Wikipédia : " + str(self.wiki_context.get("title") or self.wiki_context.get("query") or "")
+
+    def _wiki_place_hint(self) -> str:
+        """Suggestion locale uniquement : aucun GPS n'est envoyé à Wikipédia."""
+        for it in self.items():
+            place = str(it.get("place") or "").strip()
+            if place:
+                return place
+        # « Vieste, 20 mars 2012 » devient « Vieste » ; l'utilisateur peut modifier la suggestion.
+        return re.split(r",\s*(?=\d)", self.title_var.get().strip(), maxsplit=1)[0].strip()
+
+    def choose_wikipedia(self) -> None:
+        """Demande un lieu, confirme l'envoi, puis relit le résultat avant de l'utiliser."""
+        if self._wiki_running:
+            return
+        place = simpledialog.askstring("Contexte Wikipédia", "Nom du lieu à rechercher :",
+                                       initialvalue=self._wiki_place_hint(), parent=self.win)
+        if place is None:
+            return
+        place = " ".join(place.split())
+        if not place:
+            return
+        if not messagebox.askyesno(
+                "Contexte Wikipédia",
+                f"Rechercher « {place} » sur Wikipédia ?\n\nSeul ce nom de lieu sera envoyé à fr.wikipedia.org. "
+                "Aucune coordonnée GPS, photo ou chemin ne sera transmis. Le texte sera relu avant insertion "
+                "et mis en cache local ; l'export du MP4 restera hors ligne.\n\nContinuer ?", parent=self.win):
+            return
+        self._wiki_running = True
+        self._wiki_result = None
+        self._wiki_cancel = threading.Event()
+        cancel = self._wiki_cancel
+        self.wiki_btn.state(["disabled"])
+        self.wiki_note.config(text="Recherche Wikipédia…")
+        user_agent = f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)"
+
+        def work():
+            try:
+                if cancel.is_set():
+                    return
+                # Un texte déjà relu est utilisé sans nouvelle requête réseau.
+                result = wikipedialib.load(self.wiki_cache_dir, place)
+                if result is None:
+                    result = wikipedialib.fetch(place, user_agent)
+                if cancel.is_set():
+                    return
+            except Exception as exc:
+                self._wiki_result = (None, exc)
+            else:
+                self._wiki_result = (result, None)
+
+        threading.Thread(target=work, daemon=True, name="wikipedia-video").start()
+        self.win.after(100, self._poll_wikipedia)
+
+    def _poll_wikipedia(self) -> None:
+        if not self.win.winfo_exists():
+            return
+        if self._wiki_result is not None:
+            result, error = self._wiki_result
+            self._wiki_result = None
+            self._finish_wikipedia(result, error)
+            return
+        if self._wiki_running:
+            self.win.after(100, self._poll_wikipedia)
+
+    def _finish_wikipedia(self, result, error) -> None:
+        self._wiki_running = False
+        self._wiki_cancel = None
+        self.wiki_btn.state(["!disabled"])
+        if error is not None:
+            self.wiki_note.config(text=self._wiki_note_text())
+            messagebox.showerror("Wikipédia", f"La recherche a échoué :\n{error}", parent=self.win)
+            return
+        if not result:
+            self.wiki_note.config(text=self._wiki_note_text())
+            return
+        title = str(result.get("title") or result.get("query") or "")
+        text = str(result.get("text") or "").strip()
+        url = str(result.get("url") or "")
+        message = f"Texte récupéré pour « {title} » (extrait raccourci) :\n\n{text}"
+        if url:
+            message += f"\n\nSource : {title}\n{url}"
+        message += "\n\nUtiliser ce texte sur la première diapo ?"
+        if not messagebox.askyesno("Contexte Wikipédia", message, parent=self.win):
+            self.wiki_note.config(text=self._wiki_note_text())
+            return
+        try:
+            wikipedialib.save(self.wiki_cache_dir, str(result.get("query") or self._wiki_place_hint()), result)
+        except (OSError, ValueError) as exc:
+            # Le texte relu reste utilisable même si le cache est indisponible.
+            messagebox.showwarning("Wikipédia", f"Le texte sera utilisé, mais n'a pas pu être mis en cache :\n{exc}",
+                                   parent=self.win)
+        self.wiki_context = dict(result)
+        self.wiki_note.config(text=self._wiki_note_text())
+        self.update_estimate()
 
     def _set_music(self, path: str) -> None:
         self.music = path
@@ -8354,7 +8477,9 @@ class VideoDialog(_Dialog):
                                    "photo_s": float(self.photo_s.get().replace(",", ".")),
                                    "fade_s": float(self.fade.get().replace(",", ".")),
                                    "kenburns": bool(self.kenburns.get()), "banner": bool(self.banner.get()),
-                                   "max_per_stop": per, "music": self.music})
+                                   "max_per_stop": per, "music": self.music,
+                                   "map_zoom": next(value for value, label in self.ZOOM_CHOICES
+                                                    if label == self.map_zoom_var.get())})
 
     def items(self) -> list:
         if self.carnet:
@@ -8370,7 +8495,7 @@ class VideoDialog(_Dialog):
             return None
         try:
             plan = videolib.make_plan(self.days(), self.opts(), self.title_var.get(),
-                                      exclude=self.excluded, intro=self.intro)
+                                      exclude=self.excluded, intro=self.intro, wiki=self.wiki_context)
         except ValueError as exc:
             self.estimate.config(text=str(exc))
             self.tiles_note.config(text="")
@@ -8379,7 +8504,8 @@ class VideoDialog(_Dialog):
         d = int(round(plan.duration))
         dur = f"{d // 60} min {d % 60:02d} s" if d >= 60 else f"{d} s"
         off = sum(1 for it in self.items() if videolib.item_id(it) in self.excluded)
-        self.estimate.config(text=f"Durée estimée : {dur} · {plural(plan.photos, 'photo')}"
+        zoom_label = dict(self.ZOOM_CHOICES).get(plan.opts["map_zoom"], "Auto (16)")
+        self.estimate.config(text=f"Durée du MP4 : {dur} · zoom cartes {zoom_label} · {plural(plan.photos, 'photo')}"
                                   + (f" ({plural(off, 'photo écartée', 'photos écartées')})" if off else "")
                                   + (" — vidéo longue" if plan.long else ""))
         used, missing = videolib.coverage(plan, self.tile_dir)
@@ -8387,7 +8513,8 @@ class VideoDialog(_Dialog):
             note = ""
         elif missing:
             note = (f"Carte : {plural(missing, 'tuile absente', 'tuiles absentes')} du cache (rien n'est téléchargé), "
-                    "en fond uni. Utilise « Préparer les tuiles… » ou affiche les zones dans la carte.")
+                    "en fond uni. Le préchargement dépend du réseau. Utilise « Préparer les tuiles… » ou affiche les zones "
+                    "dans la carte.")
         else:
             note = f"Carte : {plural(used, 'tuile')} en cache, aucune absente (rien n'est téléchargé)."
         self.tiles_note.config(text=note)
@@ -8404,7 +8531,7 @@ class VideoDialog(_Dialog):
             return
         try:
             plan = videolib.make_plan(self.days(), self.opts(), self.title_var.get().strip(),
-                                      exclude=self.excluded, intro=self.intro)
+                                      exclude=self.excluded, intro=self.intro, wiki=self.wiki_context)
         except ValueError as exc:
             messagebox.showinfo("Vidéo", str(exc), parent=self.win)
             return
@@ -8415,10 +8542,11 @@ class VideoDialog(_Dialog):
         if not keys:
             messagebox.showinfo("Tuiles", "Ce plan ne contient aucune carte à préparer.", parent=self.win)
             return
-        missing = [key for key in keys if not os.path.isfile(tilelib.tile_path(self.tile_dir, *key))]
+        missing = videolib.tiles_to_download(plan, self.tile_dir)
         if not missing:
             self.update_estimate()
-            messagebox.showinfo("Tuiles", "Toutes les tuiles de ce plan sont déjà en cache.", parent=self.win)
+            messagebox.showinfo("Tuiles", "Toutes les tuiles nécessaires sont déjà utilisables, éventuellement agrandies.",
+                                parent=self.win)
             return
         if len(missing) > tilelib.MAX_PRELOAD_TILES:
             messagebox.showwarning("Tuiles",
@@ -8426,12 +8554,15 @@ class VideoDialog(_Dialog):
                                    f"est limité à {format_count(tilelib.MAX_PRELOAD_TILES)} tuiles à la fois. Réduis "
                                    "l'itinéraire ou la période, puis réessaie.", parent=self.win)
             return
+        zoom_label = dict(self.ZOOM_CHOICES).get(plan.opts["map_zoom"], "Auto (16)")
         if not messagebox.askyesno(
                 "Préparer les tuiles",
-                f"{plural(len(missing), 'tuile manquante', 'tuiles manquantes')} sur "
-                f"{plural(len(keys), 'tuile nécessaire', 'tuiles nécessaires')} seront téléchargées depuis "
-                "OpenStreetMap.\n\nSeules les zones de cette vidéo seront demandées ; aucune photo n'est envoyée. "
-                "Les tuiles déjà présentes ne seront pas retéléchargées.\n\nLancer le téléchargement ?",
+                f"Zoom cartes : {zoom_label} · préchargement : "
+                f"{plural(len(missing), 'tuile à télécharger', 'tuiles à télécharger')} sur "
+                f"{plural(len(keys), 'tuile du plan', 'tuiles du plan')}.\n\n"
+                "Téléchargement depuis OpenStreetMap. Les autres tuiles sont déjà utilisables, éventuellement agrandies. "
+                "Le téléchargement dépend du réseau ; la durée du MP4 ne l'inclut pas. Seules les zones de cette vidéo "
+                "seront demandées ; aucune photo n'est envoyée.\n\nLancer le téléchargement ?",
                 parent=self.win):
             return
         self._preload_running = True
@@ -8463,8 +8594,11 @@ class VideoDialog(_Dialog):
         self.win.after(100, self._poll_preload)
 
     def _on_preload_destroy(self, event) -> None:
-        if event.widget is self.win and self._preload_cancel is not None:
-            self._preload_cancel.set()
+        if event.widget is self.win:
+            if self._preload_cancel is not None:
+                self._preload_cancel.set()
+            if self._wiki_cancel is not None:
+                self._wiki_cancel.set()
 
     def _poll_preload(self) -> None:
         if not self.win.winfo_exists():
@@ -8520,10 +8654,14 @@ class VideoDialog(_Dialog):
                 messagebox.showinfo("Tuiles", summary + f"\n\nIl reste {plural(remaining, 'tuile absente', 'tuiles absentes')} "
                                                         "pour les réglages actuels.", parent=self.win)
             else:
-                messagebox.showinfo("Tuiles prêtes", summary + "\n\nLe cache contient maintenant les tuiles de ce plan.",
-                                    parent=self.win)
+                messagebox.showinfo("Tuiles prêtes", summary + "\n\nLes tuiles nécessaires sont disponibles, "
+                                                        "éventuellement agrandies depuis le cache.", parent=self.win)
 
     def ok(self) -> None:
+        if self._wiki_running:
+            messagebox.showinfo("Vidéo", "Attends la fin de la recherche Wikipédia avant de créer la vidéo.",
+                                parent=self.win)
+            return
         if self._preload_running:
             messagebox.showinfo("Vidéo", "Attends la fin du préchargement des tuiles, ou annule-le avant de créer "
                                          "la vidéo.", parent=self.win)
@@ -8535,7 +8673,7 @@ class VideoDialog(_Dialog):
         opts = self.opts()
         try:
             # tout le plan (sans les exclusions) : les photos déjà décochées restent visibles, décochées
-            full = videolib.make_plan(self.days(), opts, title, intro=self.intro)
+            full = videolib.make_plan(self.days(), opts, title, intro=self.intro, wiki=self.wiki_context)
         except ValueError as exc:
             messagebox.showinfo("Vidéo", str(exc), parent=self.win)
             return
@@ -8548,7 +8686,7 @@ class VideoDialog(_Dialog):
             return
         self.excluded = pick.result
         self.update_estimate()
-        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded, intro=self.intro)
+        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded, intro=self.intro, wiki=self.wiki_context)
         if plan.long:
             d = int(round(plan.duration / 60))
             if not messagebox.askyesno("Vidéo", f"La vidéo durera environ {d} minutes ({plural(plan.photos, 'photo')}). "
@@ -21051,7 +21189,7 @@ class MainWindow:
         if not d.result:
             return
         name, opts, dest, _with_nogps, excluded = d.result
-        self.make_video(name, d.items(), opts, dest, parent, excluded)
+        self.make_video(name, d.items(), opts, dest, parent, excluded, wiki=d.wiki_context)
 
     def _video_ready(self, parent) -> bool:
         if not videolib.available():
@@ -21087,10 +21225,11 @@ class MainWindow:
         if not d.result:
             return
         name, opts, dest, _nogps, excluded = d.result
-        self.make_video(name, d.items(), opts, dest, parent, excluded, texts, intro)
+        self.make_video(name, d.items(), opts, dest, parent, excluded, texts, intro, wiki=d.wiki_context)
 
     def make_video(self, title: str, items: list, opts: dict, dest: str, parent,
-                   excluded: Optional[set] = None, texts: Optional[dict] = None, intro: str = "") -> None:
+                   excluded: Optional[set] = None, texts: Optional[dict] = None, intro: str = "",
+                   wiki: Optional[dict] = None) -> None:
         """Fabrique la vidéo dans un fil (TaskDialog : progression, Annuler). Rien n'est écrit dans les sources :
         dest et son fichier partiel passent par le garde-fou de lecture seule."""
         roots = self._protected_roots()
@@ -21114,7 +21253,7 @@ class MainWindow:
                     return res[0] if res else None
             task.text = "Préparation du plan de la vidéo…"
             plan = videolib.make_plan(videolib.build_days(items, texts), opts, title, place_of, exclude=excluded,
-                                      intro=intro)
+                                      intro=intro, wiki=wiki)
             t0 = time.monotonic()
 
             def progress(done, total, text):

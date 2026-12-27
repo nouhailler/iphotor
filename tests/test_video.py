@@ -20,7 +20,7 @@ from unittest import mock
 
 from helpers import diff, snapshot, write_jpeg  # noqa: F401  (helpers place iphotorlib dans le chemin)
 
-from iphotorlib import cartefixe, tiles, video
+from iphotorlib import cartefixe, tiles, video, wikipedia
 from iphotorlib import export as mexport
 from PIL import Image
 
@@ -60,10 +60,11 @@ class TmpCase(unittest.TestCase):
         return out
 
     def plan(self, items=None, texts=None, exclude=None, **opts):
+        wiki = opts.pop("wiki", None)
         o = {"size": "720p", "photo_s": 2.0, "fade_s": 0.4, "kenburns": False}
         o.update(opts)
         return video.make_plan(video.build_days(items if items is not None else self.items(), texts), o, "Essai",
-                               exclude=exclude)
+                               exclude=exclude, wiki=wiki)
 
     def fill_tiles(self, plan) -> int:
         """Écrit des tuiles unies (vert pâle) dans un faux cache, pour toutes les cartes du plan."""
@@ -115,6 +116,39 @@ class Plan(TmpCase):
             Image.new("RGB", (tiles.TILE_SIZE, tiles.TILE_SIZE), (150, 200, 150)).save(path)
         self.assertEqual(video.coverage(p, tile_dir)[1], 0)
         self.assertEqual(video.required_tiles(self.plan(items, mode="diaporama")), [])
+
+    def test_tuiles_a_telecharger_reutilise_upscale(self):
+        p = self.plan(self.items())
+        key = video.required_tiles(p)[0]
+        tile_dir = os.path.join(self.tmp, "tuiles-legeres")
+        self.assertIn(key, video.tiles_to_download(p, tile_dir))
+        z, x, y = key
+        ancestor = (z - 1, x >> 1, y >> 1)
+        path = tiles.tile_path(tile_dir, *ancestor)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG....")
+        self.assertNotIn(key, video.tiles_to_download(p, tile_dir))
+        path = tiles.tile_path(tile_dir, *key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG....")
+        self.assertNotIn(key, video.tiles_to_download(p, tile_dir))
+
+    def test_zoom_maximal_des_cartes(self):
+        items = self.items(4)
+        for value, limit in ((0, 16), (15, 15), (16, 16), (17, 17)):
+            plan = self.plan(items, map_zoom=value)
+            zooms = [s.data["zoom"] for s in plan.segments
+                     if s.kind in ("overview", "daymap", "leg", "route")]
+            self.assertTrue(zooms)
+            self.assertLessEqual(max(zooms), limit)
+        pts = [(45.9, 6.13), (45.9001, 6.1301)]
+        self.assertEqual(cartefixe.view(pts, (1280, 720))[0], 16)
+        self.assertEqual(cartefixe.view(pts, (1280, 720), max_zoom=15)[0], 15)
+        self.assertEqual(cartefixe.view(pts, (1280, 720), max_zoom=17)[0], 17)
+        self.assertEqual(video.normalize({"map_zoom": 99})["map_zoom"], 0)
+        self.assertEqual(video.normalize({"map_zoom": "17"})["map_zoom"], 17)
 
     def test_durees(self):
         p = self.plan(fade_s=0.5)
@@ -207,6 +241,21 @@ class Plan(TmpCase):
         self.assertAlmostEqual(long.segments[0].dur, video.TITLE_S + video.TEXT_MAX_S)
         self.assertEqual(self.plan().segments[0].dur, video.TITLE_S)              # sans texte : inchangé
 
+    def test_contexte_wikipedia_sur_le_titre(self):
+        context = ("Vieste est une commune de la province de Foggia dans les Pouilles en Italie. "
+                   "La ville est bâtie sur un éperon rocheux qui s'avance dans la mer.")
+        wiki = {"query": "Vieste", "title": "Vieste", "text": context,
+                "url": "https://fr.wikipedia.org/wiki/Vieste"}
+        p = video.make_plan(video.build_days(self.items(2)), {"size": "720p", "mode": "diaporama"},
+                            "Vieste, 20 mars 2012", wiki=wiki)
+        data = p.segments[0].data
+        self.assertEqual(data["context"], context)
+        self.assertEqual(data["context_title"], "Vieste")
+        self.assertEqual(data["context_url"], wiki["url"])
+        self.assertAlmostEqual(p.segments[0].dur,
+                               video.TITLE_S + min(video.TEXT_MAX_S,
+                                                   len(context.split()) * video.TEXT_S_PER_WORD))
+
     def test_encodeur_limite_a_8_fils(self):
         cmd = video._ffmpeg_cmd("ffmpeg", self.plan(self.items(1), mode="diaporama"), "x.mp4")
         i = cmd.index("-threads")
@@ -219,7 +268,95 @@ class Plan(TmpCase):
         self.assertNotIn("inconnu", o)
 
 
+class WikipediaTests(TmpCase):
+    def test_extrait_et_cache(self):
+        extract = ("Vieste est une commune des Pouilles.\n\n== Géographie ==\n\n"
+                   "La ville est bâtie sur un éperon rocheux.\n\n== Histoire ==\n\nUn troisième paragraphe.")
+        text = wikipedia.excerpt(extract)
+        self.assertIn("Vieste est", text)
+        self.assertIn("éperon rocheux", text)
+        self.assertNotIn("==", text)
+        self.assertNotIn("troisième", text)
+        self.assertLessEqual(len(wikipedia.excerpt("mot " * 200)), wikipedia.MAX_CONTEXT_CHARS)
+        result = {"query": "Vieste", "title": "Vieste", "text": text,
+                  "url": "https://fr.wikipedia.org/wiki/Vieste"}
+        wikipedia.save(self.tmp, "Vieste", result)
+        self.assertEqual(wikipedia.load(self.tmp, "  vIeste  "), result)
+
+    def test_fetch_analyse_la_reponse_api(self):
+        payload = json.dumps({"query": {"pages": [{
+            "pageid": 859818, "title": "Vieste",
+            "extract": "Vieste est une commune des Pouilles.\n\n== Géographie ==\n\n"
+                       "La ville est bâtie sur un éperon rocheux.",
+            "fullurl": "https://fr.wikipedia.org/wiki/Vieste",
+        }]}}).encode("utf-8")
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _n=-1):
+                return payload
+
+        with mock.patch.object(wikipedia.urllib.request, "urlopen", return_value=Response()) as urlopen:
+            result = wikipedia.fetch("Vieste", "iphotor-test")
+        self.assertEqual(result["title"], "Vieste")
+        self.assertIn("éperon rocheux", result["text"])
+        self.assertEqual(result["url"], "https://fr.wikipedia.org/wiki/Vieste")
+        request = urlopen.call_args.args[0]
+        self.assertIn("titles=Vieste", request.full_url)
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], wikipedia.TIMEOUT)
+        self.assertEqual(request.get_header("User-agent"), "iphotor-test")
+
+    def test_fetch_signale_un_article_introuvable(self):
+        payload = json.dumps({"query": {"pages": [{"title": "Inconnu", "missing": True}]}}).encode("utf-8")
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _n=-1):
+                return payload
+
+        with mock.patch.object(wikipedia.urllib.request, "urlopen", return_value=Response()):
+            with self.assertRaises(wikipedia.WikipediaError):
+                wikipedia.fetch("Inconnu", "iphotor-test")
+
+
 class Composition(TmpCase):
+    def test_titre_avec_contexte_wikipedia(self):
+        context = ("Vieste est une commune de la province de Foggia dans les Pouilles en Italie. "
+                   "La ville est bâtie sur un éperon rocheux qui s'avance dans la mer.")
+        wiki = {"query": "Vieste", "title": "Vieste", "text": context,
+                "url": "https://fr.wikipedia.org/wiki/Vieste"}
+        p = video.make_plan(video.build_days(self.items(2)), {"size": "720p", "mode": "diaporama"},
+                            "Vieste, 20 mars 2012", wiki=wiki)
+        r = video.Renderer(p)
+        seen = []
+        original = r._center
+
+        def center(draw, y, text, f, fill):
+            seen.append((y, text))
+            return original(draw, y, text, f, fill)
+
+        r._center = center
+        try:
+            img = r._prepare(0)["static"]
+        finally:
+            r.close()
+        self.assertEqual(img.size, (1280, 720))
+        self.assertTrue(any("Vieste est" in text for _y, text in seen))
+        self.assertTrue(any("Source : Wikipédia" in text and wiki["url"] in text for _y, text in seen))
+        self.assertFalse(any(text == p.segments[0].data["period"] for _y, text in seen))
+        # Le bloc reste verticalement ordonné, sans revenir sur le titre.
+        self.assertEqual([y for y, _text in seen], sorted(y for y, _text in seen))
+
     def test_taille_et_bandeau(self):
         items = self.items(2)
         with_b = self.plan(items, banner=True)
@@ -393,7 +530,8 @@ class Fabrication(TmpCase):
         self.assertEqual(diff(before, snapshot(self.src)), [])
 
     def test_aucune_connexion_reseau(self):
-        p = self.plan(self.items(4))
+        p = self.plan(self.items(4), wiki={"text": "Contexte Wikipédia relu.", "title": "Lieu",
+                                           "url": "https://fr.wikipedia.org/wiki/Lieu"})
         self.fill_tiles(p)
 
         def refuse(*_a, **_k):

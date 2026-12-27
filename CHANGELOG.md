@@ -4,6 +4,21 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [4.1.3] — 2026-12-27 — contexte Wikipédia, zoom des cartes et préchargement allégé
+
+### Ajouté
+- Vidéo : choix mémorisable du **zoom maximal des cartes** dans le dialogue de vidéo — automatique
+  (16 maximum), 15, 16 ou 17 — pour arbitrer entre nombre de tuiles, temps de téléchargement et netteté.
+- Vidéo : bouton **« Contexte Wikipédia… »** sur la première diapo. Le nom du lieu est saisi ou corrigé
+  avant l’envoi à `fr.wikipedia.org`, avec confirmation ; un court extrait français est relu avant
+  insertion, puis mis en cache local. La diapo affiche le texte et l’URL de l’article à la place de la
+  période redondante. Aucune coordonnée GPS n’est envoyée et l’export du MP4 reste hors ligne.
+
+### Modifié
+- Préchargement des tuiles : réutilisation des tuiles moins détaillées déjà en cache via `upscale`,
+  puis téléchargement seulement des tuiles encore inutilisables. La durée du MP4 est distinguée du
+  temps de téléchargement, qui dépend du réseau.
+
 ## [4.1.2] — 2026-12-27 — préparation des tuiles de la vidéo
 
 ### Ajouté

@@ -104,15 +104,17 @@ def render(days: list, tile_dir: str, size: tuple = (1600, 1000), muted: bool = 
     return {"image": img, "zoom": z, "origin": (x0, y0), "tiles": used, "missing": missing, "upscaled": upscaled}
 
 
-def view(pts: list, size: tuple, scale: float = 1.0, zoom: Optional[int] = None) -> tuple[int, float, float]:
+def view(pts: list, size: tuple, scale: float = 1.0, zoom: Optional[int] = None,
+         max_zoom: Optional[int] = None) -> tuple[int, float, float]:
     """Cadrage de la carte figée : (zoom, x0, y0) pour que tous les points (lat, lon) tiennent dans size ;
-    zoom impose un niveau plus petit (les points restent centrés, dans une zone plus large)."""
+    zoom impose un niveau plus petit (les points restent centrés, dans une zone plus large). max_zoom
+    limite le niveau automatique sans forcer le cadrage ; None conserve la limite historique MAX_Z."""
     w, h = size
     lat0, lat1 = min(p[0] for p in pts), max(p[0] for p in pts)
     lon0, lon1 = min(p[1] for p in pts), max(p[1] for p in pts)
     if zoom is None:
         pad = int(80 * scale)
-        z = min(MAX_Z, tilelib.fit_zoom(lat0, lat1, lon0, lon1, w, h, pad=pad))
+        z = min(max_zoom or MAX_Z, tilelib.fit_zoom(lat0, lat1, lon0, lon1, w, h, pad=pad))
     else:
         z = int(zoom)
     cx, cy = tilelib.to_world((lat0 + lat1) / 2, (lon0 + lon1) / 2, z)
@@ -159,12 +161,13 @@ def _tiles_xy(tile_dir: str, z: int, x0: float, y0: float, w: int, h: int):
                    os.path.join(tile_dir, str(z), str(tx % n), f"{ty}.png"))
 
 
-def tile_keys(days: list, size: tuple, scale: float = 1.0, zoom: Optional[int] = None) -> list[tuple[int, int, int]]:
+def tile_keys(days: list, size: tuple, scale: float = 1.0, zoom: Optional[int] = None,
+              max_zoom: Optional[int] = None) -> list[tuple[int, int, int]]:
     """Clés ``(z, x, y)`` des tuiles que ``render`` lira pour ce cadrage, sans lire le cache."""
     pts = [p for d in days for p in d]
     if not pts:
         return []
-    z, x0, y0 = view(pts, size, scale, zoom)
+    z, x0, y0 = view(pts, size, scale, zoom, max_zoom=max_zoom)
     return [(z, tx, ty) for _x, _y, tx, ty, _path in _tiles_xy("", z, x0, y0, size[0], size[1])]
 
 

@@ -44,7 +44,8 @@ FPS_CHOICES = (25, 30)
 PHOTO_S_RANGE = (2.0, 8.0)
 FADE_RANGE = (0.0, 1.0)
 DEFAULTS = {"mode": "carte", "size": "1080p", "fps": 25, "photo_s": 3.0, "fade_s": 0.6, "kenburns": True,
-            "banner": True, "max_per_stop": 0, "music": ""}
+            "banner": True, "max_per_stop": 0, "music": "", "map_zoom": 0}
+MAP_ZOOM_CHOICES = (0, 15, 16, 17)       # 0 = automatique, avec 16 comme maximum historique
 MODES = ("carte", "diaporama")
 
 TITLE_S, OVERVIEW_S, OVERVIEW_DRAW_S, DAYTITLE_S, END_S = 4.0, 5.0, 3.5, 2.5, 3.0
@@ -129,6 +130,12 @@ def normalize(opts: Optional[dict]) -> dict:
         o["mode"] = DEFAULTS["mode"]
     if o["size"] not in SIZES:
         o["size"] = DEFAULTS["size"]
+    try:
+        o["map_zoom"] = int(o["map_zoom"] or 0)
+    except (TypeError, ValueError):
+        o["map_zoom"] = 0
+    if o["map_zoom"] not in MAP_ZOOM_CHOICES:
+        o["map_zoom"] = 0
     o["fps"] = int(o["fps"]) if int(o["fps"]) in FPS_CHOICES else DEFAULTS["fps"]
     o["photo_s"] = min(PHOTO_S_RANGE[1], max(PHOTO_S_RANGE[0], float(o["photo_s"])))
     o["fade_s"] = min(FADE_RANGE[1], max(FADE_RANGE[0], float(o["fade_s"])))
@@ -381,12 +388,18 @@ def _cam_scale(a: tuple, b: tuple, size: tuple) -> float:
 
 def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
               place_name: Optional[Callable] = None, exclude: Optional[Iterable] = None,
-              intro: str = "") -> Plan:
+              intro: str = "", wiki: Optional[dict] = None) -> Plan:
     """Plan de la vidéo. days : journées de voyage.build_days ; place_name(lat, lon) → nom de lieu (facultatif) ;
     exclude : identifiants (item_id) des photos décochées par l'utilisateur ; intro : texte de présentation d'un
-    carnet, sur l'image de titre (4.1.1). Lève ValueError s'il n'y a aucune photo."""
+    carnet, sur l'image de titre (4.1.1) ; wiki : contexte Wikipédia relu, avec son titre et son URL.
+    Lève ValueError s'il n'y a aucune photo. Aucun réseau n'est utilisé ici."""
     excl = frozenset(exclude or ())
     o = normalize(opts)
+    wiki = wiki if isinstance(wiki, dict) else {}
+    context = " ".join(str(wiki.get("text") or "").split())
+    context_title = str(wiki.get("title") or "").strip()
+    context_url = str(wiki.get("url") or "").strip()
+    max_zoom = o["map_zoom"] or None
     size = SIZES[o["size"]]
     f = o["fade_s"]
     with_map = o["mode"] == "carte"
@@ -397,15 +410,20 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
     cover = next((p for d in days for p in d["photos"] if not p.get("is_video")), None)
     intro = " ".join((intro or "").split())
     intro_s = min(TEXT_MAX_S, len(intro.split()) * TEXT_S_PER_WORD) if intro else 0.0
-    segs.append(Segment("title", TITLE_S + intro_s, 0.0, {"title": title or "Itinéraire",
+    context_s = min(TEXT_MAX_S, len(context.split()) * TEXT_S_PER_WORD) if context else 0.0
+    # Les deux textes restent visibles ensemble : le temps de lecture est le plus long des deux.
+    read_s = max(intro_s, context_s)
+    segs.append(Segment("title", TITLE_S + read_s, 0.0, {"title": title or "Itinéraire",
                                                           "period": voyage.period_label(s),
                                                           "stats": " · ".join(stats), "cover": cover,
-                                                          "intro": intro}))
+                                                          "intro": intro, "context": context,
+                                                          "context_title": context_title, "context_url": context_url}))
     map_days = [(i, [(st["lat"], st["lon"]) for st in d["stops"]]) for i, d in enumerate(days) if d.get("stops")]
     if with_map and map_days:
         ov = [p for _i, p in map_days]
         segs.append(Segment("overview", OVERVIEW_S, f, {
-            "days": map_days, "zoom": cartefixe.view([p for d in ov for p in d], size, size[0] / 1280)[0]}))
+            "days": map_days, "zoom": cartefixe.view([p for d in ov for p in d], size, size[0] / 1280,
+                                                       max_zoom=max_zoom)[0]}))
     big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
     scale = size[0] / 1280 * MAP_K
     for di, d in enumerate(days):
@@ -422,7 +440,7 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
         pts = [(st["lat"], st["lon"]) for st in d.get("stops") or []]
         use_map = with_map and bool(pts)
         if use_map:
-            z, x0, y0 = cartefixe.view(pts, big, scale)
+            z, x0, y0 = cartefixe.view(pts, big, scale, max_zoom=max_zoom)
             px = [(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in pts]
         visited: list = []
         cam_s = MAP_K
@@ -503,6 +521,23 @@ def required_tiles(plan: Plan) -> list[tuple[int, int, int]]:
     for _i, pts, z in plan._map_days():
         keys.update(cartefixe.tile_keys([pts], big, scale, z))
     return sorted(keys)
+
+
+def tiles_to_download(plan: Plan, tile_dir: str) -> list[tuple[int, int, int]]:
+    """Tuiles exactes à télécharger, en réutilisant d'abord celles d'``upscale``.
+
+    Une tuile est inutile si elle est déjà en cache ou si un ancêtre dans la limite
+    ``UPSCALE_DOWN`` peut la fournir au rendu. Cela évite de télécharger des tuiles dont le fond
+    sera de toute façon disponible, parfois agrandi.
+    """
+    out = []
+    for z, x, y in required_tiles(plan):
+        if os.path.isfile(tilelib.tile_path(tile_dir, z, x, y)):
+            continue
+        if cartefixe._ancestor(tile_dir, z, x, y) is not None:
+            continue
+        out.append((z, x, y))
+    return out
 
 
 # -- composition des images -----------------------------------------------------------------------------
@@ -647,9 +682,38 @@ class Renderer:
         draw = ImageDraw.Draw(img)
         H, W = self.H, self.W
         intro = d.get("intro") or ""
+        context = d.get("context") or ""
         ft = font(int(H * 0.030))
-        lines = _wrap(draw, intro, ft, int(W * 0.7), TEXT_MAX_LINES) if intro else []
         lh = int(H * 0.045)
+        context_ft = font(int(H * 0.027))
+        context_lines = _wrap(draw, context, context_ft, int(W * 0.78), 3) if context else []
+        # Avec un contexte Wikipédia, la place est plus limitée : quatre lignes de présentation suffisent.
+        lines = _wrap(draw, intro, ft, int(W * 0.7), 4 if context_lines else TEXT_MAX_LINES) if intro else []
+        if context_lines:
+            # Le contexte remplace la période redondante ; titre, source, chiffres et présentation restent lisibles.
+            y = H * 0.27
+            self._center(draw, int(y), d["title"], font(int(H * 0.075), "Bold"), TEXT)
+            yy = y + H * 0.14
+            context_lh = int(H * 0.038)
+            for ln in context_lines:
+                self._center(draw, int(yy), ln, context_ft, TEXT)
+                yy += context_lh
+            source = "Source : Wikipédia"
+            if d.get("context_title"):
+                source += " — " + str(d["context_title"]) + " (extrait raccourci)"
+            if d.get("context_url"):
+                source += " · " + str(d["context_url"])
+            self._center(draw, int(yy + H * 0.012), source, font(int(H * 0.020)), MUTED)
+            yy += H * 0.075
+            if d.get("stats"):
+                self._center(draw, int(yy), d["stats"], font(int(H * 0.028)), MUTED)
+                yy += H * 0.07
+            else:
+                yy += H * 0.02
+            for ln in lines:
+                draw.text(((W - _text_w(draw, ln, ft)) / 2, yy), ln, font=ft, fill=TEXT)
+                yy += lh
+            return {"static": img}
         # sans texte de présentation : mise en page d'origine ; avec : le bloc remonte de la moitié du texte
         y = H * 0.36 - (len(lines) * lh + H * 0.04) / 2 if lines else H * 0.36
         self._center(draw, int(y), d["title"], font(int(H * 0.075), "Bold"), TEXT)

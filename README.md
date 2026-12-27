@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 4.1.2" src="https://img.shields.io/badge/version-4.1.2-3978D5"></a>
+  <a href="../../releases"><img alt="Version 4.1.3" src="https://img.shields.io/badge/version-4.1.3-3978D5"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2E7D32"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
@@ -29,9 +29,10 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 (1 à 10), ainsi que **n'importe quel dossier d'images** de l'ordinateur ou d'un disque externe.
 
 - 🔒 **Rien n'est jamais modifié** dans la bibliothèque ni dans le dossier consulté.
-- 📴 **Tout reste sur l'ordinateur** : aucun compte, aucun serveur, aucune photo envoyée. Internet ne
-  sert qu'au fond de la carte (tuiles OpenStreetMap mises en cache, désactivable) et, sur demande, à
-  télécharger une fois les noms de lieux GeoNames ou le modèle de recherche visuelle.
+- 📴 **Tout reste sur l'ordinateur** : aucun compte, aucune photo envoyée. Internet ne sert qu'au fond
+  de la carte (tuiles OpenStreetMap mises en cache, désactivable), aux téléchargements demandés de
+  GeoNames ou du modèle de recherche visuelle, et — sur confirmation — à une recherche Wikipédia
+  pour le contexte de la première diapo (seul le nom du lieu saisi est envoyé).
 - 🗂️ **Le classement d'origine est conservé** : albums, dossiers, événements, légendes,
   commentaires et notes.
 - 📋 **Partage** : les photos peuvent être copiées dans le presse-papiers ou vers un dossier.
@@ -48,12 +49,14 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 📍 **Mini-carte EXIF** *(4.1.1)* : la position d'une photo d'un coup d'œil, dans sa fenêtre EXIF.
 - 🗺️ **Préparation des tuiles de la vidéo** *(4.1.2)* : téléchargement des tuiles manquantes sur
   confirmation, avec progression et annulation, dans le dialogue de vidéo.
+- 📖 **Contexte Wikipédia sur la première diapo** *(4.1.3)* : recherche confirmée du nom saisi,
+  relecture, cache local et attribution de l’article, sans réseau pendant l’export.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
 > [!NOTE]
-> Version actuelle : **4.1.2** (préparation des tuiles de la vidéo, sur la 4.1 « vidéo d'un voyage »
-> et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
+> Version actuelle : **4.1.3** (contexte Wikipédia, zoom des cartes et préchargement allégé, sur la 4.1
+> « vidéo d'un voyage » et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -82,6 +85,21 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 <a id="nouveautes"></a>
 
 ## ✨ Nouveautés
+
+<a id="v413"></a>
+
+### 🧭 Version 4.1.3 — contexte Wikipédia, zoom des cartes et préchargement allégé
+
+> [!NOTE]
+> **4.1.3 publiée le 27/12/2026** (paquet Debian seul). La première diapo peut afficher un court
+> extrait Wikipédia relu, avec son attribution. Le dialogue permet aussi de limiter le zoom des cartes
+> et de ne télécharger que les tuiles encore inutilisables. La fabrication du MP4 reste hors ligne.
+
+| | Nouveauté | Où | État |
+|---|---|---|---|
+| 📖 | **Contexte Wikipédia** : nom saisi avec confirmation, extrait français relu, cache local, titre et URL de l'article sur la diapo | dialogue de la vidéo › *Contexte Wikipédia…* | ✅ |
+| 🗺️ | **Zoom maximal des cartes** : automatique (16 maximum), 15, 16 ou 17, mémorisable | dialogue de la vidéo › *Zoom* | ✅ |
+| ⚡ | **Préchargement allégé** : réutilisation des tuiles agrandies déjà en cache, puis téléchargement des seules tuiles manquantes | dialogue de la vidéo › *Préparer les tuiles…* | ✅ |
 
 <a id="v412"></a>
 
@@ -445,13 +463,14 @@ chmod +x iphotor.py
 
 Gardez le dossier `iphotorlib/` (avec ses sous-dossiers `documents/` et `assets/`) à côté de
 `iphotor.py` : il contient la logique des fonctionnalités des versions 2 à 4. Aucun serveur n'est
-nécessaire ; Internet ne sert qu'au fond de carte et aux téléchargements faits sur demande. Les
-modules facultatifs sont les mêmes que ci-dessus.
+nécessaire ; Internet ne sert qu'au fond de carte, aux téléchargements faits sur demande et, sur
+confirmation, à la recherche Wikipédia du contexte de la diapo. Les modules facultatifs sont les
+mêmes que ci-dessus.
 
 ### 🪟 Windows 10 / 11
 
 > [!WARNING]
-> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.2.
+> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.3.
 > Depuis la V4, la CI fabrique l'exécutable et l'essaie automatiquement avec succès, mais il n'a pas
 > encore été essayé à la main sous Windows ; il ne sera joint à une release qu'après cet essai.
 > En attendant, la version Python fonctionne sous Windows :
@@ -812,6 +831,7 @@ avec **un dossier par bibliothèque** :
 ├── lieux/
 │   └── lieux.sqlite3                   noms de lieux GeoNames (≈ 8 Mo, téléchargés à la demande)
 ├── modeles/                            (V4) modèle DINOv2 téléchargé sur demande (≈ 24 Mo)
+├── wikipedia/                          textes Wikipédia relus, `wikipedia.json`
 └── tuiles/                             fond de carte OpenStreetMap (<zoom>/<x>/<y>.png)
 ```
 
@@ -903,6 +923,9 @@ bibliothèque au premier lancement.
 - **Carte** : tuiles OpenStreetMap téléchargées par deux fils et mises en cache (`iphotorlib/tiles.py`),
   désactivables ; noms de lieux GeoNames hors ligne (`iphotorlib/lieux.py`), téléchargés une fois
   sur demande.
+- **Wikipédia (4.1.3)** : `iphotorlib/wikipedia.py` interroge `fr.wikipedia.org` seulement après
+  confirmation du nom saisi ; le texte relu est mis en cache dans `wikipedia/wikipedia.json`. Le rendu
+  et l'export vidéo n'effectuent aucune requête.
 - **Performances** : pagination SQL (`LIMIT/OFFSET`), vignettes chargées par 4 threads,
   décodage JPEG réduit (`draft`), images de la page précédente libérées à chaque changement de
   page, une seule image en grand en mémoire. Les années et mois de *Toutes les photos* ne sont
@@ -1032,7 +1055,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 4.1.2 publié dans la [release v4.1.2](../../releases) |
+| 🐧 Paquet Debian | ✅ 4.1.3 publié dans la [release v4.1.3](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -1056,8 +1079,8 @@ python3 video/capture/capturer.py
 | 🖼 V4 étape 5 : recherche visuelle locale | ✅ essayée par l'auteur (83 000 photos) : empreinte intégrée jugée très approximative ; DINOv2 en cours d'indexation |
 | 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
-| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 27/12/2026 (4.1.2) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
-| 🧪 Suite de tests | ✅ `test_video` (28 tests) et `test_gui_video` (19/19) réussis le 27/12 sous Debian 13 ; tests ciblés non graphiques et préchargement validés ; ⚠ tests 2.7 à 2.17 à écrire |
+| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 27/12/2026 (4.1.3) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
+| 🧪 Suite de tests | ✅ 4.1.3 : `test_video` (35 tests), tests ciblés et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 | 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
@@ -1067,6 +1090,7 @@ python3 video/capture/capturer.py
 | 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ✅ faite le 26/12 : [RAPPORT_FINAL.md](reports/v4.1/RAPPORT_FINAL.md) (8 critères sur 9 remplis, 1 en partie) ; ffmpeg limité à 8 fils ; **publiée le 26/12** |
 | 🧭 4.1.1 : parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF, vidéo affinée | ✅ essayée par l'auteur (paquets `v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (paquet Debian seul) |
 | 🗺️ 4.1.2 : préparation des tuiles de la vidéo | ✅ bouton ajouté, tests vidéo et interface réussis ; **publiée le 27/12** (paquet Debian seul) |
+| 📖 4.1.3 : contexte Wikipédia, zoom des cartes et préchargement allégé | ✅ recherche confirmée, relecture et cache local ; tests vidéo et essai graphique ciblé ; **publiée le 27/12** (paquet Debian seul) |
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).
@@ -1105,6 +1129,7 @@ condition de conserver la mention de copyright et le texte de la licence ; le lo
 | Police Inter | typographie (recommandée, non incluse) | SIL Open Font License 1.1 |
 | Fond de carte **OpenStreetMap** | carte, cartes figées des carnets et catalogues | données © les contributeurs d'OpenStreetMap, **ODbL** ; politique d'usage des tuiles |
 | **GeoNames** | noms de lieux hors ligne, téléchargés à la demande | **CC BY 4.0** |
+| **Wikipédia** | extraits raccourcis relus pour la première diapo, avec article et URL | texte **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)** ; mention « extrait raccourci » sur la diapo |
 | PyInstaller | fabrication de l'exécutable Windows | GPL 2 avec exception (l'exécutable n'est pas soumis à la GPL) |
 
 - Les **images de démonstration** et de test (`tests/fixtures.py`, `tests/demo_*.py`) sont
@@ -1113,7 +1138,8 @@ condition de conserver la mention de copyright et le texte de la licence ; le lo
   faites sur la photothèque de démonstration générée.
 - Les documents exportés par iphotor (carnets, catalogues, galeries) contiennent **vos** photos :
   ils vous appartiennent et ne sont pas concernés par la licence d'iphotor. Ceux qui contiennent une
-  carte portent la mention « © les contributeurs d'OpenStreetMap ».
+  carte portent la mention « © les contributeurs d'OpenStreetMap ». Une diapo avec un contexte
+  Wikipédia porte le titre de l'article, son URL et la mention « extrait raccourci ».
 
 Détail des dépendances, versions et sources :
 [reports/v4/DEPENDANCES_ET_LICENCES.md](reports/v4/DEPENDANCES_ET_LICENCES.md).

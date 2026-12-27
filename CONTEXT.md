@@ -87,6 +87,9 @@ essai) ont ajouté, dans l'ordre :
 - **4.1.2 (publiée le 27/12)** : bouton **« Préparer les tuiles… »** dans le dialogue de vidéo pour
   télécharger sur confirmation les tuiles exactes manquantes du plan, avec progression et annulation
   (§ 8.11).
+- **4.1.3 (publiée le 27/12)** : bouton **« Contexte Wikipédia… »** pour une recherche confirmée du
+  nom saisi, la relecture d'un extrait français et son cache local sur la première diapo ; choix du
+  zoom maximal des cartes et préchargement allégé (§ 8.11).
 Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
 est au § 8.1, la liste d'ensemble au § 8.0.
 
@@ -129,6 +132,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 4.1.0 | 26/12/2026 | `c244d21` à `739021d`, publication `9c8a540` | Vidéo d'un itinéraire ou d'un carnet (MP4, ffmpeg facultatif), choix des photos, zoom visible dans la visionneuse, encodeur limité à 8 fils (`reports/v4.1/`) ; étiquette `v4.1.0`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.1 | 26/12/2026 | `114f8cb`, `855b12d`, puis la publication | Vidéo affinée, parcours GPX / KML / KMZ, journées sous chaque lieu, mini-carte EXIF (§ 8.11) ; étiquette `v4.1.1`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.2 | 27/12/2026 | commit de la version | Préparation des tuiles de la vidéo dans le dialogue (§ 8.11) ; étiquette `v4.1.2`, release avec le `.deb` seul (pas d'archive Windows) |
+| 4.1.3 | 27/12/2026 | commit de la version | Contexte Wikipédia sur la première diapo, zoom maximal des cartes et préchargement allégé (§ 8.11) ; étiquette `v4.1.3`, release avec le `.deb` seul (pas d'archive Windows) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -246,7 +250,7 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
    un dossier par bibliothèque, et `…/dossiers/thumbs/` pour les dossiers explorés ; aussi
    `…/dossiers/instantanes/` (liste des images de chaque dossier ouvert : changements et historique
    des dossiers), `…/dossiers/metadata.sqlite3`, `…/lieux/lieux.sqlite3` (GeoNames) et `…/tuiles/`
-   (OpenStreetMap). Si le
+   (OpenStreetMap) et `…/wikipedia/wikipedia.json` (textes Wikipédia relus). Si le
    dossier exploré contient le cache, les vignettes ne sont pas enregistrées. Les préférences
    sont dans `~/.config/iphotor/config.json`. Les favoris et les tags, qui sont des données de
    l'utilisateur et non un cache, sont dans `~/.local/share/iphotor/annotations.sqlite3` ; les
@@ -262,9 +266,10 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
    désactivable par la case de la carte ou le réglage `map_tiles`) et le téléchargement de GeoNames
    (`download.geonames.org`, 2.12, sur confirmation, une fois) ; V4 : téléchargement du modèle DINOv2
    (`huggingface.co`, `onnx-community/dinov2-small`, 24 Mo, SHA-256 vérifiée, sur demande, une fois).
-   Aucune photo, aucun nom de fichier ni
-   aucune donnée personnelle n'est jamais envoyé ; la zone regardée sur la carte est connue du
-   serveur de tuiles.
+   4.1.3 : recherche Wikipédia (`fr.wikipedia.org`) sur confirmation du nom saisi, avec cache
+   local après relecture. Hors cette demande explicite, aucune photo, aucun nom de fichier ni donnée
+   personnelle ne sont envoyés ; cette demande n'envoie que le nom de lieu saisi. La zone regardée sur
+   la carte est connue du serveur de tuiles.
 4. **Fichiers :** `iphotor.py` (existant et interface) et le paquet `iphotorlib/` (logique des
    fonctions 2.0, sans Tkinter, testable seul ; installé dans `/usr/share/iphotor/`).
 5. **Interface et messages en français.**
@@ -458,6 +463,7 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 ├── nuages         (2.9) base des nuages (nuages.sqlite3), découpage en mots, mots outils
 ├── tiles          (2.9.2) tuiles OpenStreetMap : Web Mercator, TileStore (2 fils, cache, échecs mis de côté)
 ├── lieux          (2.12) GeoNames : téléchargement, lieux.sqlite3, Gazetteer (ville la plus proche), pays en français
+├── wikipedia      (4.1.3) API française sur confirmation, extrait court, cache JSON relu
 ├── design         (V3) Photo Library Studio Design System : palettes, typographie, espacements, rayons, contraste
 ├── accueil          contenu de la page d'accueil (textes, familles, formats, garanties) ; assets/ : captures
 ├── exifexplorer   (V4) couverture, répartition, évolution par année, comparaison (sur les enregistrements des statistiques)
@@ -468,7 +474,7 @@ iphotorlib/          logique de la version 2 (aucune dépendance à Tkinter)
 │                  (tuile absente → partie agrandie d'une tuile moins détaillée, _ancestor / _upscaled, au plus
 │                  UPSCALE_DOWN = 4 niveaux), point_map (mini-carte d'un point + encart zoom 7)
 ├── video          (4.1) export vidéo : Plan / Segment (title, overview, daytitle, daymap, leg, photo, route, end),
-│                  make_plan(days, opts, title, place_name, exclude, intro), Renderer (composition, 2 fils de
+│                  make_plan(days, opts, title, place_name, exclude, intro, wiki), Renderer (composition, 2 fils de
 │                  préparation), render_video (ffmpeg par tube, libx264 8 fils, fichier .partiel), find_ffmpeg
 ├── parcours       (4.1.1) parcours de la carte en GPX 1.1, KML 2.2 ou KMZ ; write() : garde-fou, fichier temporaire
 ├── documents/     (V4) moteur de documents sans dépendance :
@@ -591,9 +597,12 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 27 décembre 2026 : 4.1.2 publiée)
+## 8. Reste à faire (état au 27 décembre 2026 : 4.1.3 publiée)
 
 > **Pour reprendre (27/12/2026)** :
+> - **4.1.3 publiée le 27/12** à la demande de l'auteur : étiquette `v4.1.3`, release avec le `.deb`
+>   seul, contexte Wikipédia, zoom des cartes et préchargement allégé ; tests vidéo et essai graphique
+>   ciblé vérifiés.
 > - **4.1.2 publiée le 27/12** à la demande de l'auteur : étiquette `v4.1.2`, release avec le `.deb`
 >   seul, bouton **« Préparer les tuiles… »** et tests vidéo/interface vérifiés.
 > - **4.1.1 publiée le 26/12** à la demande de l'auteur : étiquette `v4.1.1`, release « Latest » avec
@@ -601,8 +610,9 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > - La suite du projet (§ 8.11, « Ce qui reste à faire ») se fait sur demande.
 > - **4.1.0 publiée** le 26/12 : étiquette `v4.1.0` sur `9c8a540`, release « Latest » avec
 >   `iphotor_4.1.0_all.deb` seul (SHA-256 `0278ced9…6f48`, vérifié après téléchargement).
-> - **Tout le suivi de la 4.1, de la 4.1.1 et de la 4.1.2, et ce qui reste à faire : § 8.11.** Tests
->   4.1.1 du 26/12 ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) le 27/12 (§ 8.11).
+> - **Tout le suivi de la 4.1, de la 4.1.1, de la 4.1.2 et de la 4.1.3, et ce qui reste à faire : § 8.11.**
+>   Tests 4.1.1 du 26/12 ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) le 27/12 ;
+>   4.1.3 : `test_video` (35 tests) et essai graphique ciblé (§ 8.11).
 > - La V4 (4.0.0) reste au § 8.10 ; la CI Windows réussit entièrement depuis le correctif A36 ;
 >   l'archive Windows n'est jointe à aucune release tant qu'elle n'a pas été essayée à la main
 >   (variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui` pour la joindre).
@@ -643,6 +653,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Export vidéo d'un itinéraire** | 4.1.0 | 5 étapes commitées (`c244d21` à `739021d`) ; **publiée le 26/12** (`.deb` seul) | § 8.11, `reports/v4.1/` |
 | 1 | **Vidéo affinée, parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF** | 4.1.1 | essayée par l'auteur (`v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (`.deb` seul) | § 8.11 |
 | 1 | **Préparation des tuiles de la vidéo** | 4.1.2 | bouton ajouté et vérifié ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
+| 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 (parcours, journées sous les lieux, mini-carte) | 4.1.1 | essai scripté seulement | § 8.11 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
@@ -1568,6 +1579,23 @@ Pillow 12.2 et onnxruntime 1.24.3 de pip).
   généré (aucune photo réelle) : documenté dans chaque rapport d'étape.
 
 ### 8.11 Export vidéo (4.1.0) et ses suites (4.1.1)
+
+#### 4.1.3 (publiée le 27/12) : contexte Wikipédia, zoom des cartes et préchargement allégé
+
+- Le préchargement réutilise les tuiles moins détaillées déjà en cache via `upscale`, puis ne
+  télécharge que les tuiles exactes encore indisponibles. Le dialogue distingue la durée du MP4 du
+  temps réseau.
+- Nouveau choix mémorisable **Zoom des cartes** : automatique (16 maximum), 15, 16 ou 17. Le zoom est
+  un plafond de détail, pas un zoom forcé des séquences.
+- **Contexte Wikipédia** : `wikipedia.py` interroge `fr.wikipedia.org` seulement après confirmation
+  du nom saisi, conserve les deux premiers paragraphes sans titres de sections et raccourcit le texte.
+  Le résultat est relu avant insertion, puis enregistré dans `wikipedia/wikipedia.json`. La diapo
+  remplace la période redondante par le texte, le titre de l'article, son URL et « extrait raccourci ».
+  Aucune coordonnée GPS n'est envoyée ; `make_plan(wiki=)` et le rendu n'effectuent aucun appel réseau.
+- Vérifications des préchargements et du zoom : 45 tests ciblés non graphiques, `test_video` (30 tests)
+  et essai du dialogue avec zoom 15 et préchargement allégé (6/6).
+- Vérifications du contexte : 5 tests ciblés, `test_video` (35 tests) et essai graphique du bouton,
+  des deux confirmations, de la relecture, du cache et de la propagation au plan.
 
 #### 4.1.2 (publiée le 27/12) : préparation des tuiles de la vidéo
 
