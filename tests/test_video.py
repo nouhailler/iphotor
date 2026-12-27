@@ -102,6 +102,20 @@ class Plan(TmpCase):
         ts = [it["ts"] for it in p.photo_items()]
         self.assertEqual(ts, sorted(ts))
 
+    def test_tuiles_requises_couvrent_toutes_les_cartes(self):
+        items = self.items()
+        p = self.plan(items)
+        keys = video.required_tiles(p)
+        self.assertTrue(keys)
+        self.assertEqual(len(keys), len(set(keys)))
+        tile_dir = os.path.join(self.tmp, "tuiles-requises")
+        for z, x, y in keys:
+            path = tiles.tile_path(tile_dir, z, x, y)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            Image.new("RGB", (tiles.TILE_SIZE, tiles.TILE_SIZE), (150, 200, 150)).save(path)
+        self.assertEqual(video.coverage(p, tile_dir)[1], 0)
+        self.assertEqual(video.required_tiles(self.plan(items, mode="diaporama")), [])
+
     def test_durees(self):
         p = self.plan(fade_s=0.5)
         expected = sum(s.dur for s in p.segments) - sum(s.fade for s in p.segments[1:])

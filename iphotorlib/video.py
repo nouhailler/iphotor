@@ -484,6 +484,27 @@ def coverage(plan: Plan, tile_dir: str) -> tuple[int, int]:
     return used, missing
 
 
+def required_tiles(plan: Plan) -> list[tuple[int, int, int]]:
+    """Clés des tuiles que le rendu de ``plan`` lira, dédoublonnées et triées.
+
+    Le calcul reprend les cadrages de la vue d'ensemble et de chaque journée ; aucune tuile n'est lue
+    ni téléchargée ici. Cela permet de précharger exactement ce dont la vidéo aura besoin.
+    """
+    if plan.opts["mode"] != "carte":
+        return []
+    keys = set()
+    size = plan.size
+    ov = next((s for s in plan.segments if s.kind == "overview"), None)
+    if ov is not None:
+        days = [p for _i, p in ov.data["days"]]
+        keys.update(cartefixe.tile_keys(days, size, size[0] / 1280, ov.data.get("zoom")))
+    big = (int(size[0] * MAP_K), int(size[1] * MAP_K))
+    scale = size[0] / 1280 * MAP_K
+    for _i, pts, z in plan._map_days():
+        keys.update(cartefixe.tile_keys([pts], big, scale, z))
+    return sorted(keys)
+
+
 # -- composition des images -----------------------------------------------------------------------------
 class Renderer:
     """Compose l'image de n'importe quel instant de la vidéo (frame(t)). Les ressources (photos, cartes) sont

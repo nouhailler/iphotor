@@ -84,6 +84,9 @@ essai) ont ajouté, dans l'ordre :
   agrandies, nombre exact de photos, parcours final, texte de présentation, option décochée), parcours
   GPX / KML / KMZ, journées sous chaque lieu de la carte, mini-carte du point GPS dans la fenêtre EXIF
   (§ 8.11).
+- **4.1.2 (publiée le 27/12)** : bouton **« Préparer les tuiles… »** dans le dialogue de vidéo pour
+  télécharger sur confirmation les tuiles exactes manquantes du plan, avec progression et annulation
+  (§ 8.11).
 Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
 est au § 8.1, la liste d'ensemble au § 8.0.
 
@@ -125,6 +128,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 4.0.0 | 25/12/2026 | étapes `566cfda` à `25ccde2`, puis l'étape 7 | V4 « espaces photographiques » : collections intelligentes, explorateur EXIF, carnets de voyages, catalogues, recherche visuelle locale, licence MIT (§ 8.10, `reports/v4/`)  ; publiée le 25/12 (`.deb` seul, pas d'archive Windows) |
 | 4.1.0 | 26/12/2026 | `c244d21` à `739021d`, publication `9c8a540` | Vidéo d'un itinéraire ou d'un carnet (MP4, ffmpeg facultatif), choix des photos, zoom visible dans la visionneuse, encodeur limité à 8 fils (`reports/v4.1/`) ; étiquette `v4.1.0`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.1 | 26/12/2026 | `114f8cb`, `855b12d`, puis la publication | Vidéo affinée, parcours GPX / KML / KMZ, journées sous chaque lieu, mini-carte EXIF (§ 8.11) ; étiquette `v4.1.1`, release avec le `.deb` seul (pas d'archive Windows) |
+| 4.1.2 | 27/12/2026 | commit de la version | Préparation des tuiles de la vidéo dans le dialogue (§ 8.11) ; étiquette `v4.1.2`, release avec le `.deb` seul (pas d'archive Windows) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -587,16 +591,18 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 26 décembre 2026 : 4.1.1 publiée)
+## 8. Reste à faire (état au 27 décembre 2026 : 4.1.2 publiée)
 
-> **Pour reprendre (26/12/2026)** :
+> **Pour reprendre (27/12/2026)** :
+> - **4.1.2 publiée le 27/12** à la demande de l'auteur : étiquette `v4.1.2`, release avec le `.deb`
+>   seul, bouton **« Préparer les tuiles… »** et tests vidéo/interface vérifiés.
 > - **4.1.1 publiée le 26/12** à la demande de l'auteur : étiquette `v4.1.1`, release « Latest » avec
->   `iphotor_4.1.1_all.deb` seul (pas d'archive Windows), vérifié après téléchargement. Rien n'est en
->   cours : la suite (§ 8.11, « Ce qui reste à faire ») se fait sur demande.
+>   `iphotor_4.1.1_all.deb` seul (pas d'archive Windows), vérifié après téléchargement.
+> - La suite du projet (§ 8.11, « Ce qui reste à faire ») se fait sur demande.
 > - **4.1.0 publiée** le 26/12 : étiquette `v4.1.0` sur `9c8a540`, release « Latest » avec
 >   `iphotor_4.1.0_all.deb` seul (SHA-256 `0278ced9…6f48`, vérifié après téléchargement).
-> - **Tout le suivi de la 4.1 et de la 4.1.1, et ce qui reste à faire : § 8.11.** Tests : toutes les
->   suites réussies le 26/12 avec la 4.1.1 (§ 8.11).
+> - **Tout le suivi de la 4.1, de la 4.1.1 et de la 4.1.2, et ce qui reste à faire : § 8.11.** Tests
+>   4.1.1 du 26/12 ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) le 27/12 (§ 8.11).
 > - La V4 (4.0.0) reste au § 8.10 ; la CI Windows réussit entièrement depuis le correctif A36 ;
 >   l'archive Windows n'est jointe à aucune release tant qu'elle n'a pas été essayée à la main
 >   (variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui` pour la joindre).
@@ -636,6 +642,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **V4 « espaces photographiques »** | 4.0.0 | publiée le 25/12 (`.deb` ; archive Windows à essayer à la main) | § 8.10 |
 | 1 | **Export vidéo d'un itinéraire** | 4.1.0 | 5 étapes commitées (`c244d21` à `739021d`) ; **publiée le 26/12** (`.deb` seul) | § 8.11, `reports/v4.1/` |
 | 1 | **Vidéo affinée, parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF** | 4.1.1 | essayée par l'auteur (`v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (`.deb` seul) | § 8.11 |
+| 1 | **Préparation des tuiles de la vidéo** | 4.1.2 | bouton ajouté et vérifié ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 (parcours, journées sous les lieux, mini-carte) | 4.1.1 | essai scripté seulement | § 8.11 |
 
 ### 8.1 Essayer la 2.6.0 dans l'application (priorité 1)
@@ -1561,6 +1568,16 @@ Pillow 12.2 et onnxruntime 1.24.3 de pip).
   généré (aucune photo réelle) : documenté dans chaque rapport d'étape.
 
 ### 8.11 Export vidéo (4.1.0) et ses suites (4.1.1)
+
+#### 4.1.2 (publiée le 27/12) : préparation des tuiles de la vidéo
+
+- Le dialogue de vidéo propose **« Préparer les tuiles… »** : `video.required_tiles()` calcule les
+  tuiles exactes de la vue d'ensemble et des journées, puis `tiles.preload_tiles()` télécharge sur
+  confirmation seulement les manquantes (deux connexions au maximum, annulation, limite de 1 000).
+- Le bouton affiche la progression et recalcule les absentes pour les réglages actuels. L'export
+  vidéo reste hors ligne ; le préchargement est une action séparée.
+- Vérifications du 27/12 : 43 tests ciblés non graphiques, `test_video` (28 tests) et
+  `test_gui_video` (19/19), plus un essai du bouton avec téléchargement simulé (4/4).
 
 #### Ce qui a été fait
 

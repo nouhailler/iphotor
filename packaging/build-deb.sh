@@ -91,6 +91,8 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  visionneuse.
  Version 4.1.1 : parcours en GPX, KML ou KMZ, journées sous chaque lieu de
  la carte, mini-carte du point GPS dans la fenêtre EXIF, vidéo affinée.
+ Version 4.1.2 : préparation des tuiles nécessaires à la vidéo sur demande,
+ avec progression et annulation ; l'export reste hors ligne.
  .
  Logiciel libre sous licence MIT.
  .

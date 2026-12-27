@@ -162,7 +162,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "4.1.1"
+APP_VERSION = "4.1.2"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -5733,10 +5733,13 @@ class _Dialog:
         self.body = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_L))
         self.body.pack(fill="both", expand=True)
 
-    def buttons(self, ok_text: str, ok_cmd: Callable, cancel_text: str = "Annuler") -> None:
+    def buttons(self, ok_text: str, ok_cmd: Callable, cancel_text: str = "Annuler"):
         """Bouton principal (bleu) à droite, bouton secondaire à sa gauche."""
-        ttk.Button(self.footer, text=ok_text, style="Accent.TButton", command=ok_cmd).pack(side="right")
-        ttk.Button(self.footer, text=cancel_text, command=self.win.destroy).pack(side="right", padx=(0, SPACE_S))
+        ok = ttk.Button(self.footer, text=ok_text, style="Accent.TButton", command=ok_cmd)
+        ok.pack(side="right")
+        cancel = ttk.Button(self.footer, text=cancel_text, command=self.win.destroy)
+        cancel.pack(side="right", padx=(0, SPACE_S))
+        return ok, cancel
 
     def _grab(self) -> None:
         widen_window(self.win, 620)
@@ -8227,6 +8230,11 @@ class VideoDialog(_Dialog):
         self.photo_of = photo_of or {}
         self.excluded: set = set()
         self.tile_dir = os.path.join(CACHE_DIR, "tuiles")
+        self._preload_running = False
+        self._preload_cancel: Optional[threading.Event] = None
+        self._preload_result = None
+        self._preload_progress = {"done": 0, "total": 0}
+        self._preload_ok_button = None
         o = videolib.normalize(app.settings.video_opts)
         b = self.body
         ttk.Label(b, text="TITRE DE LA VIDÉO", style="Section.TLabel").pack(anchor="w")
@@ -8309,11 +8317,19 @@ class VideoDialog(_Dialog):
         self.estimate.pack(anchor="w")
         self.tiles_note = ttk.Label(b, text="", style="Small.TLabel", wraplength=px(540), justify="left")
         self.tiles_note.pack(anchor="w", pady=(SPACE_XS, 0))
+        tile_tools = ttk.Frame(b, style="Panel.TFrame")
+        tile_tools.pack(fill="x", pady=(SPACE_XS, 0))
+        self.preload_btn = ttk.Button(tile_tools, text="Préparer les tuiles…", command=self.prepare_tiles)
+        self.preload_btn.pack(side="left")
+        Tooltip(self.preload_btn, "Télécharge sur confirmation les tuiles manquantes des cartes de cette vidéo. "
+                                   "L'export lui-même ne télécharge rien.")
+        self.preload_bar = ttk.Progressbar(tile_tools, mode="determinate", length=180, maximum=1)
         ttk.Label(b, text="Un nouveau fichier MP4 ; vos photos ne sont ni copiées ni modifiées.", style="Small.TLabel",
                   wraplength=px(540), justify="left").pack(anchor="w", pady=(SPACE_XS, 0))
-        self.buttons("Choisir les photos…", self.ok)
+        self._preload_ok_button, _cancel_button = self.buttons("Choisir les photos…", self.ok)
         self.win.bind("<Return>", lambda _e: self.ok())
         self.win.bind("<Escape>", lambda _e: self.win.destroy())
+        self.win.bind("<Destroy>", self._on_preload_destroy, add="+")
         self.update_estimate()
         self._grab()
         self.win.wait_window()
@@ -8349,14 +8365,17 @@ class VideoDialog(_Dialog):
     def days(self) -> list:
         return videolib.build_days(self.items(), self.texts)
 
-    def update_estimate(self) -> None:
+    def update_estimate(self) -> Optional[int]:
+        if self._preload_running:
+            return None
         try:
             plan = videolib.make_plan(self.days(), self.opts(), self.title_var.get(),
                                       exclude=self.excluded, intro=self.intro)
         except ValueError as exc:
             self.estimate.config(text=str(exc))
             self.tiles_note.config(text="")
-            return
+            self.preload_btn.state(["disabled"])
+            return None
         d = int(round(plan.duration))
         dur = f"{d // 60} min {d % 60:02d} s" if d >= 60 else f"{d} s"
         off = sum(1 for it in self.items() if videolib.item_id(it) in self.excluded)
@@ -8368,12 +8387,147 @@ class VideoDialog(_Dialog):
             note = ""
         elif missing:
             note = (f"Carte : {plural(missing, 'tuile absente', 'tuiles absentes')} du cache (rien n'est téléchargé), "
-                    "en fond uni. Zoomez une fois sur chaque journée dans la carte pour les inclure.")
+                    "en fond uni. Utilise « Préparer les tuiles… » ou affiche les zones dans la carte.")
         else:
             note = f"Carte : {plural(used, 'tuile')} en cache, aucune absente (rien n'est téléchargé)."
         self.tiles_note.config(text=note)
+        self.preload_btn.state(["!disabled"] if plan.opts["mode"] == "carte" else ["disabled"])
+        return missing
+
+    def prepare_tiles(self) -> None:
+        """Précharge sur demande les tuiles exactes du plan, sans modifier l'export hors ligne."""
+        if self._preload_running:
+            if self._preload_cancel is not None:
+                self._preload_cancel.set()
+            self.preload_btn.state(["disabled"])
+            self.tiles_note.config(text="Annulation du préchargement…")
+            return
+        try:
+            plan = videolib.make_plan(self.days(), self.opts(), self.title_var.get().strip(),
+                                      exclude=self.excluded, intro=self.intro)
+        except ValueError as exc:
+            messagebox.showinfo("Vidéo", str(exc), parent=self.win)
+            return
+        if plan.opts["mode"] != "carte":
+            messagebox.showinfo("Tuiles", "Aucune tuile n'est nécessaire en mode diaporama.", parent=self.win)
+            return
+        keys = videolib.required_tiles(plan)
+        if not keys:
+            messagebox.showinfo("Tuiles", "Ce plan ne contient aucune carte à préparer.", parent=self.win)
+            return
+        missing = [key for key in keys if not os.path.isfile(tilelib.tile_path(self.tile_dir, *key))]
+        if not missing:
+            self.update_estimate()
+            messagebox.showinfo("Tuiles", "Toutes les tuiles de ce plan sont déjà en cache.", parent=self.win)
+            return
+        if len(missing) > tilelib.MAX_PRELOAD_TILES:
+            messagebox.showwarning("Tuiles",
+                                   f"Ce plan nécessite {format_count(len(missing))} tuiles manquantes. Le préchargement "
+                                   f"est limité à {format_count(tilelib.MAX_PRELOAD_TILES)} tuiles à la fois. Réduis "
+                                   "l'itinéraire ou la période, puis réessaie.", parent=self.win)
+            return
+        if not messagebox.askyesno(
+                "Préparer les tuiles",
+                f"{plural(len(missing), 'tuile manquante', 'tuiles manquantes')} sur "
+                f"{plural(len(keys), 'tuile nécessaire', 'tuiles nécessaires')} seront téléchargées depuis "
+                "OpenStreetMap.\n\nSeules les zones de cette vidéo seront demandées ; aucune photo n'est envoyée. "
+                "Les tuiles déjà présentes ne seront pas retéléchargées.\n\nLancer le téléchargement ?",
+                parent=self.win):
+            return
+        self._preload_running = True
+        self._preload_result = None
+        self._preload_progress = {"done": 0, "total": len(missing)}
+        self._preload_cancel = threading.Event()
+        cancel = self._preload_cancel
+        self.preload_btn.config(text="Annuler")
+        self.preload_btn.state(["!disabled"])
+        if self._preload_ok_button is not None:
+            self._preload_ok_button.state(["disabled"])
+        self.preload_bar.configure(maximum=max(1, len(missing)), value=0)
+        self.preload_bar.pack(side="left", padx=(SPACE_S, 0))
+        self.tiles_note.config(text=f"Préparation : 0 / {format_count(len(missing))} tuiles…")
+        user_agent = f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)"
+
+        def progress(done, total, _key):
+            self._preload_progress.update(done=done, total=total)
+
+        def work():
+            try:
+                result = tilelib.preload_tiles(self.tile_dir, missing, user_agent, progress=progress, cancel=cancel)
+            except Exception as exc:
+                self._preload_result = (None, exc)
+            else:
+                self._preload_result = (result, None)
+
+        threading.Thread(target=work, daemon=True, name="tuiles-video").start()
+        self.win.after(100, self._poll_preload)
+
+    def _on_preload_destroy(self, event) -> None:
+        if event.widget is self.win and self._preload_cancel is not None:
+            self._preload_cancel.set()
+
+    def _poll_preload(self) -> None:
+        if not self.win.winfo_exists():
+            return
+        if self._preload_result is not None:
+            result, error = self._preload_result
+            self._preload_result = None
+            self._finish_preload(result, error)
+            return
+        if not self._preload_running:
+            return
+        progress = self._preload_progress
+        self.preload_bar.configure(maximum=max(1, progress["total"]), value=progress["done"])
+        self.tiles_note.config(text=f"Préparation : {format_count(progress['done'])} / "
+                                    f"{format_count(progress['total'])} tuiles…")
+        self.win.after(100, self._poll_preload)
+
+    def _finish_preload(self, result, error) -> None:
+        self._preload_running = False
+        self._preload_cancel = None
+        self.preload_btn.config(text="Préparer les tuiles…")
+        self.preload_btn.state(["!disabled"])
+        if self._preload_ok_button is not None:
+            self._preload_ok_button.state(["!disabled"])
+        self.preload_bar.pack_forget()
+        remaining = self.update_estimate()
+        if error is not None:
+            messagebox.showerror("Tuiles", f"Le préchargement a échoué :\n{error}", parent=self.win)
+            return
+        if result["cancelled"]:
+            messagebox.showinfo("Tuiles", "Préchargement annulé. Les tuiles déjà téléchargées sont conservées.",
+                                parent=self.win)
+            return
+        done, reused, failed = result["done"], result["reused"], result["failed"]
+        if failed:
+            detail = ""
+            if result["errors"]:
+                key, message = result["errors"][0]
+                detail = f"\n\nPremière erreur ({key[0]}/{key[1]}/{key[2]}) : {message}"
+            messagebox.showwarning(
+                "Tuiles",
+                f"{plural(done, 'tuile téléchargée', 'tuiles téléchargées')} ; "
+                f"{plural(reused, 'tuile déjà présente', 'tuiles déjà présentes')} ; "
+                f"{plural(failed, 'échec', 'échecs')}.{detail}\n\n"
+                "Les tuiles manquantes resteront en fond uni.", parent=self.win)
+        else:
+            summary = (f"{plural(done, 'tuile téléchargée', 'tuiles téléchargées')} ; "
+                       f"{plural(reused, 'tuile déjà présente', 'tuiles déjà présentes')}")
+            if remaining is None:
+                messagebox.showinfo("Tuiles", summary + "\n\nVérifie la ligne « Carte » : les réglages de la vidéo "
+                                                        "ont peut-être changé.", parent=self.win)
+            elif remaining:
+                messagebox.showinfo("Tuiles", summary + f"\n\nIl reste {plural(remaining, 'tuile absente', 'tuiles absentes')} "
+                                                        "pour les réglages actuels.", parent=self.win)
+            else:
+                messagebox.showinfo("Tuiles prêtes", summary + "\n\nLe cache contient maintenant les tuiles de ce plan.",
+                                    parent=self.win)
 
     def ok(self) -> None:
+        if self._preload_running:
+            messagebox.showinfo("Vidéo", "Attends la fin du préchargement des tuiles, ou annule-le avant de créer "
+                                         "la vidéo.", parent=self.win)
+            return
         title = self.title_var.get().strip()
         if not title:
             messagebox.showwarning("Vidéo", "Donnez un titre à la vidéo.", parent=self.win)

@@ -314,11 +314,15 @@ légende du carnet. Les vidéos de la photothèque sont représentées par une i
 - musique : un fichier audio de votre choix, répété s'il est trop court, avec un fondu à la fin.
   Vous restez responsable des droits sur cette musique.
 
-Le dialogue affiche la durée estimée et le nombre de tuiles de carte absentes du cache. Rien n'est
-téléchargé : les cartes gardent leur zoom détaillé, et une tuile absente du cache est remplacée par
-la partie agrandie d'une tuile moins détaillée qui s'y trouve (jusqu'à quatre niveaux au-dessus),
-plus floue mais à sa place (4.1.1). Une zone jamais affichée dans la carte apparaît en fond uni ;
-zoomer une fois sur chaque journée dans la carte l'ajoute au cache.
+Le dialogue affiche la durée estimée et le nombre de tuiles de carte absentes du cache. L'export ne
+télécharge rien : les cartes gardent leur zoom détaillé, et une tuile absente du cache est remplacée
+par la partie agrandie d'une tuile moins détaillée qui s'y trouve (jusqu'à quatre niveaux au-dessus),
+plus floue mais à sa place (4.1.1). Une zone jamais affichée dans la carte apparaît en fond uni.
+
+Le bouton **« Préparer les tuiles… »** calcule les tuiles exactes de la vue d'ensemble et des
+journées, puis télécharge sur confirmation seulement les manquantes (deux connexions au maximum,
+annulation possible, limite de 1 000 tuiles). Il recalcule ensuite les absentes pour les réglages
+actuels. Zoomer et afficher les zones dans la carte reste aussi possible.
 
 **Choix des photos.** *Choisir les photos…* montre toutes les photos dans l'ordre exact de la vidéo,
 groupées par journée. Chacune a une case cochée en dessous : décochez celles qui ne doivent pas y
@@ -331,7 +335,8 @@ absentes, avec *Ouvrir la vidéo* et *Ouvrir le dossier*. Quitter iphotor pendan
 demande une confirmation.
 
 La vidéo est un **nouveau fichier**, dans le dossier que vous choisissez : les photos ne sont ni
-copiées ni modifiées, et rien n'est envoyé ni téléchargé.
+copiées ni modifiées. Pendant la fabrication, rien n'est envoyé ni téléchargé ; un éventuel
+préchargement des tuiles a été demandé séparément.
 
 ### Catalogues (V4)
 

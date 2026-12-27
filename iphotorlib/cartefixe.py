@@ -159,6 +159,15 @@ def _tiles_xy(tile_dir: str, z: int, x0: float, y0: float, w: int, h: int):
                    os.path.join(tile_dir, str(z), str(tx % n), f"{ty}.png"))
 
 
+def tile_keys(days: list, size: tuple, scale: float = 1.0, zoom: Optional[int] = None) -> list[tuple[int, int, int]]:
+    """Clés ``(z, x, y)`` des tuiles que ``render`` lira pour ce cadrage, sans lire le cache."""
+    pts = [p for d in days for p in d]
+    if not pts:
+        return []
+    z, x0, y0 = view(pts, size, scale, zoom)
+    return [(z, tx, ty) for _x, _y, tx, ty, _path in _tiles_xy("", z, x0, y0, size[0], size[1])]
+
+
 def _tiles(tile_dir: str, z: int, x0: float, y0: float, w: int, h: int):
     """Tuiles du cadrage : (x, y) dans l'image et chemin dans le cache (le fichier peut manquer)."""
     for px_, py_, _tx, _ty, path in _tiles_xy(tile_dir, z, x0, y0, w, h):

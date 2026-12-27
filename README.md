@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 4.1.1" src="https://img.shields.io/badge/version-4.1.1-3978D5"></a>
+  <a href="../../releases"><img alt="Version 4.1.2" src="https://img.shields.io/badge/version-4.1.2-3978D5"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2E7D32"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
@@ -46,12 +46,14 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 🧭 **Parcours GPX, KML, KMZ** *(4.1.1)* : l'itinéraire de la carte enregistré pour un GPS, une
   application de randonnée ou Google Earth.
 - 📍 **Mini-carte EXIF** *(4.1.1)* : la position d'une photo d'un coup d'œil, dans sa fenêtre EXIF.
+- 🗺️ **Préparation des tuiles de la vidéo** *(4.1.2)* : téléchargement des tuiles manquantes sur
+  confirmation, avec progression et annulation, dans le dialogue de vidéo.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
 > [!NOTE]
-> Version actuelle : **4.1.1** (vidéo affinée, parcours GPX / KML / KMZ, mini-carte EXIF, sur la 4.1
-> « vidéo d'un voyage » et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
+> Version actuelle : **4.1.2** (préparation des tuiles de la vidéo, sur la 4.1 « vidéo d'un voyage »
+> et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -81,6 +83,19 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 ## ✨ Nouveautés
 
+<a id="v412"></a>
+
+### 🧭 Version 4.1.2 — préparation des tuiles de la vidéo
+
+> [!NOTE]
+> **4.1.2 publiée le 27/12/2026** (paquet Debian seul). Le bouton **« Préparer les tuiles… »** du
+> dialogue de vidéo calcule les tuiles exactes du plan et les télécharge sur confirmation, avec
+> progression et annulation. L'export reste ensuite hors ligne.
+
+| | Nouveauté | Où | État |
+|---|---|---|---|
+| 🗺️ | **Préparation des tuiles de la vidéo** : tuiles exactes de la vue d'ensemble et des journées, téléchargement des manquantes sur demande, limite de 1 000 tuiles | dialogue de la vidéo › *Préparer les tuiles…* | ✅ |
+
 <a id="v411"></a>
 
 ### 🧭 Version 4.1.1 — vidéo affinée, parcours, mini-carte
@@ -106,7 +121,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 > Un parcours est un **nouveau fichier**, à l'endroit que vous choisissez ; iphotor refuse de
 > l'écrire dans une photothèque ou un dossier exploré. Il relie les photos dans l'ordre : ce n'est
 > pas une trace GPS enregistrée. La mini-carte et les cartes de la vidéo n'utilisent que les tuiles
-> **déjà en cache** : rien n'est téléchargé.
+> **déjà en cache** pendant la fabrication : rien n'est téléchargé pendant l'export.
 
 <a id="v41"></a>
 
@@ -130,7 +145,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 > [!IMPORTANT]
 > La vidéo est un **nouveau fichier** MP4, à l'endroit que vous choisissez. Les photos ne sont ni
-> copiées ni modifiées. La carte n'utilise que les tuiles **déjà en cache** : rien n'est téléchargé.
+> copiées ni modifiées. Pendant la fabrication, la carte n'utilise que les tuiles **déjà en cache** :
+> rien n'est téléchargé pendant l'export. Le préchargement **« Préparer les tuiles… »**, s'il est
+> utilisé, est une action séparée et confirmée.
 > `ffmpeg` est nécessaire : `sudo apt install ffmpeg` (Debian) ou `winget install Gyan.FFmpeg`
 > (Windows). Sans lui, iphotor explique comment l'installer.
 
@@ -434,7 +451,7 @@ modules facultatifs sont les mêmes que ci-dessus.
 ### 🪟 Windows 10 / 11
 
 > [!WARNING]
-> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.1.
+> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.2.
 > Depuis la V4, la CI fabrique l'exécutable et l'essaie automatiquement avec succès, mais il n'a pas
 > encore été essayé à la main sous Windows ; il ne sera joint à une release qu'après cet essai.
 > En attendant, la version Python fonctionne sous Windows :
@@ -1015,7 +1032,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 4.1.1 publié dans la [release v4.1.1](../../releases) |
+| 🐧 Paquet Debian | ✅ 4.1.2 publié dans la [release v4.1.2](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -1039,8 +1056,8 @@ python3 video/capture/capturer.py
 | 🖼 V4 étape 5 : recherche visuelle locale | ✅ essayée par l'auteur (83 000 photos) : empreinte intégrée jugée très approximative ; DINOv2 en cours d'indexation |
 | 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
-| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 26/12/2026 (4.1.1) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
-| 🧪 Suite de tests | ✅ toutes les suites réussies le 26/12 sous Debian 13, nouvelles suites `test_video` et `test_gui_video` (4.1), `test_parcours` (4.1.1) ; ⚠ tests 2.7 à 2.17 à écrire |
+| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 27/12/2026 (4.1.2) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
+| 🧪 Suite de tests | ✅ `test_video` (28 tests) et `test_gui_video` (19/19) réussis le 27/12 sous Debian 13 ; tests ciblés non graphiques et préchargement validés ; ⚠ tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 | 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
@@ -1049,6 +1066,7 @@ python3 video/capture/capturer.py
 | 📦 4.1 étape 4 : paquet Debian (`Suggests`), ffmpeg sous Windows, documentation | ✅ validée par l'auteur (paquet `v41etape4`) |
 | 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ✅ faite le 26/12 : [RAPPORT_FINAL.md](reports/v4.1/RAPPORT_FINAL.md) (8 critères sur 9 remplis, 1 en partie) ; ffmpeg limité à 8 fils ; **publiée le 26/12** |
 | 🧭 4.1.1 : parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF, vidéo affinée | ✅ essayée par l'auteur (paquets `v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (paquet Debian seul) |
+| 🗺️ 4.1.2 : préparation des tuiles de la vidéo | ✅ bouton ajouté, tests vidéo et interface réussis ; **publiée le 27/12** (paquet Debian seul) |
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).

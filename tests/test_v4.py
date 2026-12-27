@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 from helpers import snapshot, write_jpeg  # noqa: F401  (helpers place iphotorlib dans le chemin)
 
@@ -257,6 +258,61 @@ class Etape1(TmpCase):
         self.assertEqual(tiles.clear_cache(d), 2)
         self.assertTrue(os.path.isfile(other))        # seuls les .png du cache sont effacés
         self.assertEqual(tiles.cache_usage(d)[0], 0)
+
+    def test_preload_tuiles(self):
+        d = os.path.join(self.tmp, "preload")
+        keys = [(3, 1, 2), (3, 1, 3), (4, 2, 4)]
+        path = tiles.tile_path(d, *keys[0])
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG....")
+        calls = []
+
+        def fake_download(cache_dir, z, x, y, user_agent, cancel=None):
+            calls.append((z, x, y))
+            if (z, x, y) == keys[2]:
+                raise OSError("hors ligne")
+            target = tiles.tile_path(cache_dir, z, x, y)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as f:
+                f.write(b"\x89PNG....")
+
+        with mock.patch.object(tiles, "download_tile", side_effect=fake_download):
+            seen = []
+            stats = tiles.preload_tiles(d, keys, "test", progress=lambda *args: seen.append(args))
+        self.assertEqual((stats["done"], stats["reused"], stats["failed"]), (1, 1, 1))
+        self.assertEqual(set(calls), {keys[1], keys[2]})
+        self.assertEqual(stats["errors"][0][0], keys[2])
+        self.assertEqual({args[2] for args in seen}, set(keys))
+        self.assertFalse(stats["cancelled"])
+
+    def test_preload_tuiles_annulation(self):
+        cancel = threading.Event()
+        cancel.set()
+        with mock.patch.object(tiles, "download_tile") as download:
+            stats = tiles.preload_tiles(self.tmp, [(5, 1, 1)], "test", cancel=cancel)
+        self.assertTrue(stats["cancelled"])
+        download.assert_not_called()
+
+    def test_download_tile_atomique(self):
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"\x89PNG...."
+
+        d = os.path.join(self.tmp, "download")
+        with mock.patch.object(tiles.urllib.request, "urlopen", return_value=Response()) as urlopen:
+            path = tiles.download_tile(d, 3, 1, 2, "test-agent")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"\x89PNG....")
+        self.assertEqual(urlopen.call_args.args[0].full_url, "https://tile.openstreetmap.org/3/1/2.png")
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], 15)
+        self.assertFalse(any(name.endswith(".part") for name in os.listdir(os.path.dirname(path))))
 
 
 if __name__ == "__main__":

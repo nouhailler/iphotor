@@ -4,7 +4,8 @@
   comme le demandent les règles d'usage d'OpenStreetMap), avec un User-Agent qui identifie l'application.
 - Chaque tuile est conservée dans le cache d'iphotor (``<cache>/tuiles/z/x/y.png``) et n'est plus jamais
   redemandée tant qu'elle a moins de TILE_MAX_AGE jours : une zone déjà vue reste affichable hors ligne.
-- Seules les tuiles des zones affichées sont demandées, jamais de téléchargement massif.
+- La carte demande les tuiles des zones affichées ; le préchargement vidéo est explicite, limité et ne
+  concerne que les tuiles de son plan.
 - Données cartographiques © les contributeurs d'OpenStreetMap (licence ODbL) : la carte l'affiche.
 
 Ce module ne lit ni n'écrit jamais dans une bibliothèque : seulement dans son propre dossier de cache.
@@ -19,6 +20,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from typing import Optional
 
 TILE_SIZE = 256
@@ -27,6 +29,8 @@ TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 TILE_MAX_AGE = 30 * 86400
 ATTRIBUTION = "© les contributeurs d'OpenStreetMap"
 MAX_LAT = 85.05112878
+MAX_PRELOAD_TILES = 1000       # garde-fou contre un téléchargement massif depuis le dialogue de la vidéo
+_DOWNLOAD_SLOTS = threading.Semaphore(2)  # carte et préchargement partagent les deux connexions
 
 
 # -- projection Web Mercator (coordonnées « monde » en pixels au niveau de zoom z) -------------------
@@ -104,6 +108,101 @@ def clear_cache(cache_dir: str) -> int:
 
 # -- cache et téléchargement ------------------------------------------------------------------------
 
+def tile_path(cache_dir: str, z: int, x: int, y: int) -> str:
+    return os.path.join(cache_dir, str(z), str(x), f"{y}.png")
+
+
+def download_tile(cache_dir: str, z: int, x: int, y: int, user_agent: str, timeout: int = 15,
+                  cancel: Optional[threading.Event] = None) -> str:
+    """Télécharge une tuile et la place atomiquement dans le cache, sans toucher aux sources."""
+    with _DOWNLOAD_SLOTS:
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError
+        req = urllib.request.Request(TILE_URL.format(z=z, x=x, y=y), headers={"User-Agent": user_agent})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = resp.read()
+        if not data.startswith(b"\x89PNG"):
+            raise ValueError("réponse inattendue du serveur de tuiles")
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError
+        target = tile_path(cache_dir, z, x, y)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = f"{target}.{threading.get_ident()}.part"
+        try:
+            with open(tmp, "wb") as f:
+                f.write(data)
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError
+            os.replace(tmp, target)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        return target
+
+
+def preload_tiles(cache_dir: str, keys: list[tuple[int, int, int]], user_agent: str,
+                  progress=None, cancel: Optional[threading.Event] = None, workers: int = 2) -> dict:
+    """Précharge les tuiles ``(z, x, y)`` demandées, sans en télécharger d'autres.
+
+    Deux connexions au maximum, comme pour la carte. Les tuiles déjà présentes sont comptées comme
+    ``reused`` ; les erreurs sont collectées par tuile pour que les autres puissent continuer. Le
+    résultat contient ``total``, ``done``, ``reused``, ``failed``, ``errors`` et ``cancelled``.
+    """
+    keys = sorted(set(keys))
+    stats = {"total": len(keys), "done": 0, "reused": 0, "failed": 0, "errors": [], "cancelled": False}
+    if not keys:
+        return stats
+
+    def one(key):
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError
+        z, x, y = key
+        if os.path.isfile(tile_path(cache_dir, z, x, y)):
+            return "reused", ""
+        try:
+            download_tile(cache_dir, z, x, y, user_agent, cancel=cancel)
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            return "failed", str(getattr(exc, "reason", exc))
+        return "done", ""
+
+    with ThreadPoolExecutor(max_workers=max(1, min(2, int(workers or 1)))) as pool:
+        futures = {}
+        for key in keys:
+            if cancel is not None and cancel.is_set():
+                stats["cancelled"] = True
+                break
+            futures[pool.submit(one, key)] = key
+        for future in as_completed(futures):
+            key = futures[future]
+            try:
+                status, error = future.result()
+            except InterruptedError:
+                stats["cancelled"] = True
+                for pending in futures:
+                    pending.cancel()
+                continue
+            except CancelledError:
+                stats["cancelled"] = True
+                continue
+            except Exception as exc:                 # une tuile ne doit pas interrompre les autres
+                status, error = "failed", str(exc)
+            if status == "done":
+                stats["done"] += 1
+            elif status == "reused":
+                stats["reused"] += 1
+            else:
+                stats["failed"] += 1
+                stats["errors"].append((key, error))
+            processed = stats["done"] + stats["reused"] + stats["failed"]
+            if progress:
+                progress(processed, len(keys), key)
+            if cancel is not None and cancel.is_set():
+                stats["cancelled"] = True
+                for pending in futures:
+                    pending.cancel()
+    return stats
+
+
 class TileStore:
     """Tuiles en cache et file de téléchargement ; `done` reçoit (z, x, y) des tuiles arrivées."""
 
@@ -122,7 +221,7 @@ class TileStore:
             threading.Thread(target=self._run, daemon=True, name=f"tuiles-{k}").start()
 
     def path(self, z: int, x: int, y: int) -> str:
-        return os.path.join(self.dir, str(z), str(x), f"{y}.png")
+        return tile_path(self.dir, z, x, y)
 
     def cached(self, z: int, x: int, y: int) -> Optional[str]:
         p = self.path(z, x, y)
@@ -174,17 +273,7 @@ class TileStore:
                 self.done.put(key)
 
     def _download(self, z: int, x: int, y: int) -> None:
-        req = urllib.request.Request(TILE_URL.format(z=z, x=x, y=y), headers={"User-Agent": self.user_agent})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = resp.read()
-        if not data.startswith(b"\x89PNG"):
-            raise ValueError("réponse inattendue du serveur de tuiles")
-        target = self.path(z, x, y)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        tmp = f"{target}.{threading.get_ident()}.part"
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, target)
+        download_tile(self.dir, z, x, y, self.user_agent)
 
     def prune(self, max_age: int = TILE_MAX_AGE) -> None:
         """Supprime du cache les tuiles trop anciennes (appelé rarement)."""

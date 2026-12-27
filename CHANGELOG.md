@@ -4,6 +4,14 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [4.1.2] — 2026-12-27 — préparation des tuiles de la vidéo
+
+### Ajouté
+- Vidéo : bouton **« Préparer les tuiles… »** dans le dialogue de création. Il calcule les tuiles
+  exactes de la vue d'ensemble et des journées, demande confirmation, télécharge seulement les
+  manquantes (deux connexions au maximum, annulation possible, limite de 1 000 tuiles) puis
+  recalcule les tuiles absentes. L'export vidéo lui-même reste hors ligne.
+
 ## [4.1.1] — 2026-12-26 — vidéo affinée, parcours GPX / KML / KMZ, mini-carte EXIF
 
 Demandes de l'auteur après ses essais de la 4.1.0, essayées sur les paquets `4.1.0+v411essai1` et
