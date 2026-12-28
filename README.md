@@ -1127,7 +1127,7 @@ python3 video/capture/capturer.py
 | 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
 | 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 28/12/2026 (4.1.5) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
-| 🧪 Suite de tests | ✅ **suite complète réussie le 28/12 sur la 4.1.5** (11 suites unitaires, 7 d'interface, index cohérent) ; ⚠ les nouveautés 4.1.2 à 4.1.5 n'ont pas de suite d'interface ; ⚠ les tests d'interface ouvrent le navigateur par défaut sur les exports ; détail : 4.1.5 : `test_video` (38 tests), `test_v4` (21 tests) et essai graphique ciblé du sablier (10/10) ; 4.1.4 : `test_video` (38 tests), `test_v4` (21 tests) et MP4 hors ligne avec vignettes ; 4.1.3 : `test_video` (35 tests) et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
+| 🧪 Suite de tests | ✅ **suite complète réussie le 28/12 sur la 4.1.5** (11 suites unitaires, 7 d'interface, index cohérent) ; ⚠ les nouveautés 4.1.2 à 4.1.5 n'ont pas de suite d'interface ; ✅ depuis le 28/12, les tests d'interface n'ouvrent plus aucun navigateur ni lecteur ; détail : 4.1.5 : `test_video` (38 tests), `test_v4` (21 tests) et essai graphique ciblé du sablier (10/10) ; 4.1.4 : `test_video` (38 tests), `test_v4` (21 tests) et MP4 hors ligne avec vignettes ; 4.1.3 : `test_video` (35 tests) et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi, comme celles des 4.1.2 à 4.1.5 (27 et 28/12, `main` et étiquettes) ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 | 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
@@ -1144,8 +1144,8 @@ python3 video/capture/capturer.py
 
 ### 🔜 Prochaines étapes, en bref
 
-1. 🧪 Neutraliser l'ouverture des fichiers exportés dans les tests d'interface (plus de navigateur
-   ouvert pendant la suite), puis écrire les suites d'interface des 4.1.1 à 4.1.5.
+1. 🧪 Écrire les suites d'interface des 4.1.1 à 4.1.5 (les tests n'ouvrent plus de navigateur
+   depuis le 28/12).
 2. 📖 Nommer la licence du texte Wikipédia (CC BY-SA 4.0) sur la diapo, après décision de l'auteur.
 3. 🗺️ Confronter le préchargement des tuiles et le zoom 17 à la politique d'usage des tuiles
    d'OpenStreetMap.

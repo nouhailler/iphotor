@@ -613,7 +613,8 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 >   28/12 avoir « déjà validé tout ».
 > - **Suite complète relancée le 28/12 sur la 4.1.5** : tout réussi, aucun « ÉCHEC » (§ 8.11,
 >   « Résultats des tests (28/12/2026, 4.1.5) »). Pendant cette suite, les tests d'interface ont
->   ouvert des exports dans Firefox (voir § 8.11, point 2 de « Ce qui reste à faire »).
+>   ouvert des exports dans Firefox ; **corrigé le même jour** dans `tests/gui_harness.py` (§ 8.11,
+>   point 2 de « Ce qui reste à faire »).
 > - **Rien n'est en cours** ; aucune nouvelle version après la 4.1.5. La suite (§ 8.11) se fait sur
 >   demande, avec la méthode habituelle : paquet d'essai, essai de l'auteur, puis commit.
 > - **4.1.5 publiée le 28/12** à la demande de l'auteur : étiquette `v4.1.5`, release avec le `.deb`
@@ -678,7 +679,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
-| 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | à faire (`osutil.open_external` à neutraliser) | § 8.11 |
+| 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
 | 2 | Licence du texte Wikipédia sur la diapo ; politique d'usage des tuiles OSM (préchargement, zoom 17) | 4.1.2–4.1.3 | à décider par l'auteur | § 8.11 |
 
@@ -1714,7 +1715,7 @@ CI Windows : réussie sur `main` et sur chaque étiquette de `v4.1.2` à `v4.1.5
 Cause : après un export (galerie HTML de `test_gui_21`, albums), iphotor ouvre le résultat par
 `osutil.open_external` → `xdg-open` → navigateur par défaut du système (Firefox chez l'auteur, avec
 son profil). Les suites ne neutralisent pas cette ouverture, et le dossier temporaire est effacé à
-la fin du test. Aucun test n'a échoué pour autant ; à corriger (point 2 ci-dessous).
+la fin du test. Aucun test n'a échoué pour autant. **Corrigé le 28/12** (point 2 ci-dessous).
 
 #### Résultats des tests (26/12/2026, 4.1.1)
 
@@ -1733,11 +1734,16 @@ la fin du test. Aucun test n'a échoué pour autant ; à corriger (point 2 ci-de
 #### Ce qui reste à faire (dans l'ordre conseillé)
 
 1. ~~Publier la 4.1.1~~ : fait le 26/12 (étiquette `v4.1.1`, release avec le `.deb` seul).
-2. **Tests d'interface sans navigateur** (relevé le 28/12) : dans `tests/gui_harness.py`, remplacer
-   `osutil.open_external` (et `iphotor.osutil.open_external`) par une fonction qui note la cible
-   sans rien ouvrir, et vérifier dans les tests que l'ouverture a bien été demandée. Aujourd'hui,
-   chaque suite d'interface lance le navigateur par défaut sur les exports (14 appels dans
-   `iphotor.py`).
+2. ~~Tests d'interface sans navigateur~~ : **fait le 28/12**. À l'import, `tests/gui_harness.py`
+   remplace `osutil.open_external` et `osutil.open_video` (iphotor les appelle par le module, aux
+   14 endroits de `iphotor.py`) par des fonctions qui notent la cible dans `gui_harness.OPENED` sans
+   rien lancer, sous Linux comme sous Windows (`os.startfile`). Toutes les suites d'interface
+   importent ce module. `test_gui_21` vérifie que l'ouverture de la galerie est demandée
+   (45 contrôles). Vérifié avec un faux `xdg-open` et un faux `vlc` en tête du `PATH`, qui notaient
+   chaque appel : aucun appel pendant `test_gui_21` (45/45), `test_gui_v4` (42/42), `test_gui_video`
+   (19/19) et la non-régression (49/49) ; aucun navigateur lancé. Non relancées après la
+   correction : `test_gui_v2`, accueil, fermetures (elles importent le même module). Les autres
+   suites peuvent désormais vérifier leurs ouvertures avec `OPENED`.
 2 bis. **Suites d'interface des nouveautés 4.1.1 à 4.1.5** : ajouter à `test_gui_video.py` (ou une
    nouvelle suite) l'export du parcours depuis la carte, les journées sous un lieu (noms de lieux
    simulés ou petit dictionnaire GeoNames de test), la fenêtre EXIF avec sa mini-carte, le parcours

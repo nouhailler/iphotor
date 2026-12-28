@@ -17,6 +17,33 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+if ROOT not in sys.path:
+    sys.path.append(ROOT)
+
+
+# -- ouvertures externes neutralisées ------------------------------------------------------
+# Après un export (galerie HTML, catalogue, carnet, vidéo…), iphotor ouvre le résultat avec
+# l'application par défaut du système : xdg-open lançait alors le vrai navigateur de l'utilisateur
+# (avec son profil) sur un dossier temporaire bientôt effacé. Pendant les tests, rien n'est ouvert :
+# la cible est seulement notée dans OPENED, pour que les suites puissent vérifier la demande.
+OPENED: list[str] = []
+
+
+def _neutralise_openers() -> None:
+    from iphotorlib import osutil
+
+    def open_external(target: str) -> None:
+        OPENED.append(str(target))
+
+    def open_video(path: str) -> str:
+        OPENED.append(str(path))
+        return "le lecteur vidéo par défaut"
+
+    osutil.open_external = open_external
+    osutil.open_video = open_video
+
+
+_neutralise_openers()
 
 
 NATIVE_DIALOGS = os.name == "nt" or sys.platform == "darwin"

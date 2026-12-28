@@ -12,7 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fixtures import build_photos5, build_photos_version  # noqa: E402
-from gui_harness import Harness, display_available  # noqa: E402
+from gui_harness import OPENED, Harness, display_available  # noqa: E402
 from helpers import diff, snapshot  # noqa: E402
 
 
@@ -227,6 +227,9 @@ def run_all(h: Harness) -> None:
     h.wait(0.5)
     h.check("galerie HTML statique", os.path.isfile(os.path.join(gal, "index.html"))
             and len(os.listdir(os.path.join(gal, "miniatures"))) >= 20)
+    h.wait(1.0, lambda: os.path.join(gal, "index.html") in OPENED)
+    h.check("galerie : ouverture demandée, sans navigateur lancé",
+            os.path.join(gal, "index.html") in OPENED, f"{OPENED[-3:]}")
     h.stop()
 
     # --- #1 Photos 5+ dans l'interface

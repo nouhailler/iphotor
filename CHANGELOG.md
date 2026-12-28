@@ -6,7 +6,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [Non publié] — 2026-12-28 — bilan de la série 4.1 et suite de tests complète
 
-Aucun changement du programme : documentation et vérification seulement, sans nouvelle version.
+Aucun changement du programme : documentation, tests et vérification seulement, sans nouvelle
+version.
+
+### Corrigé (tests)
+- Les suites d'interface n'ouvrent plus les fichiers exportés : `tests/gui_harness.py` remplace
+  `osutil.open_external` et `osutil.open_video` par des fonctions qui notent la cible (`OPENED`)
+  sans rien lancer. Auparavant, `xdg-open` ouvrait le navigateur par défaut de l'utilisateur
+  (Firefox, avec son profil) sur des dossiers temporaires aussitôt effacés (« Fichier
+  introuvable »). `test_gui_21` vérifie en plus que l'ouverture de la galerie est bien demandée
+  (45 contrôles au lieu de 44). Vérifié le 28/12 avec un faux `xdg-open` qui note chaque appel :
+  aucun appel, aucun navigateur lancé ; `test_gui_21` 45/45, `test_gui_v4` 42/42,
+  `test_gui_video` 19/19, non-régression 49/49.
 
 ### Vérifié
 - **Suite complète sur la 4.1.5** (`sh tests/run_tests.sh` sous Xephyr 1600 × 1000, Debian 13,
@@ -31,10 +42,6 @@ Aucun changement du programme : documentation et vérification seulement, sans n
 - La diapo cite l'article Wikipédia et son URL, sans nommer la licence du texte (CC BY-SA 4.0).
 - Le choix « 17 » du zoom des cartes et le préchargement de tuiles sont à confronter à la politique
   d'usage des tuiles d'OpenStreetMap.
-- Les suites d'interface ouvrent pour de vrai les fichiers exportés (galerie HTML, albums) :
-  `osutil.open_external` n'est pas neutralisé dans les tests, `xdg-open` lance alors le navigateur
-  par défaut (Firefox, avec le profil de l'utilisateur), qui affiche « Fichier introuvable » une
-  fois le dossier temporaire effacé. Défaut antérieur à la 4.1, à corriger dans `tests/gui_harness.py`.
 
 ## [4.1.5] — 2026-12-28 — sablier du bouton « Créer la vidéo… »
 
