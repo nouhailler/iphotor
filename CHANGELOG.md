@@ -4,6 +4,38 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié] — 2026-12-28 — bilan de la série 4.1 et suite de tests complète
+
+Aucun changement du programme : documentation et vérification seulement, sans nouvelle version.
+
+### Vérifié
+- **Suite complète sur la 4.1.5** (`sh tests/run_tests.sh` sous Xephyr 1600 × 1000, Debian 13,
+  328 s, chaque ligne lue, aucun « ÉCHEC ») : `test_lib` 25, `test_core` 7, `test_osutil` 13
+  (1 ignoré), `test_design` 8, `test_v4` 21, `test_carnets` 12, `test_catalogues` 17, `test_visuel`
+  13 (1 ignoré), `test_video` 38, `test_parcours` 4, `test_photos_versions` 8 ; interface :
+  non-régression 49/49, parcours V2 67/67, 2.1 44/44, accueil 36/36, espaces V4 42/42, export vidéo
+  19/19, fermetures 12/12 ; index de démonstration cohérent. Les 4.1.2 à 4.1.5 n'avaient été
+  vérifiées que par des tests ciblés.
+- CI Windows : réussie sur `main` et sur chaque étiquette, de `v4.1.2` à `v4.1.5`.
+
+### Documentation
+- README : tableau d'ensemble de la série 4.1, icônes propres à chaque version, tests et état du
+  projet mis à jour, prochaines étapes en bref.
+- CONTEXT : commits des 4.1.2 à 4.1.5, origine de ces versions (faites dans d'autres sessions, avec
+  un autre assistant), résultats des tests du 28/12 et liste complète de ce qui reste à faire
+  (§ 8.11).
+
+### Limites connues (relevées le 28/12, rien de corrigé)
+- Les nouveautés 4.1.2 à 4.1.5 (*Préparer les tuiles…*, *Contexte Wikipédia…*, choix du zoom,
+  sablier) n'ont pas de suite d'interface dans le dépôt : `test_gui_video` ne les touche pas.
+- La diapo cite l'article Wikipédia et son URL, sans nommer la licence du texte (CC BY-SA 4.0).
+- Le choix « 17 » du zoom des cartes et le préchargement de tuiles sont à confronter à la politique
+  d'usage des tuiles d'OpenStreetMap.
+- Les suites d'interface ouvrent pour de vrai les fichiers exportés (galerie HTML, albums) :
+  `osutil.open_external` n'est pas neutralisé dans les tests, `xdg-open` lance alors le navigateur
+  par défaut (Firefox, avec le profil de l'utilisateur), qui affiche « Fichier introuvable » une
+  fois le dossier temporaire effacé. Défaut antérieur à la 4.1, à corriger dans `tests/gui_harness.py`.
+
 ## [4.1.5] — 2026-12-28 — sablier du bouton « Créer la vidéo… »
 
 ### Ajouté

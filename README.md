@@ -90,9 +90,25 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 ## ✨ Nouveautés
 
+### 🎞️ La série 4.1 en un coup d'œil
+
+| Version | Date | Nouveauté principale | Paquet |
+|---|---|---|---|
+| [⏳ 4.1.5](#v415) | 28/12/2026 | sablier du bouton « Créer la vidéo… » | ✅ release v4.1.5 |
+| [📍 4.1.4](#v414) | 28/12/2026 | vignette du parcours du jour sur chaque photo | ✅ release v4.1.4 |
+| [📖 4.1.3](#v413) | 27/12/2026 | contexte Wikipédia, zoom maximal des cartes, préchargement allégé | ✅ release v4.1.3 |
+| [🗺️ 4.1.2](#v412) | 27/12/2026 | préparation des tuiles de la vidéo | ✅ release v4.1.2 |
+| [🧭 4.1.1](#v411) | 26/12/2026 | parcours GPX / KML / KMZ, mini-carte EXIF, vidéo affinée | ✅ release v4.1.1 |
+| [🎬 4.1.0](#v41) | 26/12/2026 | vidéo MP4 d'un itinéraire ou d'un carnet | ✅ release v4.1.0 |
+
+> [!TIP]
+> **Suite complète de tests réussie le 28/12/2026 sur la 4.1.5** : 11 suites unitaires et 7 suites
+> d'interface, aucun échec ([détail](#tests)). Paquet Debian seul dans chaque release : l'archive
+> Windows n'a pas encore été essayée à la main.
+
 <a id="v415"></a>
 
-### 🧭 Version 4.1.5 — sablier pendant la création de la vidéo
+### ⏳ Version 4.1.5 — sablier pendant la création de la vidéo
 
 > [!NOTE]
 > **4.1.5 publiée le 28/12/2026** (paquet Debian seul). Le bouton **« Créer la vidéo… »** affiche un
@@ -106,7 +122,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 <a id="v414"></a>
 
-### 🧭 Version 4.1.4 — vignette de parcours sur les photos
+### 📍 Version 4.1.4 — vignette de parcours sur les photos
 
 > [!NOTE]
 > **4.1.4 publiée le 28/12/2026** (paquet Debian seul). En mode **Carte et photos**, chaque photo
@@ -119,7 +135,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 <a id="v413"></a>
 
-### 🧭 Version 4.1.3 — contexte Wikipédia, zoom des cartes et préchargement allégé
+### 📖 Version 4.1.3 — contexte Wikipédia, zoom des cartes et préchargement allégé
 
 > [!NOTE]
 > **4.1.3 publiée le 27/12/2026** (paquet Debian seul). La première diapo peut afficher un court
@@ -134,7 +150,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 <a id="v412"></a>
 
-### 🧭 Version 4.1.2 — préparation des tuiles de la vidéo
+### 🗺️ Version 4.1.2 — préparation des tuiles de la vidéo
 
 > [!NOTE]
 > **4.1.2 publiée le 27/12/2026** (paquet Debian seul). Le bouton **« Préparer les tuiles… »** du
@@ -1033,11 +1049,11 @@ contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
 | Page d'accueil (actions réelles, modes, thèmes, tailles de fenêtre, raccourcis, lecture seule) | `tests/test_accueil.py` |
 | Design system (V3) | `tests/test_design.py` |
 | Fermeture sans erreur Tk, 4 scénarios (V4) | `tests/fermeture_gui.py` |
-| Collections à groupes, explorateur EXIF, lieux, migration des métadonnées (V4) | `tests/test_v4.py` |
+| Collections à groupes, explorateur EXIF, lieux, migration des métadonnées (V4) ; préchargement des tuiles et annulation (4.1.2) — 21 tests | `tests/test_v4.py` |
 | Carnets de voyages et documents HTML / ODT / DOCX / PDF (V4) | `tests/test_carnets.py`, démonstration `tests/demo_carnets.py` |
 | Catalogues et mise en page (V4) | `tests/test_catalogues.py`, démonstration `tests/demo_catalogues.py` |
 | Recherche visuelle : pertinence, reprise, lecture seule, absence de réseau (V4) | `tests/test_visuel.py`, jeu `tests/demo_visuel.py`, mesures `tests/mesure_visuel.py` |
-| Export vidéo : plan, composition, MP4, arrêt, lecture seule, absence de réseau (4.1, 4.1.1) | `tests/test_video.py`, interface `tests/test_gui_video.py`, mesures `tests/mesure_video.py` |
+| Export vidéo : plan, composition, MP4, arrêt, lecture seule, absence de réseau, tuiles nécessaires, contexte Wikipédia, zoom maximal, vignettes de parcours (4.1 à 4.1.4) — 38 tests | `tests/test_video.py`, interface `tests/test_gui_video.py`, mesures `tests/mesure_video.py` |
 | Parcours GPX, KML, KMZ : validité, contenu, nouveau fichier seul, refus d'écrire dans une source (4.1.1) | `tests/test_parcours.py` |
 | Contrôle de cohérence sur la photothèque de démonstration | `iphotor.py --verifier` |
 
@@ -1111,8 +1127,8 @@ python3 video/capture/capturer.py
 | 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
 | 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 28/12/2026 (4.1.5) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
-| 🧪 Suite de tests | ✅ 4.1.5 : `test_video` (38 tests), `test_v4` (21 tests) et essai graphique ciblé du sablier (10/10) ; 4.1.4 : `test_video` (38 tests), `test_v4` (21 tests) et MP4 hors ligne avec vignettes ; 4.1.3 : `test_video` (35 tests) et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
-| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub) |
+| 🧪 Suite de tests | ✅ **suite complète réussie le 28/12 sur la 4.1.5** (11 suites unitaires, 7 d'interface, index cohérent) ; ⚠ les nouveautés 4.1.2 à 4.1.5 n'ont pas de suite d'interface ; ⚠ les tests d'interface ouvrent le navigateur par défaut sur les exports ; détail : 4.1.5 : `test_video` (38 tests), `test_v4` (21 tests) et essai graphique ciblé du sablier (10/10) ; 4.1.4 : `test_video` (38 tests), `test_v4` (21 tests) et MP4 hors ligne avec vignettes ; 4.1.3 : `test_video` (35 tests) et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
+| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi, comme celles des 4.1.2 à 4.1.5 (27 et 28/12, `main` et étiquettes) ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 | 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
 | 🗺 4.1 étape 2 : « Créer la vidéo… » depuis la carte, choix des photos | ✅ validée par l'auteur (paquets `v41etape2`, `v41etape2b`) |
@@ -1120,10 +1136,21 @@ python3 video/capture/capturer.py
 | 📦 4.1 étape 4 : paquet Debian (`Suggests`), ffmpeg sous Windows, documentation | ✅ validée par l'auteur (paquet `v41etape4`) |
 | 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ✅ faite le 26/12 : [RAPPORT_FINAL.md](reports/v4.1/RAPPORT_FINAL.md) (8 critères sur 9 remplis, 1 en partie) ; ffmpeg limité à 8 fils ; **publiée le 26/12** |
 | 🧭 4.1.1 : parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF, vidéo affinée | ✅ essayée par l'auteur (paquets `v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (paquet Debian seul) |
-| ⏳ 4.1.5 : sablier pendant la création de la vidéo | ✅ réglages, tâche, annulation, erreur et carte réouverte vérifiés par essai graphique ciblé ; **publiée le 28/12** (paquet Debian seul) |
-| 📍 4.1.4 : vignette de parcours sur les photos | ✅ repère GPS, photos sans GPS, diaporama et MP4 hors ligne vérifiés ; **publiée le 28/12** (paquet Debian seul) |
-| 📖 4.1.3 : contexte Wikipédia, zoom des cartes et préchargement allégé | ✅ recherche confirmée, relecture et cache local ; tests vidéo et essai graphique ciblé ; **publiée le 27/12** (paquet Debian seul) |
 | 🗺️ 4.1.2 : préparation des tuiles de la vidéo | ✅ bouton ajouté, tests vidéo et interface réussis ; **publiée le 27/12** (paquet Debian seul) |
+| 📖 4.1.3 : contexte Wikipédia, zoom des cartes et préchargement allégé | ✅ recherche confirmée, relecture et cache local ; tests vidéo et essai graphique ciblé ; **publiée le 27/12** (paquet Debian seul) ; ⚠ licence du texte non nommée sur la diapo |
+| 📍 4.1.4 : vignette de parcours sur les photos | ✅ repère GPS, photos sans GPS, diaporama et MP4 hors ligne vérifiés ; **publiée le 28/12** (paquet Debian seul) |
+| ⏳ 4.1.5 : sablier pendant la création de la vidéo | ✅ réglages, tâche, annulation, erreur et carte réouverte vérifiés par essai graphique ciblé ; **publiée le 28/12** (paquet Debian seul) |
+| 🧪 Série 4.1 : suite complète | ✅ tous les tests réussis le 28/12 sur la 4.1.5 (aucune nouvelle version) |
+
+### 🔜 Prochaines étapes, en bref
+
+1. 🧪 Neutraliser l'ouverture des fichiers exportés dans les tests d'interface (plus de navigateur
+   ouvert pendant la suite), puis écrire les suites d'interface des 4.1.1 à 4.1.5.
+2. 📖 Nommer la licence du texte Wikipédia (CC BY-SA 4.0) sur la diapo, après décision de l'auteur.
+3. 🗺️ Confronter le préchargement des tuiles et le zoom 17 à la politique d'usage des tuiles
+   d'OpenStreetMap.
+4. 🪟 Windows : ffmpeg dans la CI, essai à la main de la vidéo et de l'archive.
+5. 🖥 HiDPI à l'échelle 2, mémoire d'ffmpeg, mesures sur de vraies photos.
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).
