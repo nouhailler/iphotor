@@ -98,6 +98,8 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  et préchargement allégé ; la fabrication du MP4 reste hors ligne.
  Version 4.1.4 : vignette du parcours du jour et repère GPS sur chaque photo en mode carte ;
  la fabrication du MP4 reste hors ligne.
+ Version 4.1.5 : sablier sur le bouton « Créer la vidéo… » pendant les réglages et la fabrication,
+ avec restauration à la fin, à l’annulation ou en cas d’erreur.
  .
  Logiciel libre sous licence MIT.
  .

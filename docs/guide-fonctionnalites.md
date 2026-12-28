@@ -356,6 +356,12 @@ ne laisse aucun fichier. Le bilan donne la durée, la taille, les photos illisib
 absentes, avec *Ouvrir la vidéo* et *Ouvrir le dossier*. Quitter iphotor pendant une fabrication
 demande une confirmation.
 
+**Sablier du bouton (4.1.5).** Dès le clic sur **« Créer la vidéo… »**, le bouton affiche un
+petit sablier et se désactive pendant les réglages puis la fabrication. Cela signale que la demande
+est prise en compte et évite de lancer plusieurs exports. L’icône et l’état normal reviennent à la
+fin, à l’annulation ou en cas d’erreur ; une carte fermée puis recréée pendant la tâche reprend le
+même état.
+
 La vidéo est un **nouveau fichier**, dans le dossier que vous choisissez : les photos ne sont ni
 copiées ni modifiées. Pendant la fabrication, rien n'est envoyé ni téléchargé ; un éventuel
 préchargement des tuiles ou une recherche Wikipédia a été demandé séparément.

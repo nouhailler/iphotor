@@ -92,6 +92,8 @@ essai) ont ajouté, dans l'ordre :
   zoom maximal des cartes et préchargement allégé (§ 8.11).
 - **4.1.4 (publiée le 28/12)** : vignette du parcours du jour en bas à droite de chaque photo en mode
   carte, avec repère GPS réel, réutilisation de la carte du jour et attribution OpenStreetMap (§ 8.11).
+- **4.1.5 (publiée le 28/12)** : sablier sur le bouton **« Créer la vidéo… »** pendant les réglages et
+  la fabrication, avec désactivation et restauration à la fin, à l’annulation ou en cas d’erreur (§ 8.11).
 Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
 est au § 8.1, la liste d'ensemble au § 8.0.
 
@@ -136,6 +138,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 4.1.2 | 27/12/2026 | commit de la version | Préparation des tuiles de la vidéo dans le dialogue (§ 8.11) ; étiquette `v4.1.2`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.3 | 27/12/2026 | commit de la version | Contexte Wikipédia sur la première diapo, zoom maximal des cartes et préchargement allégé (§ 8.11) ; étiquette `v4.1.3`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.4 | 28/12/2026 | commit de la version | Vignette de parcours sur les photos en mode carte (§ 8.11) ; étiquette `v4.1.4`, release avec le `.deb` seul (pas d'archive Windows) |
+| 4.1.5 | 28/12/2026 | commit de la version | Sablier pendant la création de la vidéo (§ 8.11) ; étiquette `v4.1.5`, release avec le `.deb` seul (pas d'archive Windows) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -600,9 +603,11 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 28 décembre 2026 : 4.1.4 publiée)
+## 8. Reste à faire (état au 28 décembre 2026 : 4.1.5 publiée)
 
 > **Pour reprendre (28/12/2026)** :
+> - **4.1.5 publiée le 28/12** à la demande de l'auteur : étiquette `v4.1.5`, release avec le `.deb`
+>   seul, sablier pendant la création de la vidéo ; essai graphique ciblé et tests vidéo/V4 vérifiés.
 > - **4.1.4 publiée le 28/12** à la demande de l'auteur : étiquette `v4.1.4`, release avec le `.deb`
 >   seul, vignette de parcours sur les photos ; tests vidéo et MP4 hors ligne vérifiés.
 > - **4.1.3 publiée le 27/12** à la demande de l'auteur : étiquette `v4.1.3`, release avec le `.deb`
@@ -615,10 +620,11 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > - La suite du projet (§ 8.11, « Ce qui reste à faire ») se fait sur demande.
 > - **4.1.0 publiée** le 26/12 : étiquette `v4.1.0` sur `9c8a540`, release « Latest » avec
 >   `iphotor_4.1.0_all.deb` seul (SHA-256 `0278ced9…6f48`, vérifié après téléchargement).
-> - **Tout le suivi de la 4.1, de la 4.1.1, de la 4.1.2, de la 4.1.3 et de la 4.1.4, et ce qui reste à faire : § 8.11.**
+> - **Tout le suivi de la 4.1, de la 4.1.1, de la 4.1.2, de la 4.1.3, de la 4.1.4 et de la 4.1.5, et ce qui reste à faire : § 8.11.**
 >   Tests 4.1.1 du 26/12 ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) le 27/12 ;
 >   4.1.3 : `test_video` (35 tests) et essai graphique ciblé ; 4.1.4 : `test_video` (38 tests) et MP4
->   hors ligne avec vignettes (§ 8.11).
+>   hors ligne avec vignettes ; 4.1.5 : `test_video` (38 tests), `test_v4` (21 tests) et essai graphique
+>   ciblé du sablier (10/10) (§ 8.11).
 > - La V4 (4.0.0) reste au § 8.10 ; la CI Windows réussit entièrement depuis le correctif A36 ;
 >   l'archive Windows n'est jointe à aucune release tant qu'elle n'a pas été essayée à la main
 >   (variable de dépôt `JOINDRE_ARCHIVE_WINDOWS` = `oui` pour la joindre).
@@ -660,6 +666,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Vidéo affinée, parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF** | 4.1.1 | essayée par l'auteur (`v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (`.deb` seul) | § 8.11 |
 | 1 | **Préparation des tuiles de la vidéo** | 4.1.2 | bouton ajouté et vérifié ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
+| 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 (parcours, journées sous les lieux, mini-carte) | 4.1.1 | essai scripté seulement | § 8.11 |
 
@@ -1586,6 +1593,19 @@ Pillow 12.2 et onnxruntime 1.24.3 de pip).
   généré (aucune photo réelle) : documenté dans chaque rapport d'étape.
 
 ### 8.11 Export vidéo (4.1.0) et ses suites (4.1.1)
+
+#### 4.1.5 (publiée le 28/12) : sablier du bouton « Créer la vidéo… »
+
+- `GeoWindow.make_video()` active le sablier dès le clic, avant le dialogue de réglages ; l’annulation
+  du dialogue ou une erreur avant la fabrication le restaure immédiatement. `MainWindow.make_video()`
+  conserve l’état pendant la tâche `TaskDialog`, puis le restaure dans son callback `finished`, avant
+  les messages de succès, d’annulation ou d’erreur.
+- Le bouton est désactivé pendant le traitement pour éviter les lancements multiples. Une carte
+  ouverte ou recréée pendant la tâche reprend le sablier ; la fermeture de la carte ne provoque pas
+  d’erreur Tk. La version 4.1.5 est publiée avec le `.deb` seul.
+- Vérifications : essai graphique ciblé **10/10** (réglages, tâche factice, annulation, erreur,
+  carte fermée/reouverte) ; `test_video` (**38 tests**), `test_v4` (**21 tests**), compilation et
+  `git diff --check`.
 
 #### 4.1.4 (publiée le 28/12) : vignette de parcours sur les photos
 

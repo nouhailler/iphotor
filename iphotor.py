@@ -163,7 +163,7 @@ except ImportError as _exc:  # installation incomplète : message clair plutôt 
 # ---------------------------------------------------------------------------
 
 APP_NAME = "iphotor"
-APP_VERSION = "4.1.4"
+APP_VERSION = "4.1.5"
 
 # Emplacement par défaut (nom standard sous macOS) ; sinon, choisir via « Ouvrir une bibliothèque ».
 DEFAULT_LIBRARY = os.path.expanduser("~/Pictures/iPhoto Library")
@@ -3538,6 +3538,13 @@ def draw_icon(name: str, size: int, color: str):
     elif name == "video":
         P.circle(12, 12, 9)
         P.poly([(10, 8.2), (16.2, 12), (10, 15.8)])
+    elif name == "hourglass":
+        P.line((6, 3), (18, 3))
+        P.line((6, 21), (18, 21))
+        P.line((7, 4), (17, 4), (12, 12), (7, 4), closed=True)
+        P.line((7, 20), (17, 20), (12, 12), (7, 20), closed=True)
+        P.poly([(9.5, 6), (14.5, 6), (12, 9.5)])
+        P.poly([(9.5, 18), (14.5, 18), (12, 14.5)])
     elif name == "play":
         P.poly([(7, 4.5), (19.5, 12), (7, 19.5)])
         P.line((7, 4.5), (19.5, 12), (7, 19.5), closed=True, width=1.5)
@@ -11210,6 +11217,8 @@ class GeoWindow:
         self.video_btn.pack(side="right", padx=(SPACE_M, 0))
         Tooltip(self.video_btn, "Vidéo MP4 des jours affichés : carte du voyage, trajet d'arrêt en arrêt et diaporama "
                                 "des photos (ffmpeg ; tuiles de carte déjà en cache seulement)")
+        if getattr(app, "_video_busy", False):
+            app._set_video_busy(True, self)
         self.gpx_btn = ttk.Button(self.route_bar, text="Parcours…", image=app.icons.get("export", 16),
                                   compound="left", command=self.export_route)
         self.gpx_btn.pack(side="right", padx=(SPACE_M, 0))
@@ -12981,8 +12990,14 @@ class GeoWindow:
         city = where.split(" → ")[0] if where else ""
         label = label[3:] if label.startswith("le ") else label
         title = f"{city}, {label}" if city else f"Voyage {label}"
-        self.app.video_from_map(title, [p.key for p in pts], set(days), self.win,
-                                in_hours=self._in_hours if self.hours else None)
+        self.app._set_video_busy(True, self)
+        try:
+            self.app.video_from_map(title, [p.key for p in pts], set(days), self.win,
+                                    in_hours=self._in_hours if self.hours else None)
+        finally:
+            # Annulation du dialogue ou échec avant fabrication : rendre le bouton immédiatement.
+            if self.app._video_task is None:
+                self.app._set_video_busy(False, self)
 
     def _rebuild_names(self) -> None:
         """Accordéon : pays › région › ville, triés par nombre de photos."""
@@ -14372,6 +14387,7 @@ class MainWindow:
         self.projets = projetslib.Projets(protected=self._protected_roots)      # V4 : carnets de voyages
         self._visual_job: Optional[dict] = None        # V4 : indexation visuelle en cours (fil à part)
         self._video_task: Optional["TaskDialog"] = None  # 4.1 : fabrication d'une vidéo en cours
+        self._video_busy = False                         # sablier du bouton, réglages compris
         self._visual_cache = None                      # V4 : vecteurs chargés pour la recherche
         self.coll_browser: Optional[CollectionBrowser] = None
         self.hist_browser: Optional[HistoryBrowser] = None
@@ -21166,6 +21182,38 @@ class MainWindow:
                 out.append(ref)
         return out
 
+    def _set_video_busy(self, busy: bool, geo=None) -> None:
+        """Met le sablier du bouton « Créer la vidéo… » et bloque les lancements multiples.
+
+        `geo` permet de mettre aussi à jour la carte qui a lancé l'action, même si elle a été fermée
+        entre-temps. La carte courante est toujours synchronisée, y compris si une nouvelle carte a été
+        ouverte pendant la fabrication.
+        """
+        self._video_busy = bool(busy)
+        current = getattr(self, "_map_win", None)
+        candidates = [current, geo] if geo is not current else [current]
+        seen = set()
+        for g in candidates:
+            if g is None or id(g) in seen:
+                continue
+            seen.add(id(g))
+            try:
+                if not g.win.winfo_exists():
+                    continue
+                btn = g.video_btn
+            except (AttributeError, tk.TclError):
+                continue
+            try:
+                if busy:
+                    btn.configure(image=self.icons.get("hourglass", 16))
+                    btn.state(["disabled"])
+                else:
+                    btn.configure(image=self.icons.get("video", 16))
+                    btn.state(["!disabled"])
+            except tk.TclError:
+                # La fenêtre de carte a pu être détruite entre le contrôle et la configuration.
+                continue
+
     def video_from_map(self, title: str, keys: list, days: set, parent,
                        in_hours: Optional[Callable] = None) -> None:
         """Dialogue « Créer la vidéo » pour l'itinéraire affiché (clés des points de la carte), puis fabrication en
@@ -21274,6 +21322,7 @@ class MainWindow:
 
         def finished(res, error):
             app._video_task = None
+            app._set_video_busy(False)
             target = parent if parent is not None and parent.winfo_exists() else app.root
             if error is not None:
                 messagebox.showerror("Vidéo", f"La vidéo n'a pas pu être créée :\n{error}", parent=target)
@@ -21284,8 +21333,13 @@ class MainWindow:
             app._set_status(f"Vidéo « {title} » créée : {safe_text(res['path'])}")
             VideoDoneDialog(app, target, res)
         # rattachée à la fenêtre principale : fermer la carte ne doit pas interrompre l'affichage de la progression
-        self._video_task = TaskDialog(self, self.root, "Vidéo", f"Création de la vidéo « {title} »", work, finished,
-                                      icon="video")
+        self._set_video_busy(True)
+        try:
+            self._video_task = TaskDialog(self, self.root, "Vidéo", f"Création de la vidéo « {title} »", work, finished,
+                                          icon="video")
+        except Exception:
+            self._set_video_busy(False)
+            raise
 
     def export_voyage(self, vid: int, fmt: str, dest: str, parent, done: Optional[Callable] = None) -> None:
         """Génère le carnet (HTML : dest est un dossier à créer ; sinon le fichier) dans un thread.

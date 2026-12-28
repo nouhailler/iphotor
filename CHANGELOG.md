@@ -4,6 +4,14 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [4.1.5] — 2026-12-28 — sablier du bouton « Créer la vidéo… »
+
+### Ajouté
+- Le bouton **« Créer la vidéo… »** affiche un petit sablier et se désactive pendant les réglages et la
+  fabrication, pour signaler que l’application traite la demande et éviter les lancements multiples.
+  L’icône et l’état normal sont restaurés à la fin, à l’annulation ou en cas d’erreur, y compris si la
+  fenêtre de carte a été fermée puis recréée.
+
 ## [4.1.4] — 2026-12-28 — vignette de parcours sur les photos
 
 ### Ajouté
