@@ -4,6 +4,14 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [4.1.4] — 2026-12-28 — vignette de parcours sur les photos
+
+### Ajouté
+- Vidéo : en mode **Carte et photos**, chaque photo porte en bas à droite une petite carte du parcours
+  du jour, avec un repère à sa position GPS réelle. La vignette réutilise la carte du jour déjà préparée,
+  sans téléchargement pendant l’export ; les photos sans GPS conservent le parcours sans repère inventé.
+  L’attribution OpenStreetMap reste visible. Aucune vignette en mode diaporama seul.
+
 ## [4.1.3] — 2026-12-27 — contexte Wikipédia, zoom des cartes et préchargement allégé
 
 ### Ajouté

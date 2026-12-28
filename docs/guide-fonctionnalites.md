@@ -340,6 +340,12 @@ extrait français est affiché pour relecture avant insertion, puis enregistré 
 titre de l'article, son URL et la mention « extrait raccourci ». La recherche est une action séparée ;
 la fabrication du MP4 n'utilise que le texte déjà relu et reste hors ligne.
 
+**Vignette de parcours (4.1.4).** En mode **Carte et photos**, chaque photo porte en bas à droite
+une petite carte du parcours du jour, avec un repère à sa position GPS réelle. La vignette réutilise
+la carte du jour déjà préparée ; l'export ne télécharge rien. Les photos sans coordonnées conservent
+le parcours sans repère inventé. La vignette est placée au-dessus du bandeau pour ne pas masquer les
+légendes, et l'attribution OpenStreetMap reste visible. Elle n'est pas ajoutée en diaporama seul.
+
 **Choix des photos.** *Choisir les photos…* montre toutes les photos dans l'ordre exact de la vidéo,
 groupées par journée. Chacune a une case cochée en dessous : décochez celles qui ne doivent pas y
 figurer. Un clic sur la vignette fait de même. *Retour* garde vos choix ; *Continuer…* demande où

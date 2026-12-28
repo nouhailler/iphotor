@@ -9,6 +9,8 @@ Cahier des charges : reports/v4.1/CAHIER_DES_CHARGES_EXPORT_VIDEO.md (validé le
   avance d'arrêt en arrêt) et les photos de chaque arrêt ; image de fin. Mode « diaporama » : sans carte.
 - Carte : tuiles DÉJÀ EN CACHE seulement (`cartefixe`), aucun téléchargement ; attribution OpenStreetMap
   sur chaque image de carte qui utilise des tuiles et sur l'image de fin.
+- Photos en mode carte : vignette en bas à droite avec le parcours du jour et le repère GPS de la photo,
+  composée de la carte du jour déjà préparée et des tuiles en cache seulement.
 - Les images sont envoyées à ffmpeg par un tube (rawvideo RGB → H.264, AAC pour la musique, MP4).
   Le fichier est écrit sous « <nom>.mp4.partiel » puis renommé ; arrêt ou erreur : le fichier partiel
   (créé ici) est supprimé, rien d'autre n'est touché. `check_dest` (garde-fou assert_outside de
@@ -294,7 +296,11 @@ class Plan:
         return [s.data["item"] for s in self.segments if s.kind == "photo"]
 
     def map_days(self) -> list:
-        """[(indice de la journée, [(lat, lon) des arrêts])] des cartes du jour, pour la couverture des tuiles."""
+        """[(indice de la journée, points de cadrage)] des cartes du jour, pour la couverture des tuiles.
+
+        Les points de cadrage comprennent les arrêts et les limites GPS des photos, afin que les vignettes
+        et leurs repères restent dans la carte en réutilisant les tuiles de cette vue.
+        """
         return [(d, pts) for d, pts, _z in self._map_days()]
 
     def _map_days(self) -> list:
@@ -302,7 +308,7 @@ class Plan:
         for s in self.segments:
             if s.kind in ("daymap", "leg") and s.data["day"] not in seen:
                 seen.add(s.data["day"])
-                out.append((s.data["day"], s.data["pts"], s.data.get("zoom")))
+                out.append((s.data["day"], s.data.get("view_pts", s.data["pts"]), s.data.get("zoom")))
         return out
 
 
@@ -359,6 +365,22 @@ def _town_names(day: dict, place_name: Optional[Callable]) -> str:
         if n and n not in names:
             names.append(n)
     return " · ".join(names[:4]) + (" …" if len(names) > 4 else "")
+
+
+def _photo_map_points(day: dict, route_pts: list) -> list:
+    """Points de cadrage d'une carte de journée, en incluant les limites GPS des photos.
+
+    Seules deux extrémités sont ajoutées : le cadrage et les tuiles couvrent ainsi toutes les photos,
+    sans multiplier les points ni modifier le tracé des arrêts.
+    """
+    gps = [(p["lat"], p["lon"]) for p in day.get("photos", []) if voyage.has_gps(p)]
+    out = list(route_pts)
+    if gps:
+        for p in ((min(x for x, _y in gps), min(y for _x, y in gps)),
+                  (max(x for x, _y in gps), max(y for _x, y in gps))):
+            if p not in out:
+                out.append(p)
+    return out
 
 
 def _banner_texts(p: dict, place_name: Optional[Callable]) -> tuple[str, str]:
@@ -438,10 +460,11 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
             "title": (d.get("title") or "").strip(), "text": text,
             "towns": _town_names(d, place_name), "km": voyage.km_label(d.get("km") or 0.0)}))
         pts = [(st["lat"], st["lon"]) for st in d.get("stops") or []]
+        view_pts = _photo_map_points(d, pts)
         use_map = with_map and bool(pts)
         if use_map:
-            z, x0, y0 = cartefixe.view(pts, big, scale, max_zoom=max_zoom)
-            px = [(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in pts]
+            z, x0, y0 = cartefixe.view(view_pts, big, scale, max_zoom=max_zoom)
+            px = [(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in view_pts]
         visited: list = []
         cam_s = MAP_K
         prev_kind = "daytitle"
@@ -452,19 +475,21 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
                 if not visited:
                     s_to = 1.0
                     segs.append(Segment("daymap", DAYMAP_S + HOLD_S, f, {
-                        "day": di, "pts": pts, "px": px, "big": big, "zoom": z, "to": g["stop"],
-                        "s_from": MAP_K, "s_to": s_to}))
+                        "day": di, "pts": pts, "view_pts": view_pts, "route_count": len(pts), "px": px,
+                        "big": big, "zoom": z, "to": g["stop"], "s_from": MAP_K, "s_to": s_to}))
                 else:
                     a, b = visited[-1], g["stop"]
                     s_to = _cam_scale(px[a], px[b], size)
                     segs.append(Segment("leg", LEG_S + HOLD_S, f if prev_kind == "photo" else 0.0, {
-                        "day": di, "pts": pts, "px": px, "big": big, "zoom": z, "path": list(visited), "a": a, "b": b,
+                        "day": di, "pts": pts, "view_pts": view_pts, "route_count": len(pts), "px": px,
+                        "big": big, "zoom": z, "path": list(visited), "a": a, "b": b,
                         "s_from": cam_s, "s_to": s_to}))
                 visited.append(g["stop"])
                 cam_s = s_to
             for p in g["photos"]:
                 l1, l2 = _banner_texts(p, place_name)
-                segs.append(Segment("photo", o["photo_s"], f, {"item": p, "day": di, "line1": l1, "line2": l2}))
+                segs.append(Segment("photo", o["photo_s"], f, {"item": p, "day": di, "line1": l1, "line2": l2,
+                                                               "vignette": use_map}))
                 prev_kind = "photo"
     if not any(sg.kind == "photo" for sg in segs):
         raise ValueError("Aucune photo à mettre dans la vidéo.")
@@ -561,8 +586,16 @@ class Renderer:
         self.tiles_missing = 0
         self._res: dict = {}                      # clé → Future
         self._last = {}                           # clé → dernière séquence qui s'en sert
-        for i in range(len(plan.segments)):
+        self._map_segment = {}                    # jour → première séquence de carte du jour
+        self._vignette_base = {}                  # jour → fond de vignette mis en cache
+        for i, s in enumerate(plan.segments):
             self._last[self._key(i)] = i
+            if s.kind in ("daymap", "leg"):
+                self._map_segment.setdefault(s.data["day"], i)
+        # La carte du jour sert aussi aux vignettes des photos : la conserver jusqu'à la dernière photo du jour.
+        for i, s in enumerate(plan.segments):
+            if s.kind == "photo" and s.data.get("vignette") and s.data["day"] in self._map_segment:
+                self._last[("day", s.data["day"])] = i
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="iphotor-video")
         self._attrib = None
@@ -570,6 +603,7 @@ class Renderer:
     def close(self) -> None:
         self._pool.shutdown(wait=True, cancel_futures=True)
         self._res.clear()
+        self._vignette_base.clear()
 
     # ressources ---------------------------------------------------------------------------------------
     def _key(self, i: int):
@@ -586,7 +620,8 @@ class Renderer:
         if k == "photo":
             return self._prep_photo(s.data)
         if k in ("daymap", "leg"):
-            return self._prep_map([s.data["pts"]], s.data["big"], self.u * MAP_K, s.data.get("zoom"))
+            points = s.data.get("view_pts", s.data["pts"])
+            return self._prep_map([points], s.data["big"], self.u * MAP_K, s.data.get("zoom"))
         if k in ("overview", "route"):
             return self._prep_map([p for _i, p in s.data["days"]], (self.W, self.H), self.u, s.data.get("zoom"))
         if k == "title":
@@ -631,7 +666,7 @@ class Renderer:
             self.tiles_missing += r["missing"]
         z, (x0, y0) = r["zoom"], r["origin"]
         px = [[(lambda w: (w[0] - x0, w[1] - y0))(tilelib.to_world(la, lo, z)) for la, lo in d] for d in days_pts]
-        return {"img": r["image"], "px": px, "tiles": r["tiles"]}
+        return {"img": r["image"], "px": px, "tiles": r["tiles"], "zoom": z, "origin": (x0, y0)}
 
     def _prep_photo(self, data: dict):
         p = data["item"]
@@ -824,7 +859,85 @@ class Renderer:
         return self._attrib
 
     # images -------------------------------------------------------------------------------------------
-    def _compose_photo(self, img, zoom: float, banner):
+    def _photo_vignette(self, data: dict):
+        """Vignette du parcours du jour pour une photo, préparée sur le fil de rendu principal.
+
+        La ressource de carte est partagée avec les séquences ``daymap``/``leg`` : aucune tuile
+        supplémentaire n'est lue pour la vignette. Le repère utilise les coordonnées GPS réelles
+        de la photo, pas la position moyenne de son arrêt.
+        """
+        day = data["day"]
+        i = self._map_segment.get(day)
+        if i is None:
+            return None
+        if day not in self._vignette_base:
+            res = self._get(i)
+            if res is None:
+                return None
+            route_count = self.plan.segments[i].data.get("route_count")
+            self._vignette_base[day] = self._vignette_base_for(res, day, route_count)
+        return self._make_vignette(self._vignette_base[day], data["item"])
+
+    def _vignette_base_for(self, res: dict, day: int, route_count: Optional[int] = None) -> dict:
+        """Fond de vignette mis en cache : carte redimensionnée et parcours du jour."""
+        bw, bh = res["img"].size
+        tw = max(160, int(self.W * 0.22))
+        th = max(1, int(round(tw * self.H / self.W)))
+        thumb = res["img"].resize((tw, th), Image.LANCZOS).convert("RGBA")
+        route = res["px"][0]
+        if route_count is not None:
+            route = route[:route_count]
+        points = [(p[0] * tw / bw, p[1] * th / bh) for p in route]
+        draw = ImageDraw.Draw(thumb, "RGBA")
+        color = DAY_COLORS[day % len(DAY_COLORS)]
+        lw = max(2, int(round(2 * self.u)))
+        if len(points) > 1:
+            draw.line(points, fill=color, width=lw, joint="curve")
+        r = max(3, int(round(4 * self.u)))
+        for x, y in points:
+            draw.ellipse([x - r, y - r, x + r, y + r], fill=color, outline="white", width=max(1, lw // 2))
+        return {"img": thumb, "zoom": res["zoom"], "origin": res["origin"],
+                "bw": bw, "bh": bh, "tiles": res["tiles"]}
+
+    def _make_vignette(self, base: dict, item: dict):
+        thumb = base["img"].copy()
+        tw, th = thumb.size
+        draw = ImageDraw.Draw(thumb, "RGBA")
+        if voyage.has_gps(item):
+            z, (x0, y0) = base["zoom"], base["origin"]
+            wx, wy = tilelib.to_world(item["lat"], item["lon"], z)
+            x, y = (wx - x0) * tw / base["bw"], (wy - y0) * th / base["bh"]
+            # Le cadrage inclut les limites GPS des photos ; ne jamais déplacer un repère hors cadre.
+            if 0 <= x <= tw and 0 <= y <= th:
+                rr = max(4, int(round(6 * self.u)))
+                draw.ellipse([x - rr - 2, y - rr - 2, x + rr + 2, y + rr + 2], fill=(32, 38, 49, 230))
+                draw.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(255, 255, 255, 255))
+                r2 = max(2, rr // 2)
+                draw.ellipse([x - r2, y - r2, x + r2, y + r2], fill=(217, 83, 79, 255))
+        if base["tiles"]:
+            # Attribution OpenStreetMap au-dessus du repère pour rester lisible.
+            m = max(2, int(round(2 * self.u)))
+            f = font(max(8, int(9 * self.u)))
+            text = _fit_text(draw, tilelib.ATTRIBUTION, f, tw - 2 * m)
+            box = draw.textbbox((0, 0), text, font=f)
+            bh_ = box[3] - box[1]
+            draw.rectangle([0, th - bh_ - 2 * m, tw, th], fill=(255, 255, 255, 215))
+            draw.text((m, th - bh_ - m - box[1]), text, font=f, fill=(60, 66, 80, 255))
+        draw.rectangle([0, 0, tw - 1, th - 1], outline=(255, 255, 255, 235), width=max(1, int(self.u)))
+        return thumb
+
+    def _paste_vignette(self, canvas, vignette, banner) -> None:
+        margin = max(4, int(round(self.W * 0.02)))
+        x = canvas.width - vignette.width - margin
+        bottom = canvas.height - margin - (banner.height if banner is not None else 0)
+        canvas.paste(vignette, (x, bottom - vignette.height), vignette)
+
+    def _with_vignette(self, canvas, vignette, banner):
+        out = canvas.copy()
+        self._paste_vignette(out, vignette, banner)
+        return out
+
+    def _compose_photo(self, img, zoom: float, banner, vignette=None):
         """Photo entière sur fond uni sombre ; zoom ∈ [1, 1 + KB_ZOOM] (img préparée à 1 + KB_ZOOM)."""
         canvas = self._canvas()
         k = 1 + KB_ZOOM if self.o["kenburns"] else 1.0
@@ -834,6 +947,8 @@ class Renderer:
         canvas.paste(im, ((self.W - w) // 2, (self.H - h) // 2))
         if banner is not None:
             canvas.paste(banner, (0, self.H - banner.height), banner)
+        if vignette is not None:
+            self._paste_vignette(canvas, vignette, banner)
         return canvas
 
     def _draw_route(self, draw, pts: list, upto: int, partial: Optional[tuple], color: str, cur: Optional[tuple]):
@@ -859,6 +974,7 @@ class Renderer:
             return self._canvas()
         base = res["img"]
         px = [tuple(p) for p in res["px"][0]]
+        px = px[:d.get("route_count", len(px))]       # les points de cadrage des photos ne sont pas des arrêts
         bw, bh = base.size
         if s.kind == "daymap":
             u = _ease(t / DAYMAP_S)
@@ -947,10 +1063,17 @@ class Renderer:
         s = self.plan.segments[i]
         res = self._get(i)
         if s.kind == "photo":
+            if "vignette" not in res:
+                res["vignette"] = self._photo_vignette(s.data) if s.data.get("vignette") else None
+            vignette = res["vignette"]
             if res["static"] is not None:
-                return res["static"]
+                if vignette is None:
+                    return res["static"]
+                if "static_vignette" not in res:
+                    res["static_vignette"] = self._with_vignette(res["static"], vignette, res["banner"])
+                return res["static_vignette"]
             z = 1 + KB_ZOOM * min(1.0, max(0.0, t / s.dur))
-            return self._compose_photo(res["img"], z, res["banner"])
+            return self._compose_photo(res["img"], z, res["banner"], vignette)
         if s.kind in ("daymap", "leg"):
             return self._map_frame(s, res, t)
         if s.kind in ("overview", "route"):

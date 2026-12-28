@@ -96,6 +96,8 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  avec progression et annulation ; l'export reste hors ligne.
  Version 4.1.3 : contexte Wikipédia relu sur la première diapo, zoom maximal des cartes
  et préchargement allégé ; la fabrication du MP4 reste hors ligne.
+ Version 4.1.4 : vignette du parcours du jour et repère GPS sur chaque photo en mode carte ;
+ la fabrication du MP4 reste hors ligne.
  .
  Logiciel libre sous licence MIT.
  .

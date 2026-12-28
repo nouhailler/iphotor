@@ -357,6 +357,47 @@ class Composition(TmpCase):
         # Le bloc reste verticalement ordonné, sans revenir sur le titre.
         self.assertEqual([y for y, _text in seen], sorted(y for y, _text in seen))
 
+    def test_vignette_parcours_et_repére_photo(self):
+        p = self.plan(self.items(4))
+        self.fill_tiles(p)
+        r = video.Renderer(p, os.path.join(self.tmp, "tuiles"))
+        try:
+            i = next(i for i, s in enumerate(p.segments) if s.kind == "photo")
+            vignette = r._photo_vignette(p.segments[i].data)
+            self.assertIsNotNone(vignette)
+            self.assertLess(vignette.width, p.size[0] // 2)
+            colors = {color for _n, color in (vignette.getcolors(1 << 20) or [])}
+            self.assertIn((217, 83, 79, 255), colors)       # repère rouge de la photo
+            frame = r.frame(p.segments[i].start + p.segments[i].dur / 2, i)
+            self.assertEqual(frame.size, p.size)
+        finally:
+            r.close()
+
+    def test_vignette_sans_gps(self):
+        items = self.items(4)
+        items[1]["lat"] = items[1]["lon"] = None
+        p = self.plan(items)
+        self.fill_tiles(p)
+        r = video.Renderer(p, os.path.join(self.tmp, "tuiles"))
+        try:
+            target = next(s for s in p.segments if s.kind == "photo" and video.item_id(s.data["item"]) == video.item_id(items[1]))
+            vignette = r._photo_vignette(target.data)
+            self.assertIsNotNone(vignette)                 # le parcours reste visible
+            colors = {color for _n, color in (vignette.getcolors(1 << 20) or [])}
+            self.assertNotIn((217, 83, 79, 255), colors)   # aucun repère inventé sans GPS
+        finally:
+            r.close()
+
+    def test_vignette_absente_en_diaporama(self):
+        p = self.plan(self.items(2), mode="diaporama")
+        self.assertTrue(all(not s.data.get("vignette") for s in p.segments if s.kind == "photo"))
+        r = video.Renderer(p)
+        try:
+            i = next(i for i, s in enumerate(p.segments) if s.kind == "photo")
+            self.assertEqual(r.frame(p.segments[i].start, i).size, p.size)
+        finally:
+            r.close()
+
     def test_taille_et_bandeau(self):
         items = self.items(2)
         with_b = self.plan(items, banner=True)

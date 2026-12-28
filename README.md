@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 4.1.3" src="https://img.shields.io/badge/version-4.1.3-3978D5"></a>
+  <a href="../../releases"><img alt="Version 4.1.4" src="https://img.shields.io/badge/version-4.1.4-3978D5"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2E7D32"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
@@ -51,12 +51,14 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   confirmation, avec progression et annulation, dans le dialogue de vidéo.
 - 📖 **Contexte Wikipédia sur la première diapo** *(4.1.3)* : recherche confirmée du nom saisi,
   relecture, cache local et attribution de l’article, sans réseau pendant l’export.
+- 📍 **Vignette de parcours sur les photos** *(4.1.4)* : carte du jour en bas à droite avec le repère
+  GPS de la photo, sans téléchargement pendant l’export.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
 > [!NOTE]
-> Version actuelle : **4.1.3** (contexte Wikipédia, zoom des cartes et préchargement allégé, sur la 4.1
-> « vidéo d'un voyage » et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
+> Version actuelle : **4.1.4** (vignette de parcours sur les photos, sur la 4.1 « vidéo d'un voyage »
+> et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -85,6 +87,19 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 <a id="nouveautes"></a>
 
 ## ✨ Nouveautés
+
+<a id="v414"></a>
+
+### 🧭 Version 4.1.4 — vignette de parcours sur les photos
+
+> [!NOTE]
+> **4.1.4 publiée le 28/12/2026** (paquet Debian seul). En mode **Carte et photos**, chaque photo
+> porte en bas à droite une vignette du parcours du jour avec un repère à sa position GPS réelle.
+> La vignette réutilise la carte du jour déjà préparée, sans téléchargement pendant l’export.
+
+| | Nouveauté | Où | État |
+|---|---|---|---|
+| 📍 | **Vignette de parcours** : carte du jour en bas à droite, repère GPS de la photo, photos sans GPS sans repère inventé, attribution OpenStreetMap | photos d’une vidéo « Carte et photos » | ✅ |
 
 <a id="v413"></a>
 
@@ -470,7 +485,7 @@ mêmes que ci-dessus.
 ### 🪟 Windows 10 / 11
 
 > [!WARNING]
-> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.3.
+> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.4.
 > Depuis la V4, la CI fabrique l'exécutable et l'essaie automatiquement avec succès, mais il n'a pas
 > encore été essayé à la main sous Windows ; il ne sera joint à une release qu'après cet essai.
 > En attendant, la version Python fonctionne sous Windows :
@@ -1055,7 +1070,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 4.1.3 publié dans la [release v4.1.3](../../releases) |
+| 🐧 Paquet Debian | ✅ 4.1.4 publié dans la [release v4.1.4](../../releases) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -1079,8 +1094,8 @@ python3 video/capture/capturer.py
 | 🖼 V4 étape 5 : recherche visuelle locale | ✅ essayée par l'auteur (83 000 photos) : empreinte intégrée jugée très approximative ; DINOv2 en cours d'indexation |
 | 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
-| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 27/12/2026 (4.1.3) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
-| 🧪 Suite de tests | ✅ 4.1.3 : `test_video` (35 tests), tests ciblés et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
+| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 28/12/2026 (4.1.4) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
+| 🧪 Suite de tests | ✅ 4.1.4 : `test_video` (38 tests), `test_v4` (21 tests) et MP4 hors ligne avec vignettes ; 4.1.3 : `test_video` (35 tests) et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
 | 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 | 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
@@ -1089,8 +1104,9 @@ python3 video/capture/capturer.py
 | 📦 4.1 étape 4 : paquet Debian (`Suggests`), ffmpeg sous Windows, documentation | ✅ validée par l'auteur (paquet `v41etape4`) |
 | 🧪 4.1 étape 5 : tests, mesures, vidéo d'exemple, 4.1.0 | ✅ faite le 26/12 : [RAPPORT_FINAL.md](reports/v4.1/RAPPORT_FINAL.md) (8 critères sur 9 remplis, 1 en partie) ; ffmpeg limité à 8 fils ; **publiée le 26/12** |
 | 🧭 4.1.1 : parcours GPX / KML / KMZ, journées sous les lieux, mini-carte EXIF, vidéo affinée | ✅ essayée par l'auteur (paquets `v411essai1`, `v411essai2`), toutes les suites réussies ; **publiée le 26/12** (paquet Debian seul) |
-| 🗺️ 4.1.2 : préparation des tuiles de la vidéo | ✅ bouton ajouté, tests vidéo et interface réussis ; **publiée le 27/12** (paquet Debian seul) |
+| 📍 4.1.4 : vignette de parcours sur les photos | ✅ repère GPS, photos sans GPS, diaporama et MP4 hors ligne vérifiés ; **publiée le 28/12** (paquet Debian seul) |
 | 📖 4.1.3 : contexte Wikipédia, zoom des cartes et préchargement allégé | ✅ recherche confirmée, relecture et cache local ; tests vidéo et essai graphique ciblé ; **publiée le 27/12** (paquet Debian seul) |
+| 🗺️ 4.1.2 : préparation des tuiles de la vidéo | ✅ bouton ajouté, tests vidéo et interface réussis ; **publiée le 27/12** (paquet Debian seul) |
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).
