@@ -605,6 +605,14 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 ## 8. Reste à faire (état au 28 décembre 2026 : 4.1.5 publiée)
 
+> **📅 PROGRAMME DU 29/12/2026 — à rappeler à l'auteur s'il l'oublie** : évolution **READ ONLY /
+> WRITE et GPS Geotagging** (modifier les coordonnées GPS EXIF d'une photo choisie, avec sauvegarde
+> vérifiée et restauration exacte). Cahier des charges de l'auteur, reproduit tel quel :
+> [`reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md`](reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md).
+> **On commence par la phase 0 seulement : audit du dépôt, sans aucune modification du code**, trois
+> rapports dans `docs/audit/`, puis présentation des conclusions et du plan avant toute
+> implémentation. Questions à poser d'abord à l'auteur : § 8.12. Rien n'a été commencé le 28/12.
+>
 > **Pour reprendre (28/12/2026, après la 4.1.5)** :
 > - **Dépôt local à jour** avec GitHub le 28/12 (`main` = `origin/main`, étiquettes jusqu'à `v4.1.5`).
 >   Les 4.1.2 à 4.1.5 ont été faites **dans d'autres sessions, avec un autre assistant** (commits
@@ -678,6 +686,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (programme du 29/12) | — | **pas commencé** ; phase 0 (audit sans modification) d'abord | § 8.12, `reports/write-gps/` |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -1799,6 +1808,73 @@ la fin du test. Aucun test n'a échoué pour autant. **Corrigé le 28/12** (poin
     position en bas à droite possiblement sur la légende d'une photo : à regarder sur une vraie vidéo.
 20. **Paquets des 4.1.2 à 4.1.5** : publiés par l'autre session ; leurs SHA-256 ne sont consignés
     que dans les notes de release. L'archive Windows n'est toujours jointe à aucune release.
+
+### 8.12 Programme du 29/12/2026 : READ ONLY / WRITE et GPS Geotagging
+
+**Origine.** Remis par l'auteur le 28/12/2026 au soir, avec la consigne : « ne commence rien ce
+soir, si demain j'oublie rappelle-moi ce que l'on doit faire ». Cahier des charges complet, texte de
+l'auteur : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` (rédigé « pour Codex » ; à appliquer
+ici tel quel, en l'adaptant à la pile réelle : Python, Tkinter, `iphotorlib/`).
+
+**Objectif.** Garder la lecture seule comme mode normal, et ajouter un mode WRITE séparé,
+explicitement demandé, limité aux fichiers choisis un par un. Première fonction : **ajouter ou
+corriger les coordonnées GPS EXIF** d'une photo (carte avec marqueur déplaçable, recherche d'un lieu,
+saisie latitude / longitude, altitude facultative), **dans le fichier original**, après une
+**sauvegarde vérifiée** (SHA-256), avec relecture après écriture et **restauration exacte**. JPEG
+d'abord ; TIFF, HEIC, DNG / RAW seulement après validation ; vidéos hors périmètre. Moteur prévu :
+ExifTool, appelé sans shell.
+
+**Phases, dans l'ordre imposé** (aucune ne commence si la précédente échoue) :
+
+| Phase | Contenu | Livrables |
+|---|---|---|
+| **0 — demain** | **Audit complet du dépôt, aucune modification du code** : architecture, dépendances, moteur lecture seule, accès aux fichiers, identité des photos, chemins et permissions, EXIF, caches, bases, bibliothèques Apple, tests, installation | `docs/audit/WRITE_ARCHITECTURE_AUDIT.md`, `docs/audit/EXISTING_READ_ONLY_ARCHITECTURE.md`, `docs/audit/WRITE_IMPLEMENTATION_PLAN.md` ; présenter conclusions et plan **avant** toute implémentation |
+| 1 | Séparation READ ONLY / Write Service ; contrôle strict des chemins (chemin réel, racine autorisée, `../`, liens symboliques, fichier inchangé) ; contrat `inspect`, `preview`, `backup`, `write`, `verify`, `restore`, `history` ; ExifTool sans shell, délai, version | tests de sécurité |
+| 2 | Gestionnaire de sauvegardes : copie complète vérifiée (taille, SHA-256), manifeste JSON, hors des dossiers indexés ; écriture dans un temporaire puis remplacement contrôlé ; restauration octet pour octet | tests : disque plein, permission, verrou, interruption, modification externe |
+| 3 | Section « Localisation GPS » de la fiche photo ; conversions décimal / DMS, références N/S/E/O, altitude ; seuls `GPSLatitude(Ref)`, `GPSLongitude(Ref)` (et l'altitude sur demande) ; prévisualisation et confirmation obligatoires ; 13 étapes d'écriture | |
+| 4 | Protection des bibliothèques Apple (jamais `Photos.sqlite`, ni bases, ni aperçus) ; formats activés seulement s'ils sont testés, détection par le contenu ; pixels, orientation, ICC, MakerNotes préservés | |
+| 5 | Historique dans la fiche et vue globale ; statuts `PENDING`, `BACKUP_CREATED`, `WRITING`, `VERIFIED`, `FAILED`, `RESTORED`, `RECOVERY_REQUIRED` | |
+| Fin | 8 documents (`docs/architecture/`, `docs/security/`, `docs/testing/`, `docs/compatibility/`), README, CHANGELOG, guide ; rapport `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md` avec la matrice à quatre états | |
+
+**Ce que l'on sait déjà (relevé le 28/12, sans audit).**
+- iphotor lit déjà l'EXIF avec Pillow et, en repli, avec `exiftool` s'il est présent
+  (`_read_exif_tool`, `iphotor.py`, `subprocess.run([tool, "-json", "-G1", "-s", "--", path])`).
+  **ExifTool n'est pas installé sur la machine de l'auteur** (`libimage-exiftool-perl` absent) :
+  à installer par l'auteur (`sudo apt install libimage-exiftool-perl`) avant les essais d'écriture.
+- Garde-fous existants à réutiliser ou à contourner explicitement : `assert_outside()`,
+  `mexport.check_destination`, `app._protected_roots()`, `osutil.is_inside`.
+- La carte (`GeoWindow`, tuiles OSM en cache) et la mini-carte EXIF (`cartefixe.point_map`,
+  `ExifDialog._inset`) peuvent servir de base au marqueur ; GeoNames local (villes de plus de
+  1 000 habitants) peut servir à la recherche d'un lieu.
+
+**Points à trancher avec l'auteur avant la phase 1** (à reprendre dans le plan de la phase 0) :
+1. **Changement de la règle fondatrice.** Le § 2, point 1, dit « Lecture seule absolue », et la
+   consigne permanente de l'auteur dit « ne jamais modifier un original pour lui ajouter … une
+   coordonnée ». Le cahier des charges les lève pour le seul mode WRITE : réécrire le § 2 avec
+   l'auteur, et garder toutes les autres protections.
+2. **Bibliothèques iPhoto / Photos.** Leurs originaux sont dans la bibliothèque : WRITE désactivé
+   par défaut pour eux (§ 6.1 du cahier). La V1 se limiterait-elle aux JPEG du mode dossier ?
+3. **« Contrôle côté serveur ».** iphotor n'a pas de serveur : le Write Service sera un module
+   Python séparé (par exemple `iphotorlib/ecriture/`), seul à écrire, qui refait tous ses contrôles
+   lui-même, sans faire confiance à l'interface.
+4. **Recherche d'adresse.** Une vraie adresse demande un géocodage en ligne (nouvelle connexion
+   Internet, contraire à la règle « pas de dépendance Internet supplémentaire ») ; hors ligne,
+   GeoNames ne donne que des villes. À choisir.
+5. **Tests.** Le cahier impose des tests réels à chaque phase avant la suivante ; la règle habituelle
+   de l'auteur est « pas de tests pendant le développement, tout à la fin ». À confirmer pour ce
+   chantier, où la sécurité prime.
+6. **Fichiers d'essai.** Pas de photos privées de l'auteur ; JPEG et TIFF générés (Pillow +
+   ExifTool) ; HEIC, DNG et RAW de plusieurs constructeurs : trouver des échantillons libres (tout
+   téléchargement sur accord).
+7. **Sauvegardes.** Emplacement proposé : `~/.local/share/iphotor/sauvegardes/AAAA/MM/<opération>/`,
+   à côté de `projets.sqlite3`, hors des dossiers indexés ; place disque (une copie complète par
+   modification) et durée de conservation à décider.
+8. **Numéro de version** (V5 / 5.0.0 ?), paquet `Suggests: libimage-exiftool-perl`, et Windows
+   (`exiftool.exe`) : à décider.
+9. **Noms des opérations.** Le cahier les donne en camelCase (`inspectWritableFile`…) ; en Python,
+   `inspect_writable_file`, etc., en gardant la correspondance documentée.
+
+<a id="pistes"></a>
 
 ## 9. Pistes pour les versions suivantes
 
