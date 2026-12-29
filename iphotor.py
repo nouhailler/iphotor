@@ -6373,7 +6373,7 @@ class GpsLocationDialog:
         name = safe_text(photo.filename or photo.label)
         ok = ticket is not None
         self.sw = st = StudioWindow(app, "gps", f"Localisation GPS — {name}", "Localisation GPS", "shield",
-                                    (960, 660) if ok else (620, 380), (760, 560) if ok else (440, 300),
+                                    (1000, 740) if ok else (620, 380), (760, 600) if ok else (440, 300),
                                     subtitle=safe_text(path), parent=parent)
         self.win = st.win
         st.footer("① Choisissez la position, ② validez-la, ③ enregistrez : une sauvegarde vérifiée est faite "
@@ -6434,7 +6434,8 @@ class GpsLocationDialog:
         self.save_label = ttk.Label(left, text="Validez d'abord la position (②).", style="Muted.TLabel",
                                     justify="left", wraplength=wrap)
         self.save_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
-        # -- carte
+        # -- recherche d'une ville (hors ligne) et carte
+        self._search_row(right)
         self.map = PinMap(app, right, self._picked)
         self.map.canvas.pack(fill="both", expand=True)
         hint = ttk.Frame(right, style="Panel.TFrame")
@@ -6528,6 +6529,120 @@ class GpsLocationDialog:
                       wraplength=wrap, justify="left").pack(anchor="w", pady=(2, 0))
         self.choice_label = ttk.Label(left, text="", style="Muted.TLabel", justify="left", wraplength=wrap)
         self.choice_label.pack(anchor="w", fill="x", pady=(SPACE_S, SPACE_M))
+
+    # -- recherche d'une ville (étape 4 : hors ligne, liste GeoNames du cache) ----------------------
+    def _search_row(self, parent) -> None:
+        """« Chercher une ville » : dans la base locale des villes (GeoNames), sans connexion. Un clic
+        sur un résultat centre la carte sur la ville ; un double-clic prend aussi son centre comme
+        position (à valider ensuite, comme tout choix)."""
+        app = self.app
+        row = ttk.Frame(parent, style="Panel.TFrame")
+        row.pack(side="top", fill="x", pady=(0, SPACE_XS))
+        ttk.Label(row, text="Chercher une ville", style="Muted.TLabel").pack(side="left", padx=(0, SPACE_S))
+        self.search_var = tk.StringVar()
+        self.search_entry = e = ttk.Entry(row, textvariable=self.search_var, width=30)
+        e.pack(side="left")
+        e.bind("<Return>", lambda ev: (self.search_city(), "break")[1])
+        e.bind("<KP_Enter>", lambda ev: (self.search_city(), "break")[1])
+        e.bind("<Down>", lambda ev: self._results_focus())
+        Tooltip(e, "Nom d'une ville de plus de 1 000 habitants, tel qu'écrit dans GeoNames (souvent le nom local) ; "
+                   "« Paris, France » ou « Paris, Texas » pour préciser. Recherche sans connexion.")
+        self.search_btn = ttk.Button(row, text="Chercher", image=app.icons.get("search", 16), compound="left",
+                                     command=self.search_city)
+        self.search_btn.pack(side="left", padx=(SPACE_S, 0))
+        self.search_msg = ttk.Label(parent, text="Hors ligne, dans la liste des villes (GeoNames). Entrée : chercher · "
+                                                 "↓ : résultats · double-clic : prendre le centre de la ville",
+                                    style="Small.TLabel", wraplength=px(620), justify="left")
+        self.search_msg.pack(side="top", anchor="w", pady=(0, SPACE_XS))
+        self.results_box = box = ttk.Frame(parent, style="Panel.TFrame")
+        self.results = ttk.Treeview(box, columns=("where", "pop"), show="tree", selectmode="browse",
+                                    style="Item.Treeview", height=4)
+        self.results.column("#0", width=px(170), stretch=False)
+        self.results.column("where", width=px(240), stretch=True)
+        self.results.column("pop", width=px(100), stretch=False, anchor="e")
+        rsb = ttk.Scrollbar(box, orient="vertical", command=self.results.yview)
+        self.results.configure(yscrollcommand=rsb.set)
+        rsb.pack(side="right", fill="y")
+        self.results.pack(side="left", fill="x", expand=True)
+        self.results.bind("<<TreeviewSelect>>", lambda ev: self._city_selected(False))
+        self.results.bind("<Double-Button-1>", lambda ev: self._city_selected(True))
+        self.results.bind("<Return>", lambda ev: self._city_selected(True))
+        self.results.bind("<Escape>", lambda ev: (self._hide_results(), "break")[1])
+        self._cities: list = []
+
+    def _results_focus(self):
+        kids = self.results.get_children()
+        if kids and self.results_box.winfo_ismapped():
+            self.results.focus_set()
+            self.results.selection_set(kids[0])
+            self.results.focus(kids[0])
+        return "break"
+
+    def _hide_results(self) -> None:
+        self.results_box.pack_forget()
+        self.search_entry.focus_set()
+
+    def search_city(self) -> None:
+        text = self.search_var.get().strip()
+        if len(text.split(",")[0].strip()) < 2:
+            self.search_msg.configure(text="Tapez au moins deux lettres du nom de la ville.", style="Error.TLabel")
+            return
+        if not lieuxlib.is_installed(PLACES_DIR):
+            self.search_msg.configure(text="La liste des villes (GeoNames) n'est pas encore installée.",
+                                      style="Error.TLabel")
+            self.app.install_places(self.win, lambda n: self.search_city() if self._alive() else None)
+            return
+        self.search_msg.configure(text="Recherche…", style="Small.TLabel")
+        self.search_btn.state(["disabled"])
+        app = self.app
+
+        def done(found, error):
+            if not self._alive():
+                return
+            self.search_btn.state(["!disabled"])
+            if error is not None:
+                self.search_msg.configure(text=f"Recherche impossible : {error}", style="Error.TLabel")
+                return
+            self._show_cities(text, found)
+
+        app._run_background(lambda: app.gazetteer().search(text), done)
+
+    def _show_cities(self, text: str, found: list) -> None:
+        self._cities = list(found)
+        r = self.results
+        r.delete(*r.get_children())
+        if not found:
+            self.results_box.pack_forget()
+            self.search_msg.configure(text=f"Aucune ville « {safe_text(text)} » dans la liste GeoNames (villes de plus "
+                                           "de 1 000 habitants, souvent sous leur nom local).", style="Error.TLabel")
+            return
+        for i, c in enumerate(found):
+            pop = f"{format_count(c['pop'])} hab." if c.get("pop") else ""
+            r.insert("", "end", iid=str(i), text=safe_text(c["name"]),
+                     values=(safe_text(f"{c['region']}, {c['country']}"), pop))
+        if not self.results_box.winfo_ismapped():
+            self.results_box.pack(side="top", fill="x", pady=(0, SPACE_XS), before=self.map.canvas)
+        more = " (les 30 premières)" if len(found) >= lieuxlib.SEARCH_LIMIT else ""
+        self.search_msg.configure(text=f"{plural(len(found), 'ville trouvée', 'villes trouvées')}{more} : clic pour "
+                                       "centrer la carte, double-clic pour prendre son centre.", style="Small.TLabel")
+
+    def _city_selected(self, take: bool):
+        sel = self.results.selection()
+        if not sel:
+            return "break"
+        c = self._cities[int(sel[0])]
+        self.map.center_on(c["lat"], c["lon"], max(self.map.z, 13))
+        name = safe_text(c["name"])
+        if take:
+            self._picked(c["lat"], c["lon"])
+            self.map.set_points(self.map.old, (c["lat"], c["lon"]))
+            self.map_note.configure(text=f"Centre de {name} choisi comme position : validez-le (②), ou cliquez sur "
+                                         "la carte à l'endroit exact de la photo.")
+            self._hide_results()
+        else:
+            self.map_note.configure(text=f"Carte centrée sur {name} : cliquez à l'endroit exact de la photo, ou "
+                                         "double-cliquez sur la ville dans la liste pour prendre son centre.")
+        return "break"
 
     # -- outils -------------------------------------------------------------------------------
     @staticmethod
@@ -6916,7 +7031,8 @@ class GpsBatchDialog(GpsLocationDialog):
         self.save_label = ttk.Label(left, text="Validez d'abord la position (②).", style="Muted.TLabel",
                                     justify="left", wraplength=wrap)
         self.save_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
-        # -- carte et liste des photos
+        # -- recherche d'une ville (hors ligne), carte et liste des photos
+        self._search_row(right)
         self.map = PinMap(app, right, self._picked)
         self.map.canvas.pack(fill="both", expand=True)
         ttk.Label(right, text="Clic : placer la position ; glisser le marqueur : l'ajuster ; glisser la carte : la "
@@ -13379,34 +13495,8 @@ class GeoWindow:
         app._run_background(work, done)
 
     def install_places(self) -> None:
-        if not messagebox.askyesno(
-                "Noms de lieux",
-                "iphotor va télécharger depuis download.geonames.org la liste des villes de plus de 1 000 "
-                f"habitants, avec leurs régions et pays ({lieuxlib.DOWNLOAD_SIZE}, licence CC BY 4.0).\n\n"
-                "Elle est gardée dans le cache d'iphotor : ensuite les noms de lieux sont trouvés sans "
-                "connexion, et aucune coordonnée de vos photos n'est envoyée.\n\nTélécharger maintenant ?",
-                parent=self.win):
-            return
-        ua = f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)"
-
-        def work(task):
-            def prog(k, n, text):
-                task.total, task.done, task.text = n, k, text
-            return lieuxlib.install(PLACES_DIR, ua, prog, task.cancel)
-
-        def done(n, error):
-            if not self.win.winfo_exists():
-                return
-            if isinstance(error, InterruptedError):
-                return
-            if error is not None:
-                messagebox.showerror("Noms de lieux", f"Téléchargement impossible :\n{error}", parent=self.win)
-                return
-            self.app._set_status(f"Noms de lieux installés : {format_count(n)} villes.")
-            self.load_places()
-
-        TaskDialog(self.app, self.win, "Noms de lieux", "Téléchargement de la liste des villes (GeoNames)",
-                   work, done, icon="pin")
+        if self.win.winfo_exists():
+            self.app.install_places(self.win, lambda n: self.load_places() if self.win.winfo_exists() else None)
 
     def _place_text(self, n) -> str:
         return f"{n[0]} ({n[1]}, {n[2]})" if n else "Lieu isolé"
@@ -19857,6 +19947,51 @@ class MainWindow:
                 out.append({"lat": r["gps_lat"], "lon": r["gps_lon"], "taken": r["taken"],
                             "name": os.path.basename(path)})
         return out
+
+    def install_places(self, parent, on_done: Optional[Callable] = None) -> None:
+        """Télécharge (après confirmation) la liste des villes GeoNames ; ``on_done(n)`` ensuite."""
+        if not messagebox.askyesno(
+                "Noms de lieux",
+                "iphotor va télécharger depuis download.geonames.org la liste des villes de plus de 1 000 "
+                f"habitants, avec leurs régions et pays ({lieuxlib.DOWNLOAD_SIZE}, licence CC BY 4.0).\n\n"
+                "Elle est gardée dans le cache d'iphotor : ensuite les noms de lieux sont trouvés sans "
+                "connexion, et aucune coordonnée de vos photos n'est envoyée.\n\nTélécharger maintenant ?",
+                parent=parent):
+            return
+        ua = f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)"
+
+        def work(task):
+            def prog(k, n, text):
+                task.total, task.done, task.text = n, k, text
+            return lieuxlib.install(PLACES_DIR, ua, prog, task.cancel)
+
+        def done(n, error):
+            if isinstance(error, InterruptedError):
+                return
+            alive = True
+            try:
+                alive = bool(parent.winfo_exists())
+            except tk.TclError:
+                alive = False
+            if error is not None:
+                messagebox.showerror("Noms de lieux", f"Téléchargement impossible :\n{error}",
+                                     parent=parent if alive else self.root)
+                return
+            self._gazetteer = None                 # nouvelle base : relue au prochain usage
+            self._set_status(f"Noms de lieux installés : {format_count(n)} villes.")
+            if on_done is not None:
+                on_done(n)
+
+        TaskDialog(self, parent, "Noms de lieux", "Téléchargement de la liste des villes (GeoNames)",
+                   work, done, icon="pin")
+
+    def gazetteer(self):
+        """Base des villes (GeoNames), chargée une fois ; None si elle n'est pas installée. Sans Tk."""
+        gaz = getattr(self, "_gazetteer", None)
+        if gaz is None and lieuxlib.is_installed(PLACES_DIR):
+            gaz = lieuxlib.Gazetteer(PLACES_DIR)
+            self._gazetteer = gaz
+        return gaz
 
     def gps_location_batch(self, parent=None) -> None:
         """V5 : « Localisation GPS » de la sélection (une même position pour toutes les photos)."""

@@ -629,7 +629,8 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > restauration) ; **étape 3 faite** (écriture GPS et dialogue, paquet d'essai `5.0.0~v5etape3`, pas
 > encore commitée), puis corrigée après les essais de l'auteur (JPEG d'appareil photo, carte, création
 > du dossier de sauvegarde, mémoire de la carte, étapes confirmées, bouton dans la visionneuse, localisation de la sélection,
-> raccourcis affichés, « Tout désélectionner », itinéraire visible dans la carte ; paquet `5.0.0~v5etape3.4`) ; étape 4 (recherche d'adresse) sur accord. Programme d'origine :
+> raccourcis affichés, « Tout désélectionner », itinéraire visible dans la carte ; paquet `5.0.0~v5etape3.4`) ; **étape 3 commitée et poussée** (`1322c1a`) ; **étape 4 faite** (recherche de villes hors ligne,
+> Nominatim écarté par l'auteur ; paquet `5.0.0~v5etape4`, pas encore commitée) ; étape 5 (historique) sur accord. Programme d'origine :
 >
 > **📅 PROGRAMME DU 29/12/2026** : évolution **READ ONLY /
 > WRITE et GPS Geotagging** (modifier les coordonnées GPS EXIF d'une photo choisie, avec sauvegarde
@@ -712,7 +713,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
-| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape3.4` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape4` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -1912,7 +1913,8 @@ Essai de faisabilité d'ExifTool 13.25 hors dépôt, sur un JPEG généré :
    du dossier ouvert et des bibliothèques ;
 2. `GPSVersionID` **accepté** ;
 3. **date de modification conservée**, donc mise à jour explicite des caches de la photo ;
-4. géocodage par **Nominatim** ;
+4. géocodage par **Nominatim** — remplacé le 29/12 (étape 4) par une recherche de villes **hors ligne**
+   (GeoNames), décision de l'auteur après lecture de la politique d'usage de Nominatim ;
 5. **toutes les sauvegardes gardées**, nettoyage à la main seulement ;
 6. **refus** des liens physiques, des fichiers d'un autre propriétaire et des albums virtuels.
 
@@ -2145,7 +2147,35 @@ désélection et son effet, raccourcis de la visionneuse, rangée de la carte en
 itinéraire de 2 jours affiché, rangée rétablie, lecture lancée depuis la rangée, aide de la
 carte) ; contrôles précédents refaits : 22, 13 et 20 sur autant.
 
-**Prochaine étape (4), sur l'accord de l'auteur** : recherche d'adresse en ligne (Nominatim : relire
+**Étape 4, 29/12** ; paquet `5.0.0~v5etape4`, pas encore commité. La politique d'usage de
+Nominatim (operations.osmfoundation.org/policies/nominatim) a été relue avant de commencer. Elle
+fixe une requête par seconde au plus, pour l'ensemble des utilisateurs d'une application. Elle
+demande un User-Agent propre, l'attribution, un cache, et interdit la saisie semi-automatique.
+Elle exige aussi que l'OSMF puisse couper le service d'une application « sans mise à jour du
+logiciel ». Enfin, le code écrit par une IA engage le développeur. Question posée à l'auteur :
+il a choisi **« Hors ligne seulement »**. La recherche de villes utilise donc la base GeoNames du
+cache (`lieux.Gazetteer.search`), avec le champ « Chercher une ville » au-dessus de la carte des
+deux fenêtres GPS (`GpsLocationDialog._search_row`, hérité par `GpsBatchDialog`). Le
+téléchargement de la base est partagé (`MainWindow.install_places`). Limite : un seul nom par
+ville dans la base actuelle ; les noms français (« Genève ») demanderaient les noms alternatifs
+de GeoNames, donc une nouvelle version de la base.
+
+Contrôle rapide (écran virtuel, base de villes fictive, rien téléchargé) : 19 sur 19 :
+- liste absente : téléchargement proposé ;
+- accents et « st » ; « Paris, Texas » (Entrée) ; ordre par population ;
+- clic qui centre la carte, double-clic qui choisit la position ;
+- aucun résultat ; fenêtre de la sélection ;
+- refus : PNG, PNG nommé `.jpg`, faux JPEG, lien symbolique, bibliothèque Apple, hors mode dossier.
+
+Essai sur la vraie base GeoNames du cache de l'auteur (lecture seule) : environ 30 ms par
+recherche, 0,7 s pour la première.
+
+Contrôles précédents refaits : 13, 20 et 12 sur autant. Dans celui de l'étape 3.1, les attentes
+fixes après les événements réels (molette, double-clic, touche) ont été remplacées par « au plus
+3 s, jusqu'à ce que la condition soit vraie ». Les mêmes vérifications passent à 22 sur 22, trois
+fois de suite ; elles échouaient au hasard avec la fenêtre agrandie.
+
+**Ancienne prévision de l'étape 4, remplacée** : recherche d'adresse en ligne (Nominatim : relire
 sa politique d'usage), et vérification à la main des refus (bibliothèques Apple, formats).
 
 <a id="pistes"></a>

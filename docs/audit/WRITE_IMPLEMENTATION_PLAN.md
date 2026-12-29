@@ -201,7 +201,7 @@ avant le commit ; **les tests à la fin**. Aucune fonction n'est annoncée termi
 | 1 | `iphotorlib/ecriture/` : autorisation (§ 3), ExifTool (version, appel), GPS (conversion, validation), journal ; **aucune écriture d'original possible** ; réécriture de CONTEXT § 2 | diagnostic ExifTool ; bouton « Localisation GPS… » qui inspecte seulement et donne la raison d'un refus |
 | 2 | Sauvegardes et restauration (§ 4) | sauvegarde et restauration d'un JPEG sans changement de GPS |
 | 3 | Écriture GPS (§ 5) et dialogue : saisie, carte, marqueur, prévisualisation | écriture réelle sur des JPEG de l'auteur, **choisis par lui, et non privés** |
-| 4 | Recherche d'adresse en ligne ; refus des bibliothèques Apple et des formats non validés, vérifiés à la main | |
+| 4 | ~~Recherche d'adresse en ligne~~ → recherche de villes **hors ligne** (GeoNames), décision de l'auteur du 29/12 ; refus des bibliothèques Apple et des formats non validés, vérifiés à la main | |
 | 5 | Historique (fiche et vue globale), reprise `RECOVERY_REQUIRED`, documentation | |
 | 6 | **Tests** et rapport final | **5.0.0** sur accord |
 
@@ -262,7 +262,7 @@ nécessaire au seul mode WRITE.
 | 1 | Emplacement des sauvegardes | **Dossier choisi une fois** par disque, vérifié sur le même disque que la photo (§ 4) |
 | 2 | `GPSVersionID` | **Accepté** : ajouté seulement quand la photo n'avait pas de bloc GPS ; c'est la seule différence admise en plus des champs demandés |
 | 3 | Date de modification du fichier | **Conservée** (§ 5, points 7 et 9) |
-| 4 | Géocodage | **Nominatim** (OpenStreetMap) : une requête par clic, au plus une par seconde, User-Agent iphotor, « © OpenStreetMap » ; seule l'adresse saisie est envoyée ; politique d'usage relue avant l'étape 4 |
+| 4 | Géocodage | ~~Nominatim~~ : politique d'usage relue avant l'étape 4 (coupure « sans mise à jour du logiciel » exigée) ; **remplacé par une recherche de villes hors ligne (GeoNames)**, décision de l'auteur du 29/12 |
 | 5 | Conservation des sauvegardes | **Toutes gardées** ; nettoyage à la main seulement, sur confirmation |
 | 6 | Refus en V5 | **Liens physiques, fichiers d'un autre propriétaire et albums virtuels refusés** ; la fenêtre EXIF en donne la raison |
 

@@ -6,6 +6,10 @@ Source : GeoNames (https://www.geonames.org, licence CC BY 4.0) — villes de pl
 toute recherche est locale : aucune coordonnée de photo n'est jamais envoyée.
 
 Le lieu d'une position est la ville la plus proche (dans un rayon de MAX_KM), avec sa région et son pays.
+
+V5 (étape 4) : ``Gazetteer.search`` cherche une ville par son nom, dans la même base locale, sans
+connexion (« Annecy », « saint etienne », « Paris, France ») : décision de l'auteur du 29/12, à la
+place d'une recherche d'adresse en ligne (la politique d'usage de Nominatim ne convient pas).
 """
 
 from __future__ import annotations
@@ -14,7 +18,9 @@ import io
 import math
 import os
 import sqlite3
+import re
 import threading
+import unicodedata
 import urllib.request
 import zipfile
 from typing import Callable, Optional
@@ -152,6 +158,19 @@ def install(cache_dir: str, user_agent: str, progress: Optional[Callable] = None
     return n
 
 
+def normalize(text: str) -> str:
+    """Forme de comparaison : minuscules, sans accents, tirets et apostrophes en espaces, « st » → saint."""
+    t = unicodedata.normalize("NFKD", str(text or "")).casefold()
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = re.sub(r"[-'’`.()/]+", " ", t)
+    t = " ".join(t.split())
+    t = re.sub(r"\bst\b", "saint", t)
+    return re.sub(r"\bste\b", "sainte", t)
+
+
+SEARCH_LIMIT = 30
+
+
 class Gazetteer:
     """Recherche locale de la ville la plus proche (grille de cases de STEP degrés)."""
 
@@ -175,6 +194,38 @@ class Gazetteer:
 
     def region_name(self, cc: str, a1: str) -> str:
         return self.admin1.get(f"{cc}.{a1}") or "Région inconnue"
+
+    def search(self, text: str, limit: int = SEARCH_LIMIT) -> list[dict]:
+        """Villes dont le nom correspond à ``text`` (hors ligne). « Ville, région ou pays » restreint
+        la recherche. Ordre : nom exact, début du nom, début d'un mot, ailleurs ; puis population.
+        Chaque résultat : {name, region, country, lat, lon, pop}."""
+        parts = [normalize(x) for x in str(text or "").split(",")]
+        q, filters = parts[0], [f for f in parts[1:] if f]
+        if len(q) < 2:
+            return []
+        if getattr(self, "_names", None) is None:
+            self._names = [(normalize(c[2]), c) for cell in self.grid.values() for c in cell]
+        found = []
+        for norm, c in self._names:
+            if q not in norm:
+                continue
+            if norm == q:
+                rank = 0
+            elif norm.startswith(q):
+                rank = 1
+            elif (" " + q) in (" " + norm):
+                rank = 2
+            else:
+                rank = 3
+            if filters:
+                where = " ".join((normalize(self.region_name(c[3], c[4])), normalize(self.country_name(c[3])),
+                                  normalize(self.country.get(c[3], "")), c[3].casefold()))
+                if not all(f in where for f in filters):
+                    continue
+            found.append((rank, -c[5], norm, c))
+        found.sort(key=lambda x: x[:3])
+        return [{"name": c[2], "region": self.region_name(c[3], c[4]), "country": self.country_name(c[3]),
+                 "lat": c[0], "lon": c[1], "pop": c[5]} for _r, _p, _n, c in found[:limit]]
 
     def nearest(self, lat: float, lon: float, max_km: float = MAX_KM) -> Optional[tuple]:
         """(ville, région, pays) de la ville la plus proche, ou None au-delà de max_km."""

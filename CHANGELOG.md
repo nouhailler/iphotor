@@ -11,7 +11,8 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
 - JPEG du mode dossier seulement, bibliothèques iPhoto / Photos jamais touchées ;
 - sauvegarde vérifiée, dans un dossier choisi par disque ;
 - date de modification conservée ;
-- géocodage par Nominatim ;
+- géocodage par Nominatim, remplacé le 29/12 à l'étape 4 par une recherche de villes **hors ligne**
+  (GeoNames) : la politique d'usage de Nominatim ne convient pas ;
 - Linux seulement ;
 - tests à la fin.
 
@@ -185,6 +186,25 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
   propose « Afficher l'itinéraire », « ▶ Lecture », « Parcours… », « Créer la vidéo… » et « Créer le
   carnet… » ; un clic coche l'itinéraire puis lance l'action. Utile surtout en mode dossier, où la
   carte s'ouvre sans itinéraire.
+
+### Ajouté (étape 4, paquet d'essai `5.0.0~v5etape4`)
+- **« Chercher une ville »** au-dessus de la carte des fenêtres « Localisation GPS » (photo seule
+  et sélection), **sans connexion** : dans la liste des villes GeoNames du cache d'iphotor (villes
+  de plus de 1 000 habitants, déjà utilisée pour les noms de lieux). Sans accents ni majuscules ;
+  « st » vaut « saint » ; « Paris, France » ou « Paris, Texas » pour préciser ; nom exact, puis début
+  du nom, puis la population. Clic sur un résultat : carte centrée sur la ville ; double-clic (ou
+  Entrée) : son centre devient la position choisie, à valider comme tout choix. Entrée lance la
+  recherche, ↓ passe aux résultats, Échap les ferme. Si la liste n'est pas installée, iphotor
+  propose de la télécharger (≈ 10 Mo, une fois). `lieux.Gazetteer.search`, `lieux.normalize`.
+- **Décision de l'auteur (29/12)** : pas de recherche d'adresse en ligne. Relue avant l'étape 4,
+  la politique d'usage de Nominatim demande que l'OSMF puisse couper le service d'une application
+  « sans mise à jour du logiciel », ce qui demanderait un interrupteur à distance. Limite : la
+  liste ne connaît que les villes, sous un seul nom (souvent local ou anglais : « Geneva »).
+- Téléchargement des noms de lieux partagé entre la carte et les fenêtres GPS
+  (`MainWindow.install_places`, `MainWindow.gazetteer`).
+- Fenêtre « Localisation GPS » un peu plus grande (1000 × 740).
+- Refus revérifiés à l'écran : PNG, PNG nommé `.jpg` (contenu examiné), faux JPEG, lien
+  symbolique, JPEG dans une bibliothèque Apple ouverte comme dossier, photo hors mode dossier.
 
 ## [Non publié] — 2026-12-28 — bilan de la série 4.1 et suite de tests complète
 
