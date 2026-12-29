@@ -100,6 +100,9 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  la fabrication du MP4 reste hors ligne.
  Version 4.1.5 : sablier sur le bouton « Créer la vidéo… » pendant les réglages et la fabrication,
  avec restauration à la fin, à l’annulation ou en cas d’erreur.
+ Version 5 (en développement) : modification des coordonnées GPS des JPEG du mode
+ dossier, avec sauvegarde vérifiée ; étape 1 : vérification seulement, aucune
+ écriture (ExifTool nécessaire).
  .
  Logiciel libre sous licence MIT.
  .

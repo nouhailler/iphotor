@@ -150,6 +150,8 @@ try:
     from iphotorlib import tiles as tilelib  # noqa: E402
     from iphotorlib import lieux as lieuxlib  # noqa: E402
     from iphotorlib import wikipedia as wikipedialib  # noqa: E402
+    from iphotorlib.ecriture import autorisation as writeauth, gps as writegps, service as writelib  # noqa: E402   V5 : mode WRITE
+    from iphotorlib.ecriture.erreurs import WriteRefused  # noqa: E402
     from iphotorlib import design as ds  # noqa: E402   V3 : Photo Library Studio Design System
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
 except ImportError as _exc:  # installation incomplète : message clair plutôt qu'une trace Python
@@ -5818,6 +5820,11 @@ class ExifDialog:
         st.footer("Lecture seule : ces informations sont lues dans le fichier, jamais modifiées.", close=False)
         st.foot_action("Fermer", st.close, primary=True)
         st.foot_action("Copier le texte", self.copy_text, icon="copy")
+        if not photo.is_video:
+            # V5, étape 1 : inspection seulement (le fichier peut-il être modifié ? pourquoi ?)
+            st.foot_action("Localisation GPS…", lambda: app.gps_location(photo, path, self.win), icon="shield",
+                           tip="Vérifie si les coordonnées GPS de ce fichier pourront être modifiées "
+                               "(étape 1 de la V5 : rien n'est encore écrit).")
         if data.get("gps"):
             st.foot_action("OpenStreetMap…", self.open_map, icon="external")
             st.foot_action("Photos proches sur la carte", lambda: app.map_around(photo, self.win), icon="pin")
@@ -5912,6 +5919,56 @@ class ExifDialog:
             osutil.open_external(url)
         except OSError as exc:
             messagebox.showerror("Carte", f"Impossible d'ouvrir le navigateur :\n{exc}", parent=self.win)
+
+
+class GpsLocationDialog:
+    """V5 : fenêtre « Localisation GPS » d'une photo. Étape 1 : résultat de l'inspection seulement
+    (le fichier pourra-t-il être modifié ? sinon pourquoi), aucune écriture possible."""
+
+    def __init__(self, app: "MainWindow", parent, photo: Photo, path: str, ticket, reason: str, version: str):
+        self.app = app
+        name = safe_text(photo.filename or photo.label)
+        ok = ticket is not None
+        self.sw = st = StudioWindow(app, "gps", f"Localisation GPS — {name}", "Localisation GPS", "shield",
+                                    (620, 420), (440, 300), subtitle=safe_text(path), parent=parent)
+        self.win = st.win
+        st.footer("Étape 1 de la V5 : vérification seulement. La modification des coordonnées n'est pas encore "
+                  "disponible ; rien n'a été écrit dans le fichier.")
+        body = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L))
+        body.pack(fill="both", expand=True)
+        head = ttk.Frame(body, style="Panel.TFrame")
+        head.pack(fill="x")
+        ttk.Label(head, image=app.icons.get("check" if ok else "lock", 20, "accent" if ok else "missing"),
+                  style="Panel.TLabel").pack(side="left", padx=(0, SPACE_S))
+        ttk.Label(head, text=("Ce fichier pourra être modifié" if ok else "Ce fichier reste en lecture seule"),
+                  style="Panel.TLabel", font=app.font_bold).pack(side="left")
+        if ok:
+            lat, lon, alt = ticket.current
+            if lat is not None and lon is not None:
+                cur = f"{lat:.6f}, {lon:.6f}   ({writegps.format_dms(lat, True)}, {writegps.format_dms(lon, False)})"
+                if alt is not None:
+                    cur += f" ; altitude {alt:.1f} m".replace(".", ",")
+            else:
+                cur = "aucune coordonnée GPS"
+            rows = [("Coordonnées actuelles", cur),
+                    ("Format", f"{ticket.file_type} (contenu vérifié par Pillow et ExifTool)"),
+                    ("Fichier", f"{format_size(ticket.state.size)} ; SHA-256 {ticket.state.sha256[:16]}…"),
+                    ("ExifTool", version),
+                    ("Champs modifiables", "latitude, longitude et leurs références ; altitude sur demande"
+                     + ("" if ticket.has_gps_block else " ; GPSVersionID sera ajouté (photo sans bloc GPS)"))]
+        else:
+            rows = [("Raison", reason or "inconnue")]
+            if version:
+                rows.append(("ExifTool", version))
+        grid = ttk.Frame(body, style="Panel.TFrame", padding=(0, SPACE_M, 0, 0))
+        grid.pack(fill="both", expand=True)
+        grid.columnconfigure(1, weight=1)
+        for i, (k, v) in enumerate(rows):
+            ttk.Label(grid, text=k, style="Muted.TLabel").grid(row=i, column=0, sticky="nw", padx=(0, SPACE_L),
+                                                                pady=(0, SPACE_S))
+            ttk.Label(grid, text=v, style="Panel.TLabel", justify="left", wraplength=px(400)).grid(
+                row=i, column=1, sticky="nw", pady=(0, SPACE_S))
+        self.win.focus_force()
 
 
 class CopyDialog(_Dialog):
@@ -18372,6 +18429,46 @@ class MainWindow:
             ExifDialog(self, parent, p, path, data)
 
         self._run_background(lambda: read_exif(path), done)
+
+    # -- V5 : mode WRITE (coordonnées GPS) ----------------------------------------------------
+    def _write_service(self):
+        svc = getattr(self, "_write_svc", None)
+        if svc is None:
+            svc = self._write_svc = writelib.WriteService()
+        return svc
+
+    def _write_context(self, p: Photo):
+        """Ce que l'application sait de la photo ; le service le vérifie lui-même."""
+        lib = self.library
+        folder_mode = (self.mode == MODE_FOLDER and p.source == "folder" and type(lib) is FolderLibrary
+                       and p.ref is None)
+        root = lib.root if folder_mode else ""
+        protected = [r for r in self._protected_roots() if r != root]
+        protected += [r for r in [self.settings.last_library, *self.settings.recent] if r]
+        return writeauth.Context(folder_mode, root, writeauth.roots(protected), ())
+
+    def gps_location(self, p: Photo, path: str, parent=None) -> None:
+        """V5, étape 1 : inspecte le fichier (lecture seule) et montre s'il pourra être modifié, ou pourquoi non."""
+        parent = parent or self.root
+        ctx = self._write_context(p)
+        svc = self._write_service()
+        self._set_status(f"Vérification de {safe_text(os.path.basename(path))}…")
+
+        def work():
+            ok, why = svc.available()
+            if not ok:
+                return None, why, ""
+            try:
+                return svc.inspect_writable_file(path, ctx), "", why
+            except WriteRefused as exc:
+                return None, exc.message, why
+
+        def done(res, error):
+            self._set_status("")
+            ticket, reason, version = res if res else (None, str(error or "erreur inconnue"), "")
+            GpsLocationDialog(self, parent, p, path, ticket, reason, version)
+
+        self._run_background(work, done)
 
     # -- copie vers un dossier -------------------------------------------------------------
     def _protected_roots(self) -> list[str]:

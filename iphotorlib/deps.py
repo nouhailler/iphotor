@@ -98,7 +98,8 @@ def check() -> list[Dep]:
     out.append(Dep("pillow-heif", "HEIC (affichage et EXIF) via Pillow", ok, v, False, "python3-pillow-heif"))
     ok, v = _module("rawpy")
     out.append(Dep("rawpy", "développement des RAW sans aperçu intégré", ok, v, False, "pip : rawpy"))
-    for tool, role, pkg in (("exiftool", "EXIF des HEIC et formats rares", "libimage-exiftool-perl"),
+    for tool, role, pkg in (("exiftool", "EXIF des HEIC et formats rares ; V5 : nécessaire pour modifier les coordonnées GPS des JPEG",
+                             "libimage-exiftool-perl"),
                             ("wl-copy", "copie d'image dans le presse-papiers (Wayland)", "wl-clipboard"),
                             ("xclip", "copie d'image dans le presse-papiers (X11)", "xclip"),
                             ("xdg-open", "ouvrir un fichier, un dossier, OpenStreetMap", "xdg-utils")):

@@ -252,6 +252,24 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
    résultats de doublons) passe par `storage.assert_outside()`. Les bases Apple lues par
    `applemeta` sont copiées dans le cache (`storage.SourceDBCopy`). Aucune suppression de photo
    n'est jamais proposée, même pour les doublons.
+   - **Seule exception, le mode WRITE de la V5** (décision de l'auteur du 29/12/2026, § 8.12).
+     Seul le paquet `iphotorlib/ecriture/` peut modifier un fichier photographique, et seulement :
+     - les coordonnées GPS (latitude, longitude, références ; altitude sur demande ;
+       `GPSVersionID` si la photo n'avait pas de bloc GPS) ;
+     - d'**un JPEG reconnu par son contenu**, **ouvert par *Explorer un dossier***, choisi par
+       l'utilisateur, sous la racine ouverte ;
+     - sans lien symbolique ni lien physique, appartenant à l'utilisateur ;
+     - **hors de toute bibliothèque iPhoto / Photos / Aperture**, repérée en remontant tous les
+       parents ;
+     - après prévisualisation et confirmation explicite, et après une **sauvegarde complète
+       vérifiée** (SHA-256) dans un dossier de sauvegarde choisi pour ce disque ;
+     - avec vérification après écriture et restauration exacte possible.
+
+     L'interface ne fait que transmettre une demande : le service refait tous ses contrôles.
+     Tout le reste d'iphotor, y compris les garde-fous ci-dessus, est inchangé et reste en
+     lecture seule. Les bibliothèques Apple et leurs bases ne sont jamais modifiées.
+     *État au 29/12 (étape 1)* : le service inspecte et refuse, mais **n'a encore aucune fonction
+     d'écriture**.
 2. **Caches hors bibliothèque :** `~/.cache/photoexplorer_iphoto/bibliotheques/<nom>-<empreinte>/`,
    un dossier par bibliothèque, et `…/dossiers/thumbs/` pour les dossiers explorés ; aussi
    `…/dossiers/instantanes/` (liste des images de chaque dossier ouvert : changements et historique
@@ -605,7 +623,11 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 ## 8. Reste à faire (état au 28 décembre 2026 : 4.1.5 publiée)
 
-> **📅 PROGRAMME DU 29/12/2026 — à rappeler à l'auteur s'il l'oublie** : évolution **READ ONLY /
+> **📅 V5 en cours (29/12/2026)** : phase 0 faite (audit et plan dans `docs/audit/`, aucune
+> modification du code) ; questions tranchées ; **étape 1 faite** (vérification seulement, paquet
+> d'essai `5.0.0~v5etape1`) ; étape 2 (sauvegardes) sur accord. Programme d'origine :
+>
+> **📅 PROGRAMME DU 29/12/2026** : évolution **READ ONLY /
 > WRITE et GPS Geotagging** (modifier les coordonnées GPS EXIF d'une photo choisie, avec sauvegarde
 > vérifiée et restauration exacte). Cahier des charges de l'auteur, reproduit tel quel :
 > [`reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md`](reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md).
@@ -686,7 +708,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
-| 1 | **READ ONLY / WRITE et GPS Geotagging** (programme du 29/12) | — | **pas commencé** ; phase 0 (audit sans modification) d'abord | § 8.12, `reports/write-gps/` |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0 et **étape 1 faites le 29/12** (vérification seulement, aucune écriture) ; paquet d'essai `5.0.0~v5etape1` ; étape 2 sur accord | § 8.12, `reports/write-gps/` |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -1839,40 +1861,72 @@ ExifTool, appelé sans shell.
 **Ce que l'on sait déjà (relevé le 28/12, sans audit).**
 - iphotor lit déjà l'EXIF avec Pillow et, en repli, avec `exiftool` s'il est présent
   (`_read_exif_tool`, `iphotor.py`, `subprocess.run([tool, "-json", "-G1", "-s", "--", path])`).
-  **ExifTool n'est pas installé sur la machine de l'auteur** (`libimage-exiftool-perl` absent) :
-  à installer par l'auteur (`sudo apt install libimage-exiftool-perl`) avant les essais d'écriture.
+  **ExifTool 13.25 installé par l'auteur le 28/12** (`libimage-exiftool-perl`, Debian 13).
 - Garde-fous existants à réutiliser ou à contourner explicitement : `assert_outside()`,
   `mexport.check_destination`, `app._protected_roots()`, `osutil.is_inside`.
 - La carte (`GeoWindow`, tuiles OSM en cache) et la mini-carte EXIF (`cartefixe.point_map`,
   `ExifDialog._inset`) peuvent servir de base au marqueur ; GeoNames local (villes de plus de
   1 000 habitants) peut servir à la recherche d'un lieu.
 
-**Points à trancher avec l'auteur avant la phase 1** (à reprendre dans le plan de la phase 0) :
-1. **Changement de la règle fondatrice.** Le § 2, point 1, dit « Lecture seule absolue », et la
-   consigne permanente de l'auteur dit « ne jamais modifier un original pour lui ajouter … une
-   coordonnée ». Le cahier des charges les lève pour le seul mode WRITE : réécrire le § 2 avec
-   l'auteur, et garder toutes les autres protections.
-2. **Bibliothèques iPhoto / Photos.** Leurs originaux sont dans la bibliothèque : WRITE désactivé
-   par défaut pour eux (§ 6.1 du cahier). La V1 se limiterait-elle aux JPEG du mode dossier ?
-3. **« Contrôle côté serveur ».** iphotor n'a pas de serveur : le Write Service sera un module
-   Python séparé (par exemple `iphotorlib/ecriture/`), seul à écrire, qui refait tous ses contrôles
-   lui-même, sans faire confiance à l'interface.
-4. **Recherche d'adresse.** Une vraie adresse demande un géocodage en ligne (nouvelle connexion
-   Internet, contraire à la règle « pas de dépendance Internet supplémentaire ») ; hors ligne,
-   GeoNames ne donne que des villes. À choisir.
-5. **Tests.** Le cahier impose des tests réels à chaque phase avant la suivante ; la règle habituelle
-   de l'auteur est « pas de tests pendant le développement, tout à la fin ». À confirmer pour ce
-   chantier, où la sécurité prime.
-6. **Fichiers d'essai.** Pas de photos privées de l'auteur ; JPEG et TIFF générés (Pillow +
-   ExifTool) ; HEIC, DNG et RAW de plusieurs constructeurs : trouver des échantillons libres (tout
-   téléchargement sur accord).
-7. **Sauvegardes.** Emplacement proposé : `~/.local/share/iphotor/sauvegardes/AAAA/MM/<opération>/`,
-   à côté de `projets.sqlite3`, hors des dossiers indexés ; place disque (une copie complète par
-   modification) et durée de conservation à décider.
-8. **Numéro de version** (V5 / 5.0.0 ?), paquet `Suggests: libimage-exiftool-perl`, et Windows
-   (`exiftool.exe`) : à décider.
-9. **Noms des opérations.** Le cahier les donne en camelCase (`inspectWritableFile`…) ; en Python,
-   `inspect_writable_file`, etc., en gardant la correspondance documentée.
+**Décisions de l'auteur (29/12/2026, avant la phase 0)** — elles remplacent les « points à
+trancher » du 28/12 :
+
+| # | Sujet | Décision |
+|---|---|---|
+| 1 | Règle « lecture seule absolue » (§ 2, point 1) | **Réécrite pour le seul mode WRITE.** Tout le reste d'iphotor reste en lecture seule. Le § 2 sera réécrit quand le mode WRITE existera (phase 1) ; d'ici là, la règle s'applique entièrement |
+| 2 | Bibliothèques iPhoto / Photos | **Jamais touchées.** Première version : **JPEG du mode dossier seulement** |
+| 3 | Recherche d'un lieu | **Vraie adresse, en ligne** : nouvelle connexion Internet acceptée par l'auteur (service à choisir dans le plan, sur demande explicite, comme Wikipédia) |
+| 4 | Tests | **À la fin, comme d'habitude.** Des `.deb` d'essai sont produits en cours de développement ; l'auteur essaie tout au long. Aucune fonction n'est annoncée terminée sans preuve |
+| 5 | Sauvegardes | **Sur le disque où se trouve le dossier, dans un espace dédié aux sauvegardes des JPEG** (emplacement exact proposé dans le plan de la phase 0) |
+| 6 | Windows, macOS | **Pas de déploiement pour l'instant** ; à voir tout à la fin |
+| 7 | Numéro de version | **V5** (évolution majeure) : 5.0.0 à la fin du chantier |
+| 8 | « Contrôle côté serveur » | iphotor n'a pas de serveur : module Python séparé, seul à écrire, qui refait tous ses contrôles (proposition, à valider dans le plan) |
+| 9 | Noms des opérations | snake_case en Python (`inspect_writable_file`…), correspondance avec le cahier documentée |
+| 10 | Fichiers d'essai | jamais de photos privées de l'auteur ; JPEG générés (Pillow + ExifTool) |
+
+**Phase 0 faite le 29/12/2026, sans aucune modification du code.** Rapports :
+- [`docs/audit/EXISTING_READ_ONLY_ARCHITECTURE.md`](docs/audit/EXISTING_READ_ONLY_ARCHITECTURE.md) : l'existant ;
+- [`docs/audit/WRITE_ARCHITECTURE_AUDIT.md`](docs/audit/WRITE_ARCHITECTURE_AUDIT.md) : ce qui est vérifié ou non,
+  les composants, les constats C1 à C8, les risques R1 à R13, les incompatibilités ;
+- [`docs/audit/WRITE_IMPLEMENTATION_PLAN.md`](docs/audit/WRITE_IMPLEMENTATION_PLAN.md) : l'architecture
+  `iphotorlib/ecriture/`, le contrat, les sauvegardes, l'écriture, l'interface, 6 étapes avec un
+  `.deb` d'essai chacune, les tests à la fin.
+
+Constats principaux :
+- **C1** : le mode dossier accepte un dossier situé dans une bibliothèque Apple ;
+- **C2** : les albums virtuels marquent tous leurs éléments `source = "folder"` ;
+- **C3** : l'analyse suit les liens symboliques vers des fichiers ;
+- **C5** : les caches sont signés par `taille:mtime`.
+
+Essai de faisabilité d'ExifTool 13.25 hors dépôt, sur un JPEG généré :
+- `-o` écrit un nouveau fichier sans toucher la source ;
+- pixels et flux compressé identiques, autres champs conservés ;
+- `GPSVersionID` ajouté d'office.
+
+**Réponses de l'auteur du 29/12** (plan, § 9) :
+1. sauvegardes dans un **dossier choisi une fois** par disque, sur le même disque que la photo, hors
+   du dossier ouvert et des bibliothèques ;
+2. `GPSVersionID` **accepté** ;
+3. **date de modification conservée**, donc mise à jour explicite des caches de la photo ;
+4. géocodage par **Nominatim** ;
+5. **toutes les sauvegardes gardées**, nettoyage à la main seulement ;
+6. **refus** des liens physiques, des fichiers d'un autre propriétaire et des albums virtuels.
+
+**Étape 1 faite le 29/12/2026** (pas encore commitée) : paquet `iphotorlib/ecriture/` (`erreurs`,
+`gps`, `exiftool`, `autorisation`, `journal`, `service`), **sans aucune fonction d'écriture** ; bouton
+**« Localisation GPS… »** dans la fenêtre EXIF (`ExifDialog`) → `MainWindow.gps_location()` →
+`GpsLocationDialog`, qui montre le résultat de l'inspection ; § 2, point 1, réécrit ; diagnostic ;
+paquet d'essai `iphotor_5.0.0~v5etape1_all.deb`.
+
+Contrôle rapide hors dépôt, sur des JPEG générés (pas de suite de tests, conformément à la règle de
+l'auteur) :
+- acceptés : JPEG sans GPS (« GPSVersionID ajouté » annoncé), JPEG avec GPS (45,8992, -6,1294 relus) ;
+- refusés avec le bon code : lien symbolique, lien physique, PNG nommé `.jpg`, JPEG dans un dossier
+  `iPhoto Library` (`AlbumData.xml`), `../`, mode autre que dossier, latitude 91, `nan`, `abc`,
+  fichier modifié après l'inspection (`FICHIER_MODIFIE`), jeton inventé (`JETON_INCONNU`) ;
+- contenus des fichiers inchangés (SHA-256) ; refus journalisés.
+
+**Prochaine étape (2), sur l'accord de l'auteur** : sauvegardes et restauration (plan, § 4).
 
 <a id="pistes"></a>
 

@@ -4,6 +4,33 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié] — V5 en développement — mode WRITE : coordonnées GPS des JPEG
+
+Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit et plan (phase 0, le
+29/12/2026) : `docs/audit/`. Décisions de l'auteur :
+- JPEG du mode dossier seulement, bibliothèques iPhoto / Photos jamais touchées ;
+- sauvegarde vérifiée, dans un dossier choisi par disque ;
+- date de modification conservée ;
+- géocodage par Nominatim ;
+- Linux seulement ;
+- tests à la fin.
+
+### Ajouté (étape 1, paquet d'essai `5.0.0~v5etape1`)
+- Paquet `iphotorlib/ecriture/`, **seul code autorisé à modifier une photo**, qui n'écrit encore rien :
+  - `autorisation` : contrôles du plan, § 3. Mode dossier seulement, fichier sous la racine
+    ouverte, aucun lien symbolique ni lien physique, aucune bibliothèque Apple parmi les parents,
+    propriétaire, droits, disque inscriptible, JPEG reconnu par son contenu, empreinte
+    (périphérique, inode, taille, date à la nanoseconde, SHA-256) ;
+  - `exiftool` : présence, version 13 au moins, lecture sans shell avec délai ;
+  - `gps` : validation, conversion décimal ⇄ DMS, saisie française ;
+  - `journal` : `~/.local/share/iphotor/ecriture/journal.sqlite3`, statuts du cahier et refus ;
+  - `service` : `inspect_writable_file` (jeton aléatoire gardé par le service, valable 30 min),
+    `preview_gps_change`, `get_write_history`.
+- Fenêtre EXIF : bouton **« Localisation GPS… »**. Il vérifie le fichier et dit s'il pourra être
+  modifié, ou pourquoi il reste en lecture seule (coordonnées actuelles, format, empreinte, version
+  d'ExifTool).
+- *Aide › Diagnostic* : ExifTool annoncé comme nécessaire au mode WRITE.
+
 ## [Non publié] — 2026-12-28 — bilan de la série 4.1 et suite de tests complète
 
 Aucun changement du programme : documentation, tests et vérification seulement, sans nouvelle
