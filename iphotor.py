@@ -9686,6 +9686,7 @@ class VideoDialog(_Dialog):
         self.texts, self.carnet, self.intro = texts or {}, carnet, intro or ""
         self.photo_of = photo_of or {}
         self.excluded: set = set()
+        self.comments: dict = video_comments_load(base_items + list(extra_items or []))   # 5.0
         self.tile_dir = os.path.join(CACHE_DIR, "tuiles")
         self.wiki_cache_dir = os.path.join(CACHE_DIR, "wikipedia")
         self.wiki_context: dict = {}
@@ -10132,16 +10133,19 @@ class VideoDialog(_Dialog):
         except ValueError as exc:
             messagebox.showinfo("Vidéo", str(exc), parent=self.win)
             return
-        pick = VideoPickDialog(self.app, self.win, full, self.photo_of, self.excluded)
+        pick = VideoPickDialog(self.app, self.win, full, self.photo_of, self.excluded, self.comments)
         try:
             self.win.grab_set()
         except tk.TclError:
             pass
+        self.comments = pick.comments                       # gardés aussi après « Retour »
+        video_comments_save(self.comments, pick.items)
         if pick.result is None:
             return
         self.excluded = pick.result
         self.update_estimate()
-        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded, intro=self.intro, wiki=self.wiki_context)
+        plan = videolib.make_plan(self.days(), opts, title, exclude=self.excluded, intro=self.intro, wiki=self.wiki_context,
+                                  comments=self.comments)
         if plan.long:
             d = int(round(plan.duration / 60))
             if not messagebox.askyesno("Vidéo", f"La vidéo durera environ {d} minutes ({plural(plan.photos, 'photo')}). "
@@ -10166,20 +10170,79 @@ class VideoDialog(_Dialog):
         self.win.destroy()
 
 
+VIDEO_COMMENTS_PATH = os.path.join(DATA_DIR, "commentaires-video.json")     # 5.0 : jamais dans les photos
+
+
+def _comment_key(iid: tuple) -> str:
+    return json.dumps([str(x) if x is not None else None for x in iid], ensure_ascii=False)
+
+
+def video_comments_load(items: list) -> dict:
+    """Commentaires de vidéo déjà écrits pour ces éléments : {item_id: texte} (fichier d'iphotor)."""
+    try:
+        with open(VIDEO_COMMENTS_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        stored = data.get("comments") if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        stored = None
+    if not isinstance(stored, dict):
+        return {}
+    out = {}
+    for it in items:
+        iid = videolib.item_id(it)
+        text = stored.get(_comment_key(iid))
+        if isinstance(text, str) and text.strip():
+            out[iid] = text
+    return out
+
+
+def video_comments_save(comments: dict, items: list) -> None:
+    """Enregistre les commentaires des éléments montrés (un commentaire vidé est retiré). Écriture atomique
+    dans les données d'iphotor ; aucun fichier photo n'est touché."""
+    try:
+        with open(VIDEO_COMMENTS_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        stored = data.get("comments") if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        stored = None
+    stored = dict(stored) if isinstance(stored, dict) else {}
+    for it in items:
+        iid = videolib.item_id(it)
+        text = (comments.get(iid) or "").strip()
+        if text:
+            stored[_comment_key(iid)] = text
+        else:
+            stored.pop(_comment_key(iid), None)
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = VIDEO_COMMENTS_PATH + ".part"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "comments": stored}, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, VIDEO_COMMENTS_PATH)
+    except OSError as exc:
+        sys.stderr.write(f"[vidéo] commentaires non enregistrés : {exc}\n")
+
+
 class VideoPickDialog(_Dialog):
     """4.1 : choix des photos de la vidéo, dans l'ordre où elles passeront, une case cochée sous chacune.
-    result : identifiants (videolib.item_id) des photos décochées, ou None (Retour)."""
+    5.0 : sous chaque photo, un commentaire libre, écrit en bas de la photo dans la vidéo.
+    result : identifiants (videolib.item_id) des photos décochées, ou None (Retour) ;
+    comments : {item_id: texte} des commentaires (après « Continuer… »)."""
 
     COLS = 5
 
-    def __init__(self, app: "MainWindow", parent, plan, photo_of: dict, excluded: set):
+    def __init__(self, app: "MainWindow", parent, plan, photo_of: dict, excluded: set,
+                 comments: Optional[dict] = None):
         items = plan.photo_items()
         days = [sg.data["day"] for sg in plan.segments if sg.kind == "photo"]
         super().__init__(app, parent, "Photos de la vidéo — iphotor", "Photos de la vidéo",
                          f"{plural(len(items), 'photo')}, dans l'ordre de la vidéo. Décochez celles qui ne doivent "
-                         "pas y figurer.", icon="video")
+                         "pas y figurer ; sous chacune, un commentaire facultatif s'écrit en bas de la photo.",
+                         icon="video")
         self.win.resizable(True, True)
         self.result: Optional[set] = None
+        self.comments: dict = dict(comments or {})
+        self.texts: list = []
         self.items = items
         self.vars: list = []
         self._imgs: dict = {}
@@ -10240,10 +10303,25 @@ class VideoPickDialog(_Dialog):
             cb = ttk.Checkbutton(box, text=f"{k + 1}" + (f" · {when}" if when else ""), variable=var,
                                  command=lambda k=k: self._changed(k))
             cb.pack(anchor="w", pady=(px(2), 0))
+            # 5.0 : commentaire libre (facultatif), écrit en bas de la photo dans la vidéo
+            txt = tk.Text(box, width=1, height=3, wrap="word", font=app.font_small, relief="flat", undo=True,
+                          bg=COLORS["field"], fg=COLORS["text"], insertbackground=COLORS["text"],
+                          highlightthickness=1, highlightbackground=COLORS["field_border"],
+                          highlightcolor=COLORS["accent"], padx=px(4), pady=px(2))
+            txt.pack(fill="x", pady=(px(2), 0))
+            txt.insert("1.0", self.comments.get(videolib.item_id(it), ""))
+            txt.bind("<Tab>", lambda e: (e.widget.tk_focusNext().focus_set(), "break")[1])
+            txt.bind("<Shift-Tab>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
+            txt.bind("<ISO_Left_Tab>", lambda e: (e.widget.tk_focusPrev().focus_set(), "break")[1])
+            Tooltip(txt, "Commentaire facultatif : il s'affiche en bas de la photo dans la vidéo "
+                         f"(au plus {videolib.COMMENT_MAX_LINES} lignes à l'écran) ; Tab : photo suivante")
+            txt.bind("<KeyRelease>", lambda _e, k=k: self._store(k), add="+")
+            self.texts.append(txt)
             Tooltip(lab, safe_text(it.get("label") or it.get("filename") or os.path.basename(it.get("path") or "")))
             lab.bind("<Button-1>", lambda _e, k=k: (self.vars[k].set(not self.vars[k].get()), self._changed(k)))
             for w in (box, lab, cb):
                 self._wheel(w)
+            self._wheel(txt)
             self._labels.append(lab)
             col += 1
             if col == self.COLS:
@@ -10328,6 +10406,18 @@ class VideoPickDialog(_Dialog):
         self._show(k)
         self._update_count()
 
+    def _store(self, k: int) -> None:
+        """Commentaire de la photo k, gardé à chaque frappe (« Retour » ne le perd pas)."""
+        try:
+            text = self.texts[k].get("1.0", "end").strip()
+        except tk.TclError:
+            return
+        iid = videolib.item_id(self.items[k])
+        if text:
+            self.comments[iid] = text
+        else:
+            self.comments.pop(iid, None)
+
     def _set_all(self, value: bool) -> None:
         for k, v in enumerate(self.vars):
             v.set(value)
@@ -10342,6 +10432,8 @@ class VideoPickDialog(_Dialog):
         if not any(v.get() for v in self.vars):
             messagebox.showinfo("Vidéo", "Cochez au moins une photo.", parent=self.win)
             return
+        for k in range(len(self.texts)):
+            self._store(k)
         self.result = {videolib.item_id(it) for it, v in zip(self.items, self.vars) if not v.get()}
         self.win.destroy()
 
@@ -22903,7 +22995,7 @@ class MainWindow:
         if not d.result:
             return
         name, opts, dest, _with_nogps, excluded = d.result
-        self.make_video(name, d.items(), opts, dest, parent, excluded, wiki=d.wiki_context)
+        self.make_video(name, d.items(), opts, dest, parent, excluded, wiki=d.wiki_context, comments=d.comments)
 
     def _video_ready(self, parent) -> bool:
         if not videolib.available():
@@ -22939,11 +23031,12 @@ class MainWindow:
         if not d.result:
             return
         name, opts, dest, _nogps, excluded = d.result
-        self.make_video(name, d.items(), opts, dest, parent, excluded, texts, intro, wiki=d.wiki_context)
+        self.make_video(name, d.items(), opts, dest, parent, excluded, texts, intro, wiki=d.wiki_context,
+                        comments=d.comments)
 
     def make_video(self, title: str, items: list, opts: dict, dest: str, parent,
                    excluded: Optional[set] = None, texts: Optional[dict] = None, intro: str = "",
-                   wiki: Optional[dict] = None) -> None:
+                   wiki: Optional[dict] = None, comments: Optional[dict] = None) -> None:
         """Fabrique la vidéo dans un fil (TaskDialog : progression, Annuler). Rien n'est écrit dans les sources :
         dest et son fichier partiel passent par le garde-fou de lecture seule."""
         roots = self._protected_roots()
@@ -22967,7 +23060,7 @@ class MainWindow:
                     return res[0] if res else None
             task.text = "Préparation du plan de la vidéo…"
             plan = videolib.make_plan(videolib.build_days(items, texts), opts, title, place_of, exclude=excluded,
-                                      intro=intro, wiki=wiki)
+                                      intro=intro, wiki=wiki, comments=comments)
             t0 = time.monotonic()
 
             def progress(done, total, text):

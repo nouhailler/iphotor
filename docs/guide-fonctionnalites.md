@@ -354,6 +354,14 @@ groupées par journée. Chacune a une case cochée en dessous : décochez celles
 figurer. Un clic sur la vignette fait de même. *Retour* garde vos choix ; *Continuer…* demande où
 enregistrer le fichier.
 
+**Commentaire d'une photo (5.0).** Sous chaque case, une zone de texte libre reçoit un commentaire
+facultatif. Dans la vidéo, il s'écrit en bas de la photo, centré dans un cadre sombre, au-dessus du
+bandeau (date, lieu), sur quatre lignes au plus ; la vignette de carte se place au-dessus. Une
+photo commentée reste à l'écran le temps de lire son commentaire (jusqu'à 9,5 s) ; sinon, la durée
+par photo choisie. Tab passe à la photo suivante. Les commentaires sont gardés même après *Retour*,
+et d'une vidéo à l'autre, dans les données d'iphotor (`commentaires-video.json`) : ils ne sont
+jamais écrits dans les photos.
+
 **Fabrication.** Elle se fait en arrière-plan, avec la progression et le temps restant. *Annuler*
 ne laisse aucun fichier. Le bilan donne la durée, la taille, les photos illisibles et les tuiles
 absentes, avec *Ouvrir la vidéo* et *Ouvrir le dossier*. Quitter iphotor pendant une fabrication

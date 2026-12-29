@@ -206,6 +206,18 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
 - Refus revérifiés à l'écran : PNG, PNG nommé `.jpg` (contenu examiné), faux JPEG, lien
   symbolique, JPEG dans une bibliothèque Apple ouverte comme dossier, photo hors mode dossier.
 
+### Ajouté — commentaire des photos dans la vidéo (paquet d'essai `5.0.0~v5etape4.1`)
+- Demande de l'auteur du 29/12 : dans « Photos de la vidéo », une **zone de texte libre sous
+  chaque photo** pour la commenter. Le commentaire s'écrit **en bas de la photo** dans la vidéo :
+  texte blanc centré dans un cadre sombre arrondi, au-dessus du bandeau (date, lieu), quatre lignes
+  au plus ; la vignette de carte remonte au-dessus. `Renderer._with_comment`.
+- Une photo commentée reste à l'écran le temps de lire le commentaire (0,3 s par mot + 1,5 s,
+  plafonné, jamais moins que la durée par photo choisie). `video.comment_seconds`,
+  `make_plan(comments=…)`.
+- Les commentaires sont gardés à chaque frappe (y compris après *Retour*) et d'une vidéo à
+  l'autre, dans les données d'iphotor (`commentaires-video.json`, écriture atomique) ; jamais dans
+  les photos. Tab / Maj+Tab passent d'une photo à l'autre.
+
 ## [Non publié] — 2026-12-28 — bilan de la série 4.1 et suite de tests complète
 
 Aucun changement du programme : documentation, tests et vérification seulement, sans nouvelle

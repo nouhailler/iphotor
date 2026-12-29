@@ -713,7 +713,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
-| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape4` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape4.1` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -2174,6 +2174,24 @@ Contrôles précédents refaits : 13, 20 et 12 sur autant. Dans celui de l'étap
 fixes après les événements réels (molette, double-clic, touche) ont été remplacées par « au plus
 3 s, jusqu'à ce que la condition soit vraie ». Les mêmes vérifications passent à 22 sur 22, trois
 fois de suite ; elles échouaient au hasard avec la fenêtre agrandie.
+
+**Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
+paquet `5.0.0~v5etape4.1`, pas encore commité :
+- zone de texte sous chaque photo de `VideoPickDialog` (`texts`, `_store` à chaque frappe ;
+  `comments` rendu même après « Retour ») ;
+- `VideoDialog.comments`, lus et enregistrés par `video_comments_load` / `video_comments_save`
+  (`DATA_DIR/commentaires-video.json`, clé = `videolib.item_id`), puis passés à
+  `make_video(comments=…)` par la carte et par les carnets ;
+- `video.make_plan(comments=…)` : texte normalisé dans `Segment.data["comment"]`, durée
+  `comment_seconds` ; `Renderer._with_comment` ajoute le cadre au-dessus du bandeau.
+
+Contrôles rapides :
+- vraie vidéo 720p fabriquée avec ffmpeg à partir de JPEG générés ; image extraite et regardée :
+  commentaire en bas, au-dessus de la date, vignette au-dessus ; durées 3 / 9,5 / 3 s ;
+- fenêtre « Photos de la vidéo » dans l'écran virtuel : 11 sur 11 (zones, « Continuer… »,
+  réouverture, frappes réelles puis « Retour », fichier et relecture, commentaire vidé, plan) ;
+  sources intactes (SHA-256) ;
+- contrôles précédents refaits : 20, 12 et 19 sur autant.
 
 **Ancienne prévision de l'étape 4, remplacée** : recherche d'adresse en ligne (Nominatim : relire
 sa politique d'usage), et vérification à la main des refus (bibliothèques Apple, formats).

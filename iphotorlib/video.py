@@ -408,12 +408,25 @@ def _cam_scale(a: tuple, b: tuple, size: tuple) -> float:
     return min(MAP_K, max(1.0, need))
 
 
+COMMENT_MAX_LINES = 4
+COMMENT_EXTRA_S = 1.5        # temps ajouté à la lecture d'un commentaire (au moins la durée normale d'une photo)
+
+
+def comment_seconds(text: str, photo_s: float) -> float:
+    """Durée d'une photo commentée : la durée normale, ou le temps de lire le commentaire s'il est plus long."""
+    words = len((text or "").split())
+    if not words:
+        return photo_s
+    return max(photo_s, min(TEXT_MAX_S, words * TEXT_S_PER_WORD) + COMMENT_EXTRA_S)
+
+
 def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
               place_name: Optional[Callable] = None, exclude: Optional[Iterable] = None,
-              intro: str = "", wiki: Optional[dict] = None) -> Plan:
+              intro: str = "", wiki: Optional[dict] = None, comments: Optional[dict] = None) -> Plan:
     """Plan de la vidéo. days : journées de voyage.build_days ; place_name(lat, lon) → nom de lieu (facultatif) ;
     exclude : identifiants (item_id) des photos décochées par l'utilisateur ; intro : texte de présentation d'un
-    carnet, sur l'image de titre (4.1.1) ; wiki : contexte Wikipédia relu, avec son titre et son URL.
+    carnet, sur l'image de titre (4.1.1) ; wiki : contexte Wikipédia relu, avec son titre et son URL ;
+    comments : {item_id: texte} — commentaire libre écrit en bas de la photo (5.0).
     Lève ValueError s'il n'y a aucune photo. Aucun réseau n'est utilisé ici."""
     excl = frozenset(exclude or ())
     o = normalize(opts)
@@ -488,8 +501,9 @@ def make_plan(days: list, opts: Optional[dict] = None, title: str = "",
                 cam_s = s_to
             for p in g["photos"]:
                 l1, l2 = _banner_texts(p, place_name)
-                segs.append(Segment("photo", o["photo_s"], f, {"item": p, "day": di, "line1": l1, "line2": l2,
-                                                               "vignette": use_map}))
+                comment = " ".join(str((comments or {}).get(item_id(p)) or "").split())
+                segs.append(Segment("photo", comment_seconds(comment, o["photo_s"]), f, {
+                    "item": p, "day": di, "line1": l1, "line2": l2, "vignette": use_map, "comment": comment}))
                 prev_kind = "photo"
     if not any(sg.kind == "photo" for sg in segs):
         raise ValueError("Aucune photo à mettre dans la vidéo.")
@@ -690,6 +704,7 @@ class Renderer:
             img = img.copy()
             self._play_badge(img)
         banner = self._banner(data["line1"], data["line2"]) if self.o["banner"] else None
+        banner = self._with_comment(banner, data.get("comment") or "")
         static = None
         if not self.o["kenburns"]:
             static = self._compose_photo(img, 1.0, banner)
@@ -846,6 +861,35 @@ class Renderer:
         if line2:
             draw.text((x, y2), _fit_text(draw, line2, f2, int(W * 0.92)), font=f2, fill=MUTED + (255,))
         return band
+
+    def _with_comment(self, banner, text: str):
+        """5.0 : commentaire de l'utilisateur, en bas de la photo, au-dessus du bandeau (date, lieu) ; texte
+        blanc sur un cadre sombre centré, au plus COMMENT_MAX_LINES lignes. Renvoie la couche du bas (le
+        commentaire et le bandeau), que la vignette de carte laisse libre."""
+        if not text:
+            return banner
+        W, H = self.W, self.H
+        f = font(int(H * 0.036))
+        tmp = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+        lines = _wrap(tmp, text, f, int(W * 0.78), COMMENT_MAX_LINES)
+        if not lines:
+            return banner
+        lh = int(H * 0.036 * 1.32)
+        pad_x, pad_y = int(H * 0.028), int(H * 0.018)
+        tw = max(_text_w(tmp, ln, f) for ln in lines)
+        bw, bh = tw + 2 * pad_x, len(lines) * lh + 2 * pad_y
+        gap = int(H * 0.02)
+        below = banner.height if banner is not None else int(H * 0.04)
+        layer = Image.new("RGBA", (W, bh + gap + below), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+        x0 = (W - bw) // 2
+        draw.rounded_rectangle([x0, 0, x0 + bw, bh], radius=int(H * 0.014), fill=(12, 14, 18, 178))
+        for i, ln in enumerate(lines):
+            w = _text_w(draw, ln, f)
+            draw.text(((W - w) // 2, pad_y + i * lh), ln, font=f, fill=TEXT + (255,))
+        if banner is not None:
+            layer.paste(banner, (0, layer.height - banner.height), banner)
+        return layer
 
     def _attribution(self):
         if self._attrib is None:
