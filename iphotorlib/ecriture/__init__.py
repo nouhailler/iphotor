@@ -9,6 +9,7 @@ iPhoto / Photos jamais touchées.
 
 Étape 1 : inspection, conversion GPS, ExifTool en lecture, journal.
 Étape 2 : sauvegardes vérifiées (``sauvegarde``) et restauration de l'original. La restauration est la
-seule opération qui remplace une photo, et seulement par sa copie exacte. **Les coordonnées GPS ne
-sont pas encore écrites** (étape 3).
+seule opération qui remplace une photo, et seulement par sa copie exacte.
+Étape 3 : écriture des coordonnées GPS (``service.write_gps_metadata``), toujours dans un temporaire
+écrit par ExifTool, vérifié (``verification``), puis substitué à l'original par ``os.replace``.
 """

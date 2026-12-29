@@ -625,8 +625,11 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 > **📅 V5 en cours (29/12/2026)** : phase 0 faite (audit et plan dans `docs/audit/`, aucune
 > modification du code) ; questions tranchées ; **étape 1 faite et commitée** (`5a7c85a`,
-> vérification seulement) ; **étape 2 faite** (sauvegardes et restauration, paquet d'essai
-> `5.0.0~v5etape2`, commitée, pas encore poussée) ; étape 3 (écriture GPS) sur accord. Programme d'origine :
+> vérification seulement) ; **étape 2 faite, commitée et poussée** (`9a88694`, sauvegardes et
+> restauration) ; **étape 3 faite** (écriture GPS et dialogue, paquet d'essai `5.0.0~v5etape3`, pas
+> encore commitée), puis corrigée après les essais de l'auteur (JPEG d'appareil photo, carte, création
+> du dossier de sauvegarde, mémoire de la carte, étapes confirmées, bouton dans la visionneuse, localisation de la sélection,
+> raccourcis affichés, « Tout désélectionner », itinéraire visible dans la carte ; paquet `5.0.0~v5etape3.4`) ; étape 4 (recherche d'adresse) sur accord. Programme d'origine :
 >
 > **📅 PROGRAMME DU 29/12/2026** : évolution **READ ONLY /
 > WRITE et GPS Geotagging** (modifier les coordonnées GPS EXIF d'une photo choisie, avec sauvegarde
@@ -709,7 +712,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
-| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 et 2 faites le 29/12** (vérification ; sauvegarde et restauration) ; paquets d'essai `5.0.0~v5etape1` et `5.0.0~v5etape2` ; étape 3 sur accord | § 8.12, `reports/write-gps/` |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape3.4` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -1928,7 +1931,7 @@ l'auteur) :
   fichier modifié après l'inspection (`FICHIER_MODIFIE`), jeton inventé (`JETON_INCONNU`) ;
 - contenus des fichiers inchangés (SHA-256) ; refus journalisés.
 
-**Étape 2 faite le 29/12/2026** (commitée le 29/12, pas encore poussée) : sauvegardes et restauration (plan, § 4).
+**Étape 2 faite le 29/12/2026**, commitée et poussée (`9a88694`) : sauvegardes et restauration (plan, § 4).
 - `iphotorlib/ecriture/sauvegarde.py` :
   - `check_backup_root` : même disque (`st_dev`), hors du dossier ouvert, hors bibliothèques Apple
     et sources consultées, pas de lien, disque inscriptible, **espace dédié** (vide ou déjà marqué),
@@ -1976,10 +1979,174 @@ Contrôle rapide hors dépôt (JPEG générés, journal séparé) :
 - fenêtre construite dans un écran virtuel : boutons, sauvegarde, réouverture, restauration, sans
   erreur Tk. Le choix du dossier au premier usage (`askdirectory`) est à essayer par l'auteur.
 
-Reste pour l'étape 3 : la mise à jour explicite des caches `photo_meta` et `photo_place` après une
-écriture **et après une restauration** (signature `taille:mtime` inchangée, constat C5).
+**Étape 3 faite le 29/12/2026** (pas encore commitée) : écriture GPS et dialogue (plan, § 5 et § 6).
+- `exiftool.write_gps(tool, src, dst, point)` :
+  `-q -q -n -o <dst> -GPSLatitude=… -GPSLatitudeRef=N|S -GPSLongitude=… -GPSLongitudeRef=E|W
+  [-GPSAltitude=… -GPSAltitudeRef=0|1] -- <src>` ; délai de 120 s.
+- `verification.verify(before, after, point, meta_before)` :
+  - GPS relu par ExifTool (`gps_of`) et par Pillow (`getexif().get_ifd(0x8825)`), tolérance de
+    1e-5° et de 5 cm ;
+  - comparaison de toutes les clés `-j -G1 -a -n` ; `System:`, `ExifTool:` et `SourceFile`
+    ignorés ; liste blanche `GPS_FIELDS`, `ALT_FIELDS`, `COMPOSITE_GPS`, et `CREATED_IF_ABSENT`
+    seulement si la clé était absente ;
+  - `jpeg_parts` : segments avant le SOS, sauf APP1 EXIF, et flux à partir du SOS, comparés octet
+    pour octet ;
+  - pixels (`tobytes`), taille, mode, ICC.
 
-**Prochaine étape (3), sur l'accord de l'auteur** : écriture GPS et dialogue (plan, § 5 et § 6).
+  Essai du 29/12 sur ExifTool 13.25, sur trois JPEG générés : seuls changent les champs GPS et
+  composites ; pour un JPEG sans EXIF, ExifTool ajoute aussi `File:ExifByteOrder` et
+  `IFD0:ResolutionUnit`, `XResolution`, `YResolution` et `YCbCrPositioning`.
+- `service.write_gps_metadata(ticket_id, lat, lon, alt, backup_root, confirmed)` (ordre du plan,
+  § 5) :
+  - temporaire `.iphotor-ecriture-<op>.jpg` dans le dossier de la photo ;
+  - `create_backup(kind="gps", final_status=BACKUP_CREATED)`, puis `WRITING` ;
+  - échec avant `os.replace` : `FAILED`, temporaire supprimé, original intact ; après :
+    `RECOVERY_REQUIRED` ;
+  - manifeste `after` : SHA-256, taille, mtime, GPS, champs, vérification ; jetons du fichier
+    annulés ;
+  - renvoie `WriteResult`.
+
+  `verify_gps_metadata` expose la vérification.
+- `MetadataIndex.refresh_one(key, photo_id, path)` : relecture forcée, `sha256`, `phash` et
+  `hash_sig` remis à NULL, ligne `photo_place` supprimée (recalculée par `fill_places`).
+  `MainWindow.refresh_written_photo(p)` l'appelle, sans Tk, dans le thread de l'écriture ou de la
+  restauration.
+- `PinMap` (nouvelle classe, avant `GpsLocationDialog`) : carte légère reprenant la géométrie et
+  les tuiles de `MapWindow` (même cache, même User-Agent, réglage `map_tiles` respecté), avec
+  deux marqueurs (actuel en gris, nouveau en accent). Clic, glisser le marqueur, glisser la carte,
+  molette.
+- `GpsLocationDialog` refaite (960 × 660) : saisie à gauche (`parse_coordinate` + `validate`),
+  carte à droite, puis lignes Fichier, Dossier de sauvegarde et Sauvegardes. Toute saisie annule
+  la prévisualisation. `save()` demande le dossier si besoin, puis une confirmation avec les deux
+  phrases du plan, et lance l'écriture en arrière-plan. La fenêtre est rouverte (nouvelle
+  inspection) après une écriture, une erreur ou une restauration. Le bouton « Créer une
+  sauvegarde » de l'étape 2 est retiré.
+
+Contrôle rapide hors dépôt (JPEG générés : avec GPS, sans GPS, sans EXIF) :
+- sans confirmation : `CONFIRMATION_ABSENTE` ; latitude 95 : `COORDONNEES` ; fichier intact ;
+- écriture réussie dans les trois cas, statut `VERIFIED` :
+  - GPS relu par ExifTool et Pillow ;
+  - date et droits conservés ;
+  - sauvegarde égale à l'original, et manifeste `after` égal au fichier ;
+  - aucun temporaire laissé ;
+  - ancien jeton annulé ;
+- restauration : rend l'original exact (`matches_written` vrai, statut `RESTORED`) ;
+- refusés, original intact et aucun temporaire laissé :
+  - fichier modifié après l'inspection (`FICHIER_MODIFIE`) ;
+  - écriture falsifiée qui change aussi `Model` (`VERIFICATION_ECHEC`, `FAILED`) ;
+  - écriture falsifiée qui change un pixel (`VERIFICATION_ECHEC`) ;
+- cache : après l'écriture, une analyse normale garde l'ancienne latitude (signature identique :
+  C5 confirmé) ; `refresh_one` lit la nouvelle ;
+- fenêtre dans un écran virtuel, fond de carte désactivé (aucun téléchargement) :
+  - « Enregistrer » est inactif avant la prévisualisation ;
+  - un clic sur la carte remplit les champs ;
+  - une saisie en degrés-minutes-secondes est acceptée ;
+  - la prévisualisation montre les deux phrases ; toute modification l'annule ;
+  - une latitude de 91 est refusée ;
+  - écriture vérifiée, réouverture, restauration, sans erreur Tk.
+
+  Mise en page vérifiée sur une capture de l'écran virtuel.
+
+**Non essayés par Claude** : la carte avec ses vraies tuiles, le choix du dossier au premier
+usage, et l'écriture sur un JPEG réel d'appareil photo, avec ses MakerNotes. C'est l'essai de
+l'auteur, sur des JPEG **choisis par lui et non privés** (plan, § 7).
+
+Points relevés pour la suite :
+- la barre d'état affiche toujours « Lecture seule · par conception » (à reformuler à l'étape 5) ;
+- l'icône d'un bouton inactif apparaît en damier (style existant) ;
+- les sauvegardes d'écritures refusées par la vérification sont gardées, comme toutes les autres.
+
+**Essai de l'auteur, 29/12, et corrections (paquet `5.0.0~v5etape3.1`, pas encore commitées)** :
+- sur un JPEG Nikon (`DSCN2195.JPG`), l'écriture a été **refusée par la vérification**, original
+  intact : « champ modifié sans raison : IFD1:ThumbnailOffset (8704 → 5054) ;
+  PreviewIFD:PreviewImageStart (19017 → 9698) ». ExifTool déplace la vignette et l'aperçu en
+  réécrivant l'EXIF ; reproduit sur un JPEG généré avec une vignette. Correction dans
+  `verification.py` : ces pointeurs (`POINTER_TAGS`) sont admis **seulement si** l'image qu'ils
+  désignent, dans le même groupe, est relue identique (`exiftool.embedded_images`, SHA-256 de
+  chaque image incorporée). Le rapport note `moved` et `embedded_identical` ;
+- demande de l'auteur : « zoomer sur la carte directement pour positionner l'image » sans passer
+  par Google Maps. Ajouts :
+  - boutons + et − sur la carte, double-clic et touches ;
+  - repères des autres photos du dossier déjà géolocalisées (`MainWindow.folder_gps_points`,
+    lecture du cache) ;
+  - carte centrée sur la voisine la plus proche dans le temps ;
+  - collage « lat, lon ».
+
+  La vraie réponse est la recherche d'adresse (étape 4) ;
+- demande de l'auteur : « créer directement le dossier de sauvegarde depuis iphotor ». Nouvelle
+  fenêtre `BackupRootDialog` : emplacement proposé (`sauvegarde.suggest_parent` : racine du
+  disque externe, sinon dossier personnel, sinon dossier qui contient le dossier ouvert),
+  vérification pendant la saisie, « Créer ce dossier » ou « Utiliser plutôt un dossier
+  existant… » ; bouton « Dossier de sauvegarde… » dans la fenêtre GPS.
+
+Contrôle rapide du 29/12 (écran virtuel, sans fond de carte), 22 contrôles sur 22 :
+- JPEG à vignette : écriture vérifiée ; `ThumbnailOffset` déplacé et contrôlé ; vignette identique ;
+- refusés : vignette remplacée en même temps que les coordonnées ; pointeur déplacé sans image
+  relue ;
+- carte : boutons, molette et double-clic réels (xdotool), touche − ; voisines lues dans le cache ;
+  centrage sur la plus proche dans le temps ;
+- collage « , » et « ; » ; « 45,8992 » n'est pas coupé ;
+- dossier de sauvegarde : proposition, refus du dossier ouvert pendant la saisie, création en 700
+  avec marqueur, dossier retenu pour le disque ;
+- contrôle rapide de l'étape 3 refait : résultats inchangés.
+
+Encore à essayer par l'auteur : le même JPEG Nikon, la carte avec ses vraies tuiles, et la
+proposition d'emplacement sur son disque.
+
+**Second essai de l'auteur, 29/12** (`DSCN2274.JPG`, sans coordonnées), deux demandes ; paquet
+`5.0.0~v5etape3.2`, pas encore commité :
+- « garder en mémoire la position précédente, sinon on doit de nouveau tout zoomer » : vue de la
+  carte retenue (`Settings.gps_map_view`, enregistrée à la fermeture de la fenêtre) et dernière
+  position enregistrée (`Settings.gps_last`, bouton « Reprendre la dernière position ») ;
+- « des boutons de confirmation ou de validation… sinon on ne sait pas si ce que l'on a
+  sélectionné est pris en compte » : colonne de gauche en trois temps (① choisir, ② valider,
+  ③ enregistrer), chacun confirmé en vert (style `Success.TLabel`, ajouté à la table des styles
+  existante) ou expliqué ; confirmation en tête de la fenêtre rouverte après l'enregistrement ou la
+  restauration (`gps_location(note=…)`).
+
+Contrôle rapide (écran virtuel) : 13 contrôles sur 13 (états des trois temps, annulation de la
+validation, confirmation après l'enregistrement, vue et dernière position retenues puis relues
+après redémarrage, reprise) ; le contrôle précédent refait : 22 sur 22.
+
+**Troisième essai de l'auteur, 29/12**, trois demandes ; paquet `5.0.0~v5etape3.3`, pas encore
+commité :
+- « reprendre le bouton de Localisation GPS directement sur la photo au-dessus du bouton "Toutes
+  les informations EXIF" » : `PhotoViewer.btn_panel_gps` (mode dossier, hors vidéos) ;
+- « proposer par défaut l'ancienne localisation » : `gps_last` mis dans les champs à l'ouverture
+  d'une photo sans coordonnées (à valider puis enregistrer) ;
+- « une sélection multiple … et proposer une localisation GPS avec la dernière géolocalisation
+  par défaut » : bouton « GPS » de la barre de sélection, `MainWindow.gps_location_batch`,
+  `GpsBatchDialog` (hérite de la saisie et de la carte de `GpsLocationDialog` ; formulaire commun
+  `_choice_form`). Le service n'a pas changé : chaque photo reçoit son jeton, sa sauvegarde et son
+  écriture vérifiée, l'une après l'autre ; au plus 500 photos ; les photos déjà géolocalisées
+  sont laissées telles quelles par défaut. `MainWindow.gps_files_changed` fait relire les
+  visionneuses ouvertes (`PhotoViewer.forget_file`) et redessine les vignettes.
+
+Contrôle rapide (écran virtuel) : 20 contrôles sur 20 (bouton de la visionneuse et sa place,
+position proposée, sans position : dernière vue ; lot de 4 photos dont une déjà géolocalisée :
+inspection, validation, option, écriture de 3, coordonnées relues par ExifTool, 4ᵉ intacte octet
+pour octet, dates conservées, sauvegardes, pastilles des vignettes, visionneuse relue). Contrôles
+précédents refaits : 22 sur 22, et 13 sur 13 ; dans ce dernier, « photo suivante : carte sur la
+dernière vue » devient « dernière position proposée », à la demande de l'auteur.
+
+**Quatrième essai de l'auteur, 29/12**, trois demandes ; paquet `5.0.0~v5etape3.4`, pas encore
+commité :
+- « indique les raccourcis clavier … sur la page … fais de même partout où il y a des raccourcis » :
+  ligne « Au clavier » de la légende des vignettes (`MainWindow.GRID_KEYS`, lien « Tous les
+  raccourcis… » → `show_shortcuts`, complété) ; `PhotoViewer.KEYS_HINT` sous la photo ; lignes
+  d'aide dans la carte, le catalogue et la note ; « F » dans l'aide du diaporama ;
+- « proposer un bouton pour désélectionner » : `btn_sel_clear` « Tout désélectionner (Échap) »,
+  texte gardé même quand la barre passe en icônes ;
+- carte du dossier sans les fonctions d'itinéraire : rangée `GeoWindow.route_offer`, visible
+  quand « Itinéraire » n'est pas coché ; `_with_route` coche l'itinéraire puis lance l'action.
+
+Contrôle rapide (écran virtuel) : 12 sur 12 (ligne des raccourcis et lien, bouton de
+désélection et son effet, raccourcis de la visionneuse, rangée de la carte en mode dossier,
+itinéraire de 2 jours affiché, rangée rétablie, lecture lancée depuis la rangée, aide de la
+carte) ; contrôles précédents refaits : 22, 13 et 20 sur autant.
+
+**Prochaine étape (4), sur l'accord de l'auteur** : recherche d'adresse en ligne (Nominatim : relire
+sa politique d'usage), et vérification à la main des refus (bibliothèques Apple, formats).
 
 <a id="pistes"></a>
 

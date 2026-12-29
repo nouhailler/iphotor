@@ -101,8 +101,8 @@ Description: explorateur en lecture seule de bibliothèques iPhoto et Photos
  Version 4.1.5 : sablier sur le bouton « Créer la vidéo… » pendant les réglages et la fabrication,
  avec restauration à la fin, à l’annulation ou en cas d’erreur.
  Version 5 (en développement) : modification des coordonnées GPS des JPEG du mode
- dossier, avec sauvegarde vérifiée ; étape 2 : vérification, sauvegarde et
- restauration de l'original, coordonnées pas encore modifiables (ExifTool nécessaire).
+ dossier, avec sauvegarde vérifiée ; étape 3 : saisie sur carte, prévisualisation,
+ écriture vérifiée et restauration de l'original (ExifTool nécessaire).
  .
  Logiciel libre sous licence MIT.
  .

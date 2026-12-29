@@ -3,11 +3,13 @@
 Étape 1 : ``available``, ``inspect_writable_file``, ``preview_gps_change``, ``get_write_history``
 (aucune écriture). Étape 2 : ``check_backup_root``, ``create_backup``, ``backups_of``,
 ``plan_restore`` et ``restore_original`` (sauvegarde vérifiée, restauration exacte).
-``write_gps_metadata`` et ``verify_gps_metadata`` arrivent à l'étape 3.
+Étape 3 : ``write_gps_metadata`` (sauvegarde, écriture dans un temporaire, vérification,
+remplacement atomique, vérification finale) et ``verify_gps_metadata``.
 
 Correspondance avec le cahier des charges : inspectWritableFile → inspect_writable_file,
 previewGpsChange → preview_gps_change, createBackup → create_backup,
-restoreOriginal → restore_original, getWriteHistory → get_write_history.
+restoreOriginal → restore_original, writeGpsMetadata → write_gps_metadata,
+verifyGpsMetadata → verify_gps_metadata, getWriteHistory → get_write_history.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import autorisation, exiftool, gps, sauvegarde
+from . import autorisation, exiftool, gps, sauvegarde, verification
 from . import erreurs as E
 from . import journal as J
 from .erreurs import WriteRefused
@@ -47,6 +49,20 @@ class Ticket:
     @property
     def path(self) -> str:
         return self.state.path
+
+
+@dataclass(frozen=True)
+class WriteResult:
+    op_id: str
+    path: str
+    before: tuple
+    after: gps.GpsPoint
+    fields: tuple
+    backup: str                        # copie de l'original
+    manifest: str
+    sha_before: str
+    sha_after: str
+    report: dict
 
 
 @dataclass(frozen=True)
@@ -137,6 +153,11 @@ class WriteService:
         """Le dossier choisi convient-il pour la photo du jeton ? Renvoie son chemin réel."""
         t = self.ticket(ticket_id)
         return sauvegarde.check_backup_root(directory, t.path, t.ctx.folder_root, t.ctx.protected, dedicated)
+
+    def suggest_backup_parent(self, ticket_id: str) -> Optional[str]:
+        """Emplacement proposé pour créer « Sauvegardes iphotor » (rien n'est créé)."""
+        t = self.ticket(ticket_id)
+        return sauvegarde.suggest_parent(t.path, t.ctx.folder_root, t.ctx.protected)
 
     def adopt_backup_root(self, ticket_id: str, directory: str, create_subfolder: bool = False) -> str:
         """Prépare le dossier choisi par l'utilisateur : vide → il devient le dossier de sauvegarde ;
@@ -232,6 +253,97 @@ class WriteService:
             for k in [k for k, t in self._tickets.items() if t.path == path]:
                 del self._tickets[k]
         return final
+
+    # -- écriture GPS (étape 3) --------------------------------------------------------------
+    @staticmethod
+    def verify_gps_metadata(before: str, after: str, point: gps.GpsPoint, meta_before: Optional[dict] = None) -> dict:
+        """Le fichier ``after`` est-il ``before`` avec ces coordonnées, et rien d'autre ? (plan § 5, point 5)"""
+        return verification.verify(before, after, point, meta_before)
+
+    def write_gps_metadata(self, ticket_id: str, lat, lon, alt=None, backup_root: str = "",
+                           confirmed: bool = False) -> WriteResult:
+        """Écrit les coordonnées dans l'original (plan § 5). Ordre : recontrôles, sauvegarde vérifiée,
+        écriture d'un temporaire par ExifTool, vérification du temporaire, recontrôle de l'empreinte,
+        droits et date d'origine, ``os.replace``, vérification finale. Toute anomalie avant le
+        remplacement laisse l'original intact ; après, le statut devient RECOVERY_REQUIRED."""
+        t = self.ticket(ticket_id)
+        path = t.path
+        if not confirmed:
+            exc = WriteRefused(E.CONFIRMATION_ABSENTE, "L'écriture dans l'original demande une confirmation.")
+            self._log_refusal("gps", path, exc)
+            raise exc
+        try:
+            point = gps.validate(lat, lon, alt)
+            tool, _ver = exiftool.check()
+            state = autorisation.check(path, t.ctx, digest=True)       # tout est recontrôlé
+            if state != t.state:
+                raise WriteRefused(E.FICHIER_MODIFIE, "Le fichier a été modifié ou remplacé depuis son inspection.")
+            if not backup_root:
+                raise WriteRefused(E.SAUVEGARDE_DOSSIER, "Aucun dossier de sauvegarde : rien n'a été modifié.")
+        except WriteRefused as exc:
+            self._log_refusal("gps", path, exc)
+            raise
+        fields = verification.GPS_FIELDS + (verification.ALT_FIELDS if point.alt is not None else ())
+        if not t.has_gps_block:
+            fields += verification.CREATED_IF_ABSENT[:1]
+        planned = {"before": list(t.current), "after": [point.lat, point.lon, point.alt], "fields": list(fields)}
+        b = self.create_backup(ticket_id, backup_root, kind="gps", planned=planned, final_status=J.BACKUP_CREATED)
+        op = b.op_id
+        details = {"before": list(t.current), "after": [point.lat, point.lon, point.alt], "fields": list(fields),
+                   "manifest": b.manifest, "backup": b.original, "sha256": b.sha256, "size": b.size}
+        self.journal.record(op, "gps", path, J.WRITING, "", "Écriture dans un fichier temporaire.", details)
+        folder = os.path.dirname(path)
+        tmp = os.path.join(folder, f".iphotor-ecriture-{op}.jpg")
+        replaced = False
+        try:
+            st = os.stat(path)
+            exiftool.write_gps(tool, path, tmp, point)
+            report = verification.verify(path, tmp, point, t.meta, tool)
+            autorisation.unchanged(t.state, with_digest=True)            # personne n'a touché l'original
+            os.chmod(tmp, st.st_mode & 0o7777)
+            os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))           # décision de l'auteur : date conservée
+            fd = os.open(tmp, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            autorisation.unchanged(t.state, with_digest=False)
+            os.replace(tmp, path)
+            replaced = True
+            sauvegarde._fsync_dir(folder)
+            # vérification finale : l'original remplacé, comparé à la sauvegarde
+            final = verification.verify(b.original, path, point, t.meta, tool)
+            after = os.stat(path)
+            sha_after = autorisation.sha256_of(path)
+            if after.st_mtime_ns != st.st_mtime_ns:
+                raise WriteRefused(E.VERIFICATION_ECHEC, "La date de modification n'a pas été conservée.")
+        except BaseException as exc:
+            if not replaced:
+                sauvegarde._unlink_quiet(tmp)
+                status = J.FAILED
+                tail = " L'original n'a pas été modifié."
+            else:
+                status = J.RECOVERY_REQUIRED
+                tail = " L'original a été remplacé : restaurez-le depuis la sauvegarde."
+            code = exc.code if isinstance(exc, WriteRefused) else E.ECRITURE_ECHEC
+            msg = (exc.message if isinstance(exc, WriteRefused) else f"Écriture interrompue : {exc}") + tail
+            self.journal.record(op, "gps", path, status, code, msg)
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                raise
+            raise WriteRefused(code, msg) from exc
+        after_state = {"sha256": sha_after, "size": after.st_size, "mtime_ns": after.st_mtime_ns,
+                       "gps": [point.lat, point.lon, point.alt], "fields": list(fields),
+                       "verification": final, "date": sauvegarde._now_iso()}
+        try:
+            sauvegarde.update_manifest(b.manifest, after=after_state)
+        except (WriteRefused, OSError):
+            pass                         # le journal garde la trace ; la sauvegarde est intacte
+        self.journal.record(op, "gps", path, J.VERIFIED, "", "Coordonnées écrites et vérifiées.",
+                            {"sha_after": sha_after, "verification": report})
+        with self._lock:                 # le fichier a changé : les jetons de ce fichier ne valent plus
+            for k in [k for k, x in self._tickets.items() if x.path == path]:
+                del self._tickets[k]
+        return WriteResult(op, path, t.current, point, fields, b.original, b.manifest, b.sha256, sha_after, final)
 
     # -- historique ---------------------------------------------------------------------------
     def get_write_history(self, path: Optional[str] = None) -> list[dict]:

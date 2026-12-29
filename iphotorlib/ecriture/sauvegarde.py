@@ -198,6 +198,27 @@ def make_dedicated(parent: str, photo_path: str, folder_root: str = "", protecte
     return real
 
 
+def suggest_parent(photo_path: str, folder_root: str = "", protected: Iterable[str] = ()) -> Optional[str]:
+    """Où proposer de créer « Sauvegardes iphotor » : la racine du disque de la photo (disque externe),
+    sinon le dossier personnel (s'il est sur le même disque), sinon le dossier qui contient le dossier
+    ouvert. Le premier emplacement qui convient est renvoyé ; rien n'est créé. Lecture seule."""
+    photo = os.path.realpath(photo_path)
+    mount = mount_point(photo)
+    candidates = []
+    if mount != os.sep:
+        candidates.append(mount)
+    candidates.append(os.path.expanduser("~"))
+    if folder_root:
+        candidates.append(os.path.dirname(os.path.realpath(folder_root)))
+    protected = list(protected)
+    for c in candidates:
+        try:
+            return check_backup_root(c, photo, folder_root, protected, dedicated=False)
+        except WriteRefused:
+            continue
+    return None
+
+
 def find_backup_root(photo_path: str, roots: Iterable[str]) -> Optional[str]:
     """Le dossier de sauvegarde retenu pour le disque de la photo (même st_dev), s'il est présent."""
     try:

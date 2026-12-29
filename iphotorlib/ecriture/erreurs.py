@@ -31,6 +31,9 @@ SAUVEGARDE_INVALIDE = "SAUVEGARDE_INVALIDE"      # sauvegarde absente, incomplè
 DISQUE_PLEIN = "DISQUE_PLEIN"
 RESTAURATION_ECHEC = "RESTAURATION_ECHEC"
 CONFIRMATION_ABSENTE = "CONFIRMATION_ABSENTE"
+# Étape 3 : écriture GPS
+VERIFICATION_ECHEC = "VERIFICATION_ECHEC"        # le fichier écrit ne passe pas la vérification
+ECRITURE_ECHEC = "ECRITURE_ECHEC"
 
 
 class WriteRefused(Exception):

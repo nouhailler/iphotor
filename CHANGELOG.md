@@ -59,6 +59,133 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
   **« Créer une sauvegarde »** et **« Restaurer… »**. Les coordonnées ne sont pas encore modifiables
   (étape 3).
 
+### Ajouté (étape 3, paquet d'essai `5.0.0~v5etape3`)
+- **Écriture des coordonnées GPS dans l'original** : `service.write_gps_metadata`, exige une
+  confirmation. Dans l'ordre :
+  1. tous les contrôles sont refaits, et l'empreinte complète doit être celle de l'inspection ;
+  2. une sauvegarde vérifiée est faite ;
+  3. ExifTool écrit un **fichier temporaire** (`-o`, sans jamais ouvrir l'original en écriture) ;
+  4. le temporaire est vérifié ;
+  5. l'empreinte de l'original est recontrôlée ;
+  6. le temporaire reçoit les droits et la date de modification d'origine, puis `fsync` ;
+  7. `os.replace` le substitue à l'original ;
+  8. une vérification finale compare l'original remplacé à sa sauvegarde.
+
+  Statuts : `PENDING`, `BACKUP_CREATED`, `WRITING`, `VERIFIED`. Un échec avant le remplacement
+  donne `FAILED`, l'original étant intact ; après, `RECOVERY_REQUIRED`. Le manifeste note l'état
+  écrit (`after`).
+- `iphotorlib/ecriture/verification` contrôle le fichier écrit :
+  - coordonnées relues par **ExifTool et Pillow** ;
+  - **toutes les autres métadonnées identiques**. Liste blanche : champs GPS écrits et champs
+    composites. Sont aussi admis, s'ils étaient absents : `GPSVersionID` et, pour un JPEG sans
+    EXIF, les quatre champs obligatoires de l'IFD0 ;
+  - segments JPEG hors EXIF et **flux compressé** identiques octet pour octet ;
+  - **pixels décodés**, dimensions et profil ICC identiques.
+- `exiftool.write_gps` : seules les coordonnées validées sont transmises, en arguments séparés.
+- Cache des métadonnées : `MetadataIndex.refresh_one` relit la photo **après une écriture ou une
+  restauration**, puisque la date conservée laisse la signature `taille:mtime` inchangée
+  (constat C5). Les empreintes et le lieu nommé sont recalculés.
+- Fenêtre « Localisation GPS » refaite :
+  - position actuelle ;
+  - champs latitude et longitude, en décimal ou en degrés-minutes-secondes ; altitude facultative ;
+  - **carte** (tuiles OpenStreetMap en cache) : un clic place la nouvelle position, le marqueur
+    peut glisser, la molette zoome, la position actuelle apparaît en gris ;
+  - **prévisualisation obligatoire** : nouvelle position, champs modifiés, « Le fichier original
+    sera modifié » et « Une copie de sauvegarde sera créée dans … ». Toute modification
+    l'annule ;
+  - **« Enregistrer dans l'original… »** : demande le dossier de sauvegarde la première fois, puis
+    une confirmation, et annonce le résultat de la vérification ;
+  - « Restaurer… ».
+
+  Le bouton « Créer une sauvegarde » de l'étape 2 disparaît : la sauvegarde fait partie de
+  l'enregistrement.
+
+### Corrigé et ajouté après l'essai de l'auteur (paquet d'essai `5.0.0~v5etape3.1`)
+- **Écriture refusée sur un vrai JPEG d'appareil photo** (Nikon, 29/12) : « champ modifié sans
+  raison : IFD1:ThumbnailOffset ; PreviewIFD:PreviewImageStart ». En réécrivant le bloc EXIF,
+  ExifTool déplace la vignette et l'aperçu incorporés : leur **position** change, pas leur
+  contenu. La vérification admet désormais ces pointeurs (`ThumbnailOffset`, `PreviewImageStart`,
+  `JpgFromRawStart`, `OtherImageStart`, `MPImageStart`), à une condition : l'image pointée, dans
+  le même groupe, doit être relue **identique octet pour octet**. `exiftool.embedded_images`
+  donne l'empreinte de chaque image incorporée (vignette, aperçus, images MPF). Une image
+  incorporée modifiée, ou un pointeur déplacé sans image vérifiée, reste refusé. L'original
+  n'avait pas été modifié ; la sauvegarde faite avant l'échec est gardée.
+- **Carte** :
+  - boutons **+ et −** sur la carte, double-clic (zoom avant de deux niveaux) et touches + et − ;
+    le niveau de zoom est affiché ;
+  - les **autres photos du dossier déjà géolocalisées** (d'après le cache des métadonnées)
+    apparaissent en petits ronds ; bouton « Photos du dossier » pour les cadrer ;
+  - pour une photo sans coordonnées, la carte s'ouvre **sur la photo géolocalisée du dossier
+    prise le plus près dans le temps**, et le dit.
+- Coller « 45.8992, 6.1294 » (copié depuis un site de cartes) ou « 45,8992 ; 6,1294 » dans un des
+  deux champs remplit la latitude et la longitude.
+- **Dossier de sauvegarde créé depuis iphotor** : nouvelle fenêtre « Dossier de sauvegarde ».
+  iphotor propose de créer « Sauvegardes iphotor » à la racine du disque externe de la photo, ou
+  dans le dossier personnel s'il est sur le même disque, ou à côté du dossier ouvert. Le premier
+  emplacement qui convient est proposé ; rien n'est créé sans « Créer ce dossier ». L'emplacement
+  est vérifié pendant la saisie, et on peut choisir un autre dossier ou reprendre un dossier
+  existant (vide, ou déjà un dossier de sauvegarde). Bouton **« Dossier de sauvegarde… »** dans
+  la fenêtre « Localisation GPS » pour le changer ensuite. `sauvegarde.suggest_parent`,
+  `service.suggest_backup_parent`.
+
+### Ajouté après le second essai de l'auteur (paquet d'essai `5.0.0~v5etape3.2`)
+- **Mémoire de la carte** : la vue (centre et zoom) est retenue d'une ouverture à l'autre
+  (réglage `gps_map_view`). Une photo sans coordonnées ni voisine géolocalisée ouvre la carte sur
+  la dernière vue ; une photo géolocalisée garde le zoom de la dernière vue s'il est plus fort.
+- **Dernière position enregistrée** retenue (réglage `gps_last`) : bouton « Reprendre la dernière
+  position », avec ses coordonnées et le nom de la photo, pour géolocaliser à la suite les photos
+  d'un même lieu.
+- **Trois étapes affichées et confirmées** dans la colonne de gauche :
+  - ① *Choisir la nouvelle position* : « ✓ Position choisie : … » en vert dès qu'un clic sur la
+    carte ou une saisie est lisible ; sinon le problème, en rouge ;
+  - ② *Valider la position* : bouton « Valider cette position » (l'ancienne prévisualisation), qui
+    affiche « ✓ Position validée » et les champs qui seront modifiés ;
+  - ③ *Enregistrer dans le fichier* : le bouton « Enregistrer dans l'original… » est ici, avec
+    « Prêt » ou ce qui manque. Toute modification annule la validation, et le dit.
+- Après un enregistrement ou une restauration, la fenêtre rouverte affiche en tête la
+  **confirmation** (« ✓ Coordonnées enregistrées dans le fichier et vérifiées le … »), et la
+  position actuelle relue dans le fichier.
+
+### Ajouté après le troisième essai de l'auteur (paquet d'essai `5.0.0~v5etape3.3`)
+- **Bouton « Localisation GPS… » dans la visionneuse** : dans le panneau d'informations (touche I),
+  au-dessus de « Toutes les informations EXIF… », pour les photos du mode dossier (vidéos exclues).
+- **Dernière position proposée par défaut** : une photo sans coordonnées ouvre la fenêtre avec la
+  dernière position enregistrée déjà choisie (« ✓ Position choisie ») et la carte centrée dessus ;
+  il reste à la valider (②) et à l'enregistrer (③). Sans dernière position, la carte s'ouvre
+  comme avant (photo voisine, puis dernière vue).
+- **Localisation GPS de la sélection** : bouton **« GPS »** dans la barre de sélection multiple
+  (mode dossier seulement ; Ctrl+clic, Maj+clic, sélection de la page ou de la vue). Une fenêtre
+  « Localisation GPS de la sélection » applique la même position à toutes les photos, au plus 500 :
+  - chaque fichier est inspecté (lecture seule) et la liste dit lequel est prêt, déjà géolocalisé ou
+    refusé, et pourquoi ;
+  - la dernière position enregistrée est proposée par défaut ; mêmes trois temps confirmés à
+    l'écran ; l'option « Ne pas modifier les photos qui ont déjà des coordonnées GPS » est cochée ;
+  - « Enregistrer dans N originaux… » : une confirmation, puis chaque photo, une par une, suit le
+    chemin d'une photo seule (sauvegarde vérifiée, écriture, vérification complète, date
+    conservée) ; un échec ne touche que son fichier ; « Arrêter » arrête après la photo en cours ;
+  - l'état de chaque photo s'affiche (« ✓ Écrite et vérifiée » ou le motif), puis un bilan. La
+    restauration reste photo par photo.
+- Après une écriture ou une restauration, la visionneuse relit le fichier et les vignettes montrent
+  leur pastille GPS sans attendre.
+
+### Ajouté après le quatrième essai de l'auteur (paquet d'essai `5.0.0~v5etape3.4`)
+- **Raccourcis clavier affichés sur les pages** :
+  - grille (bibliothèque et dossier) : sous la légende des vignettes, une ligne « Au clavier » —
+    Ctrl+clic, Maj+clic, Ctrl+A, Échap, Espace, F T N I M B, Page préc. / suiv. — et un lien
+    « Tous les raccourcis… » ; la légende s'appelle désormais « Légende des vignettes et raccourcis
+    clavier » (Affichage, Réglages) ;
+  - visionneuse : ligne de raccourcis sous la photo ;
+  - carte : zoom à la molette, au double-clic ou aux touches + / −, Échap ;
+  - catalogue : Alt+↑ / Alt+↓, Suppr ; note : Ctrl+Entrée, Échap ; diaporama : F ajouté ;
+  - *Aide › Raccourcis clavier* complété : sélection, pages, historique, nuages, zoom de la
+    visionneuse, carte, diaporama, catalogue, note.
+- **« Tout désélectionner (Échap) »** : bouton avec son texte dans la barre de sélection (la croix
+  seule passait inaperçue) ; « Désélectionner » quand la fenêtre est étroite.
+- **Carte : itinéraire, vidéo et carnet visibles d'emblée** : sans « Itinéraire » coché, une rangée
+  propose « Afficher l'itinéraire », « ▶ Lecture », « Parcours… », « Créer la vidéo… » et « Créer le
+  carnet… » ; un clic coche l'itinéraire puis lance l'action. Utile surtout en mode dossier, où la
+  carte s'ouvre sans itinéraire.
+
 ## [Non publié] — 2026-12-28 — bilan de la série 4.1 et suite de tests complète
 
 Aucun changement du programme : documentation, tests et vérification seulement, sans nouvelle

@@ -368,6 +368,21 @@ class MetadataIndex:
             rows)
         con.commit()
 
+    def refresh_one(self, key: str, photo_id: Optional[int], path: str) -> dict:
+        """V5 : relit une photo que le mode WRITE vient de modifier ou de restaurer, même si sa
+        signature (taille:mtime) n'a pas changé : la date est conservée, la taille parfois aussi
+        (constat C5). Empreintes et lieu nommé sont effacés (recalculés à la demande)."""
+        data = extract(path)
+        con = self.connect()
+        try:
+            self._write(con, [self._row(data, key, photo_id)])
+            con.execute("UPDATE photo_meta SET sha256 = NULL, phash = NULL, hash_sig = NULL WHERE key = ?", (key,))
+            con.execute("DELETE FROM photo_place WHERE key = ?", (key,))
+            con.commit()
+        finally:
+            con.close()
+        return data
+
     def set_hashes(self, rows: list[tuple[str, str, Optional[str], Optional[str]]]) -> None:
         """rows : (clé, signature, sha256, phash)."""
         con = self.connect()

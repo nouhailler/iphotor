@@ -54,6 +54,7 @@ import threading
 import time
 import traceback
 import unicodedata
+import weakref
 from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
 
@@ -1270,6 +1271,8 @@ class Settings:
         self.video_dir: str = ""             # 4.1 : dernier dossier d'enregistrement d'une vidéo
         self.route_dir: str = ""             # 4.1.1 : dernier dossier d'enregistrement d'un parcours (GPX, KML, KMZ)
         self.write_backup_dirs: list[str] = []  # V5 : dossiers de sauvegarde du mode WRITE (un par disque)
+        self.gps_map_view: list = []         # V5 : dernière vue de la carte « Localisation GPS » [lat, lon, zoom]
+        self.gps_last: dict = {}             # V5 : dernière position enregistrée {lat, lon, alt, name}
         self.load()
 
     def load(self) -> None:
@@ -1321,6 +1324,17 @@ class Settings:
             self.video_dir = str(data.get("video_dir", "") or "")
             self.route_dir = str(data.get("route_dir", "") or "")
             self.write_backup_dirs = [_as_str(p) for p in data.get("write_backup_dirs", []) or [] if p]
+            self.gps_map_view, self.gps_last = [], {}
+            mv = data.get("gps_map_view")
+            if isinstance(mv, list) and len(mv) == 3 and all(_as_float(v) is not None for v in mv):
+                la, lo, z = (_as_float(v) for v in mv)
+                if -90 <= la <= 90 and -180 <= lo <= 180:
+                    self.gps_map_view = [la, lo, int(z)]
+            gl = data.get("gps_last")
+            gla, glo = (_as_float(gl.get("lat")), _as_float(gl.get("lon"))) if isinstance(gl, dict) else (None, None)
+            if gla is not None and glo is not None and -90 <= gla <= 90 and -180 <= glo <= 180:
+                self.gps_last = {"lat": _as_float(gl["lat"]), "lon": _as_float(gl["lon"]),
+                                 "alt": _as_float(gl.get("alt")), "name": _as_str(gl.get("name", ""))}
             self.visual_model = data.get("visual_model", "signature") \
                 if data.get("visual_model") in ("signature", "dinov2") else "signature"
             # V4 : taille de chaque fenêtre secondaire (pixels logiques), retrouvée à la réouverture
@@ -1359,6 +1373,7 @@ class Settings:
                            "visual_enabled": self.visual_enabled, "visual_model": self.visual_model,
                            "video_opts": self.video_opts, "video_dir": self.video_dir, "route_dir": self.route_dir,
                            "write_backup_dirs": self.write_backup_dirs,
+                           "gps_map_view": self.gps_map_view, "gps_last": self.gps_last,
                            "window_sizes": {k: list(v) for k, v in getattr(self, "window_sizes", {}).items()}},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
@@ -3951,6 +3966,7 @@ class Theme:
             "Status.TLabel": ("footer", "muted", "small"), "StatusIcon.TLabel": ("footer", "muted", "small"),
             "Footer.TLabel": ("footer", "muted", "small"), "Field.TLabel": ("field", "muted", "base"),
             "Error.TLabel": ("panel", "missing", "base"), "Strong.TLabel": ("panel", "text", "bold"),
+            "Success.TLabel": ("panel", "success", "base"),           # V5 : étape validée
             "Chip.TLabel": ("accent_soft", "accent_soft_text", "small"),
             "FavChip.TLabel": ("panel", "favorite", "bold"),
             # V3 : indicateur de source (barre supérieure) et barre d'état
@@ -4592,8 +4608,16 @@ class PhotoViewer:
         ("rotate", "Rotation", "refresh", "Tourner l'affichage d'un quart de tour (R) — le fichier n'est pas modifié"),
     )
 
+    _instances: "weakref.WeakSet" = None      # V5 : visionneuses ouvertes (relecture après écriture GPS)
+    KEYS_HINT = ("Clavier : ← → photo précédente / suivante · Début / Fin · I informations · F favori · T tags · "
+                 "N note · M carte · R rotation · + − 0 1 zoom · F11 plein écran · Ctrl+C copier l'image · "
+                 "Échap fermer")
+
     def __init__(self, app: "MainWindow"):
         self.app = app
+        if PhotoViewer._instances is None:
+            PhotoViewer._instances = weakref.WeakSet()
+        PhotoViewer._instances.add(self)
         icons = app.icons
         self.win = tk.Toplevel(app.root)
         self.win.title("Visualisation — iphotor")
@@ -4646,6 +4670,10 @@ class PhotoViewer:
         self.info_loc.pack(anchor="w", pady=(2, 0))
         self.info_note = ttk.Label(info, text="", style="Viewer.TLabel", justify="left", wraplength=px(900),
                                    image=ic("file", 14, V["accent"]), compound="left")
+        # 3.4 (V5) : raccourcis de la visionneuse, affichés sous la photo
+        self.info_keys = ttk.Label(info, text=self.KEYS_HINT, style="ViewerSmall.TLabel", justify="left",
+                                   wraplength=px(1300))
+        self.info_keys.pack(side="bottom", anchor="w", pady=(SPACE_XS, 0))
         # Photo introuvable : où elle se trouvait (texte sélectionnable par Chemin › copier)
         self.info_where = ttk.Label(info, text="", style="ViewerWarn.TLabel", justify="left", wraplength=px(1100),
                                     image=ic("warning", 14, V["warning"]), compound="left")
@@ -4663,6 +4691,11 @@ class PhotoViewer:
         Tooltip(b, "Masquer le panneau (I)")
         pf = ttk.Frame(self.panel, style="VPanel.TFrame", padding=(SPACE_L, SPACE_S, SPACE_L, SPACE_L))
         pf.pack(side="bottom", fill="x")
+        # V5 : localisation GPS de la photo affichée (JPEG du mode dossier), au-dessus des informations EXIF
+        self.btn_panel_gps = ttk.Button(pf, text="Localisation GPS…", style="VPanel.TButton",
+                                        image=ic("shield", 16), compound="left", command=self._gps)
+        Tooltip(self.btn_panel_gps, "Ajoute ou modifie les coordonnées GPS de ce fichier, avec une sauvegarde "
+                                    "vérifiée de l'original ; la dernière position enregistrée est proposée.")
         self.btn_all_exif = ttk.Button(pf, text="Toutes les informations EXIF…", style="VPanel.TButton",
                                        image=ic("info", 16), compound="left",
                                        command=lambda: self.photo is not None and self.app.show_exif(self.photo, self.win))
@@ -4887,10 +4920,45 @@ class PhotoViewer:
                     ("Ouverture", "Ouverture"), ("Temps de pose", "Vitesse"), ("Sensibilité", "ISO"),
                     ("Dimensions", "Dimensions"), ("Format", "Format"))
 
+    def _gps_possible(self) -> bool:
+        p = self.photo
+        return (p is not None and not p.is_video and p.source == "folder" and p.ref is None
+                and self.app.mode == MODE_FOLDER)
+
+    def _gps(self) -> None:
+        """V5 : fenêtre « Localisation GPS » de la photo affichée."""
+        if not self._gps_possible():
+            return
+        path = self.app.source_file(self.photo, original=True)
+        if not path:
+            messagebox.showwarning("Localisation GPS", "Le fichier de cette photo est introuvable sur le disque.",
+                                   parent=self.win)
+            return
+        self.app.gps_location(self.photo, path, self.win)
+
+    def _update_gps_button(self) -> None:
+        b = self.btn_panel_gps
+        if self._gps_possible():
+            if not b.winfo_ismapped():
+                b.pack(side="top", fill="x", pady=(0, SPACE_S), before=self.btn_all_exif)
+        elif b.winfo_ismapped():
+            b.pack_forget()
+
+    def forget_file(self, path: str) -> None:
+        """V5 : le fichier a été réécrit (coordonnées GPS) : informations relues au prochain affichage."""
+        self._exif_cache.pop(path, None)
+        try:
+            alive = self.win.winfo_exists()
+        except tk.TclError:
+            alive = False
+        if alive and self.photo is not None and self.photo.image_path == path:
+            self._fill_panel()
+
     def _fill_panel(self) -> None:
         """Champs du panneau : ceux réellement lus (index, puis EXIF du fichier en arrière-plan)."""
         if not self.panel_visible:
             return
+        self._update_gps_button()
         p = self.photo
         if p is None:
             self._panel_rows([], "Photo introuvable dans l'index." if self.ids else "")
@@ -5825,11 +5893,10 @@ class ExifDialog:
         st.foot_action("Fermer", st.close, primary=True)
         st.foot_action("Copier le texte", self.copy_text, icon="copy")
         if not photo.is_video:
-            # V5 : inspection (le fichier peut-il être modifié ? pourquoi ?), sauvegarde et restauration
+            # V5 : inspection (le fichier peut-il être modifié ? pourquoi ?), écriture GPS et restauration
             st.foot_action("Localisation GPS…", lambda: app.gps_location(photo, path, self.win), icon="shield",
-                           tip="Vérifie si les coordonnées GPS de ce fichier pourront être modifiées ; "
-                               "sauvegarde et restauration de l'original (étape 2 de la V5 : "
-                               "les coordonnées ne sont pas encore modifiables).")
+                           tip="Modifie les coordonnées GPS de ce fichier (JPEG du mode dossier), après "
+                               "prévisualisation, confirmation et sauvegarde vérifiée ; restaure l'original.")
         if data.get("gps"):
             st.foot_action("OpenStreetMap…", self.open_map, icon="external")
             st.foot_action("Photos proches sur la carte", lambda: app.map_around(photo, self.win), icon="pin")
@@ -5926,21 +5993,391 @@ class ExifDialog:
             messagebox.showerror("Carte", f"Impossible d'ouvrir le navigateur :\n{exc}", parent=self.win)
 
 
-class GpsLocationDialog:
-    """V5 : fenêtre « Localisation GPS » d'une photo. Étape 1 : résultat de l'inspection (le fichier
-    pourra-t-il être modifié ? sinon pourquoi). Étape 2 : sauvegarde vérifiée et restauration de
-    l'original, sans changement des coordonnées (la modification arrive à l'étape 3)."""
+class PinMap:
+    """V5 : petite carte OpenStreetMap (tuiles en cache) avec deux marqueurs : la position actuelle
+    de la photo (gris) et la nouvelle (couleur d'accent), plus, en petit, les autres photos du même
+    dossier déjà géolocalisées (repères). Un clic place la nouvelle position ; on peut aussi faire
+    glisser son marqueur ; glisser ailleurs déplace la carte ; zoom : molette, double-clic, boutons
+    + et − de la carte ou touches + et −."""
 
-    def __init__(self, app: "MainWindow", parent, photo: Photo, path: str, ticket, reason: str, version: str):
+    def __init__(self, app: "MainWindow", parent, on_pick: Callable[[float, float], None]):
+        self.app, self.on_pick = app, on_pick
+        self.k = min(2.0, max(1.0, UI_SCALE))
+        self.ts = int(round(tilelib.TILE_SIZE * self.k))
+        self.z, self.cx, self.cy = 5, 0.0, 0.0
+        self.old: Optional[tuple] = None
+        self.new: Optional[tuple] = None
+        self.others: list[tuple[float, float]] = []
+        self.tiles_on = bool(getattr(app.settings, "map_tiles", True))
+        self.store = tilelib.TileStore(os.path.join(CACHE_DIR, "tuiles"),
+                                       f"iphotor/{APP_VERSION} (+https://github.com/nouhailler/iphotor)") \
+            if self.tiles_on else None
+        self._imgs: dict = {}
+        self._press = None
+        self._drag_marker = False
+        self._moved = False
+        self._job = None
+        self.canvas = c = tk.Canvas(parent, bg=COLORS["well"], highlightthickness=1,
+                                    highlightbackground=COLORS["card_border"], cursor="crosshair")
+        c.bind("<Configure>", lambda e: self.redraw())
+        c.bind("<ButtonPress-1>", self._on_press)
+        c.bind("<B1-Motion>", self._on_motion)
+        c.bind("<ButtonRelease-1>", self._on_release)
+        c.bind("<Button-4>", lambda e: self.zoom_at(1, e.x, e.y))
+        c.bind("<Button-5>", lambda e: self.zoom_at(-1, e.x, e.y))
+        c.bind("<MouseWheel>", lambda e: self.zoom_at(1 if e.delta > 0 else -1, e.x, e.y))
+        c.bind("<Double-Button-1>", lambda e: self.zoom_at(2, e.x, e.y))
+        for seq, d in (("<KeyPress-plus>", 1), ("<KeyPress-KP_Add>", 1), ("<KeyPress-equal>", 1),
+                       ("<KeyPress-minus>", -1), ("<KeyPress-KP_Subtract>", -1)):
+            c.bind(seq, lambda e, d=d: self.zoom_at(d))
+        c.bind("<Destroy>", self._on_destroy, add="+")
+        # boutons de zoom posés sur la carte (hors du canevas : un clic dessus ne place pas de point)
+        bar = ttk.Frame(c, style="Panel.TFrame")
+        ttk.Button(bar, text="+", width=3, command=lambda: self.zoom_at(1)).pack(fill="x")
+        ttk.Button(bar, text="−", width=3, command=lambda: self.zoom_at(-1)).pack(fill="x", pady=(2, 0))
+        bar.place(x=px(8), y=px(30))
+        self.zoom_label = ttk.Label(bar, text="", style="Small.TLabel", anchor="center")
+        self.zoom_label.pack(fill="x", pady=(2, 0))
+        self._center(46.6, 2.4, 5)
+        c.after(150, self._poll)
+
+    # -- géométrie ----------------------------------------------------------------------------
+    def _center(self, lat: float, lon: float, z: int) -> None:
+        self.z = max(tilelib.MIN_ZOOM, min(tilelib.MAX_ZOOM, int(z)))
+        x, y = tilelib.to_world(lat, lon, self.z)
+        self.cx, self.cy = x * self.k, y * self.k
+
+    def _screen(self, lat: float, lon: float) -> tuple[float, float]:
+        x, y = tilelib.to_world(lat, lon, self.z)
+        c = self.canvas
+        return x * self.k - self.cx + c.winfo_width() / 2, y * self.k - self.cy + c.winfo_height() / 2
+
+    def _latlon(self, x: float, y: float) -> tuple[float, float]:
+        c = self.canvas
+        wx = (x - c.winfo_width() / 2 + self.cx) / self.k
+        wy = (y - c.winfo_height() / 2 + self.cy) / self.k
+        lat, lon = tilelib.from_world(wx, wy, self.z)
+        lon = (lon + 180.0) % 360.0 - 180.0
+        return max(-85.0, min(85.0, lat)), lon
+
+    def set_points(self, old: Optional[tuple], new: Optional[tuple], recenter: bool = False) -> None:
+        self.old, self.new = old, new
+        if recenter:
+            target = new or old
+            if target:
+                self._center(target[0], target[1], max(self.z, 13))
+        self.redraw()
+
+    def set_others(self, points: list[tuple[float, float]]) -> None:
+        self.others = list(points)
+        self.redraw()
+
+    def center_on(self, lat: float, lon: float, z: int) -> None:
+        self._center(lat, lon, z)
+        self.redraw()
+
+    def fit(self, points: list[tuple[float, float]], max_zoom: int = 15) -> None:
+        """Cadre la carte sur ces points (un seul : zoom ``max_zoom``)."""
+        if not points:
+            return
+        lats, lons = [p[0] for p in points], [p[1] for p in points]
+        c = self.canvas
+        w = max(200, c.winfo_width() or int(c.cget("width")))
+        h = max(160, c.winfo_height() or int(c.cget("height")))
+        z = tilelib.fit_zoom(min(lats), max(lats), min(lons), max(lons), int(w / self.k), int(h / self.k))
+        self._center((min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2, min(max_zoom, max(3, z - 1)))
+        self.redraw()
+
+    def zoom_at(self, d: int, x: Optional[float] = None, y: Optional[float] = None) -> None:
+        nz = max(tilelib.MIN_ZOOM, min(tilelib.MAX_ZOOM, self.z + d))
+        if nz == self.z:
+            return
+        c = self.canvas
+        w, h = c.winfo_width(), c.winfo_height()
+        if x is None or y is None:
+            x, y = w / 2, h / 2
+        wx, wy = x - w / 2 + self.cx, y - h / 2 + self.cy
+        f = 2 ** (nz - self.z)
+        self.cx, self.cy = wx * f - (x - w / 2), wy * f - (y - h / 2)
+        self.z = nz
+        if self.store is not None:
+            self.store.forget_pending()
+        self.redraw()
+
+    # -- souris -------------------------------------------------------------------------------
+    def _on_press(self, e) -> None:
+        self.canvas.focus_set()          # touches + et − de la carte
+        self._press = (e.x, e.y, self.cx, self.cy)
+        self._moved = False
+        self._drag_marker = False
+        if self.new is not None:
+            sx, sy = self._screen(*self.new)
+            self._drag_marker = (e.x - sx) ** 2 + (e.y - sy) ** 2 <= px(12) ** 2
+        if self._drag_marker:
+            self.canvas.configure(cursor="fleur")
+
+    def _on_motion(self, e) -> None:
+        if self._press is None:
+            return
+        x0, y0, cx0, cy0 = self._press
+        if abs(e.x - x0) + abs(e.y - y0) > 3:
+            self._moved = True
+        if not self._moved:
+            return
+        if self._drag_marker:
+            self.new = self._latlon(e.x, e.y)
+            self.on_pick(*self.new)
+        else:
+            self.cx, self.cy = cx0 - (e.x - x0), cy0 - (e.y - y0)
+        self.redraw()
+
+    def _on_release(self, e) -> None:
+        if self._press is not None and not self._moved:
+            self.new = self._latlon(e.x, e.y)
+            self.on_pick(*self.new)
+            self.redraw()
+        self._press = None
+        self.canvas.configure(cursor="crosshair")
+
+    # -- dessin -------------------------------------------------------------------------------
+    def _tile(self, z: int, x: int, y: int):
+        key = (z, x, y)
+        img = self._imgs.get(key)
+        if img is not None or self.store is None:
+            return img
+        path = self.store.cached(z, x, y)
+        if not path:
+            self.store.request(z, x, y)
+            return None
+        try:
+            with Image.open(path) as im:
+                pil = im.convert("RGB")
+            if self.ts != tilelib.TILE_SIZE:
+                pil = pil.resize((self.ts, self.ts), Image.LANCZOS)
+            img = ImageTk.PhotoImage(pil, master=self.canvas)
+        except Exception:
+            return None
+        if len(self._imgs) > 200:
+            for old in list(self._imgs)[:80]:
+                del self._imgs[old]
+        self._imgs[key] = img
+        return img
+
+    def _marker(self, lat: float, lon: float, color: str, r: int) -> None:
+        c = self.canvas
+        x, y = self._screen(lat, lon)
+        c.create_line(x, y, x, y - r * 2.2, fill=color, width=max(2, px(2)))
+        c.create_oval(x - r, y - r * 3.2, x + r, y - r * 1.2, fill=color, outline="white", width=max(1, px(1)))
+        c.create_oval(x - px(3), y - px(3), x + px(3), y + px(3), fill=color, outline="white")
+
+    def redraw(self) -> None:
+        c = self.canvas
+        try:
+            w, h = c.winfo_width(), c.winfo_height()
+        except tk.TclError:
+            return
+        if w < 20:
+            return
+        c.delete("all")
+        ts, z = self.ts, self.z
+        n = 2 ** z
+        left, top = self.cx - w / 2, self.cy - h / 2
+        if self.store is not None:
+            for ty in range(max(0, int(top // ts)), min(n - 1, int((top + h) // ts)) + 1):
+                for tx in range(int(left // ts), int((left + w) // ts) + 1):
+                    sx, sy = tx * ts - left, ty * ts - top
+                    img = self._tile(z, tx % n, ty)
+                    if img is not None:
+                        c.create_image(sx, sy, image=img, anchor="nw")
+                    else:
+                        c.create_rectangle(sx, sy, sx + ts, sy + ts, fill=COLORS["well"], outline=COLORS["card_border"])
+        r = px(4)
+        for lat, lon in self.others:
+            x, y = self._screen(lat, lon)
+            if -r <= x <= w + r and -r <= y <= h + r:
+                c.create_oval(x - r, y - r, x + r, y + r, fill=COLORS["panel"], outline=COLORS["accent"],
+                              width=max(2, px(2)))
+        if self.old is not None:
+            self._marker(self.old[0], self.old[1], COLORS["muted"], px(6))
+        if self.new is not None:
+            self._marker(self.new[0], self.new[1], COLORS["accent"], px(7))
+        font = self.app.font_small
+        if self.store is not None:
+            text = tilelib.ATTRIBUTION
+            tw = font.measure(text) + px(12)
+            th = font.metrics("linespace") + px(4)
+            c.create_rectangle(w - tw, h - th, w, h, fill=COLORS["map_card"], outline="")
+            c.create_text(w - px(6), h - px(2), text=text, anchor="se", fill=COLORS["map_attrib_text"], font=font)
+            if not self.store.online:
+                c.create_text(px(8), px(8), anchor="nw", fill=COLORS["missing"], font=font,
+                              text="Fond de carte indisponible : seules les zones déjà vues s'affichent.")
+        else:
+            c.create_text(px(8), px(8), anchor="nw", fill=COLORS["muted"], font=font,
+                          text="Fond de carte désactivé (Réglages) : cliquez pour placer le point.")
+        try:
+            self.zoom_label.configure(text=f"z {z}")
+        except tk.TclError:
+            pass
+
+    def _poll(self) -> None:
+        try:
+            if not self.canvas.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        got = False
+        if self.store is not None:
+            try:
+                while True:
+                    self.store.done.get_nowait()
+                    got = True
+            except queue.Empty:
+                pass
+        if got:
+            self.redraw()
+        self._job = self.canvas.after(150, self._poll)
+
+    def _on_destroy(self, e) -> None:
+        if e.widget is self.canvas and self.store is not None:
+            self.store.close()
+
+
+class BackupRootDialog(_Dialog):
+    """V5 : choix (ou création) du dossier de sauvegarde du disque d'une photo.
+
+    iphotor propose de créer « Sauvegardes iphotor » à un emplacement qui convient (racine du disque
+    externe, dossier personnel ou dossier qui contient le dossier ouvert) ; on peut changer
+    d'emplacement, ou reprendre un dossier existant (vide, ou déjà un dossier de sauvegarde).
+    ``result`` : chemin réel du dossier prêt (marqueur posé), ou None."""
+
+    def __init__(self, app: "MainWindow", parent, svc, ticket, current: str = ""):
+        mount = writesave.mount_point(ticket.path)
+        super().__init__(app, parent, "Dossier de sauvegarde — iphotor", "Dossier de sauvegarde",
+                         f"Disque de la photo : {safe_text(mount)}", icon="folder")
+        self.svc, self.ticket = svc, ticket
+        self.result: Optional[str] = None
+        b = self.body
+        ttk.Label(b, text="Avant toute modification, iphotor copie la photo dans un dossier de sauvegarde, sur le "
+                  "même disque qu'elle. Ce dossier sert pour toutes les photos de ce disque ; il doit rester hors "
+                  "du dossier ouvert et ne sert qu'aux sauvegardes. iphotor n'en supprime aucune.",
+                  style="Panel.TLabel", wraplength=px(560), justify="left").pack(anchor="w", fill="x")
+        if current:
+            ttk.Label(b, text=f"Dossier actuel : {safe_text(current)}", style="Muted.TLabel",
+                      wraplength=px(560), justify="left").pack(anchor="w", pady=(SPACE_S, 0))
+        ttk.Label(b, text=f"CRÉER « {writesave.DEDICATED_NAME} » DANS", style="Section.TLabel").pack(
+            anchor="w", pady=(SPACE_L, 2))
+        row = ttk.Frame(b, style="Panel.TFrame")
+        row.pack(fill="x")
+        suggested = ""
+        try:
+            suggested = svc.suggest_backup_parent(ticket.id) or ""
+        except WriteRefused:
+            pass
+        self.parent_var = tk.StringVar(value=suggested)
+        ttk.Entry(row, textvariable=self.parent_var, width=56).pack(side="left", fill="x", expand=True)
+        ttk.Button(row, text="Parcourir…", image=app.icons.get("folder_open", 16), compound="left",
+                   command=self.browse).pack(side="left", padx=(SPACE_S, 0))
+        self.check_label = ttk.Label(b, text="", style="Panel.TLabel", wraplength=px(560), justify="left")
+        self.check_label.pack(anchor="w", fill="x", pady=(SPACE_S, 0))
+        ttk.Button(b, text="Utiliser plutôt un dossier existant…", command=self.use_existing).pack(
+            anchor="w", pady=(SPACE_L, 0))
+        ttk.Label(b, text="Un dossier existant doit être vide, ou être déjà un dossier de sauvegarde d'iphotor.",
+                  style="Small.TLabel").pack(anchor="w", pady=(2, 0))
+        self.ok_btn, _ = self.buttons("Créer ce dossier", self.ok)
+        self.parent_var.trace_add("write", lambda *_a: self._check())
+        self.win.bind("<Escape>", lambda e: self.win.destroy())
+        self._check()
+        self._grab()
+        self.win.wait_window()
+
+    def _target(self) -> str:
+        d = os.path.expanduser(self.parent_var.get().strip())
+        return os.path.join(d, writesave.DEDICATED_NAME) if d else ""
+
+    def _check(self) -> None:
+        d = os.path.expanduser(self.parent_var.get().strip())
+        if not d:
+            self.check_label.configure(text="Choisissez où créer le dossier.", style="Muted.TLabel")
+            self.ok_btn.state(["disabled"])
+            return
+        try:
+            self.svc.check_backup_root(self.ticket.id, d, dedicated=False)
+        except WriteRefused as exc:
+            self.check_label.configure(text=exc.message, style="Error.TLabel")
+            self.ok_btn.state(["disabled"])
+            return
+        target = self._target()
+        if os.path.isdir(target) and writesave.is_backup_root(target):
+            text, btn = f"Le dossier de sauvegarde existe déjà ; iphotor le reprendra :\n{target}", "Utiliser ce dossier"
+        else:
+            text, btn = f"iphotor créera :\n{target}", "Créer ce dossier"
+        self.check_label.configure(text=text, style="Panel.TLabel")
+        self.ok_btn.configure(text=btn)
+        self.ok_btn.state(["!disabled"])
+
+    def browse(self) -> None:
+        start = os.path.expanduser(self.parent_var.get().strip())
+        if not os.path.isdir(start):
+            start = writesave.mount_point(self.ticket.path)
+        d = filedialog.askdirectory(parent=self.win, initialdir=start, mustexist=True,
+                                    title=f"Où créer « {writesave.DEDICATED_NAME} » ?")
+        if d:
+            self.parent_var.set(d)
+
+    def use_existing(self) -> None:
+        d = filedialog.askdirectory(parent=self.win, title="Dossier de sauvegarde existant",
+                                    initialdir=writesave.mount_point(self.ticket.path), mustexist=True)
+        if not d:
+            return
+        try:
+            self.result = self.svc.adopt_backup_root(self.ticket.id, d)
+        except WriteRefused as exc:
+            msg = exc.message
+            if exc.code == "SAUVEGARDE_NON_DEDIE":
+                msg += f"\n\nVous pouvez plutôt y créer « {writesave.DEDICATED_NAME} » : indiquez ce dossier " \
+                       "dans le champ, puis « Créer ce dossier »."
+                self.parent_var.set(d)
+            messagebox.showerror("Dossier de sauvegarde", msg, parent=self.win)
+            return
+        self.win.destroy()
+
+    def ok(self) -> None:
+        d = os.path.expanduser(self.parent_var.get().strip())
+        try:
+            self.result = self.svc.adopt_backup_root(self.ticket.id, d, create_subfolder=True)
+        except WriteRefused as exc:
+            messagebox.showerror("Dossier de sauvegarde", exc.message, parent=self.win)
+            self._check()
+            return
+        self.win.destroy()
+
+
+class GpsLocationDialog:
+    """V5 : fenêtre « Localisation GPS » d'une photo du mode dossier.
+
+    Étape 1 : inspection (le fichier pourra-t-il être modifié ? sinon pourquoi). Étape 2 :
+    restauration de l'original depuis sa sauvegarde. Étape 3 : trois temps affichés et confirmés à
+    l'écran — ① choisir la position (carte, champs, ou dernière position enregistrée), ② la valider
+    (**prévisualisation obligatoire**), ③ « Enregistrer dans l'original… » : confirmation,
+    sauvegarde vérifiée, écriture vérifiée (service ``write_gps_metadata``). La vue de la carte et la
+    dernière position enregistrée sont retenues d'une ouverture à l'autre (réglages)."""
+
+    PAIR = re.compile(r"^\s*(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$|^\s*(-?\d{1,3}(?:[.,]\d+)?)\s*;\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$")
+
+    def __init__(self, app: "MainWindow", parent, photo: Photo, path: str, ticket, reason: str, version: str,
+                 others: Optional[list] = None, note: str = ""):
         self.app, self.photo, self.path, self.ticket, self.parent = app, photo, path, ticket, parent
+        self.others = list(others or [])
         self.svc = app._write_service()
+        self.preview = None
         name = safe_text(photo.filename or photo.label)
         ok = ticket is not None
         self.sw = st = StudioWindow(app, "gps", f"Localisation GPS — {name}", "Localisation GPS", "shield",
-                                    (660, 460), (460, 320), subtitle=safe_text(path), parent=parent)
+                                    (960, 660) if ok else (620, 380), (760, 560) if ok else (440, 300),
+                                    subtitle=safe_text(path), parent=parent)
         self.win = st.win
-        st.footer("Étape 2 de la V5 : sauvegarde et restauration de l'original, sans changer les coordonnées. "
-                  "La modification des coordonnées arrive à l'étape 3." if ok else
+        st.footer("① Choisissez la position, ② validez-la, ③ enregistrez : une sauvegarde vérifiée est faite "
+                  "avant toute modification." if ok else
                   "Ce fichier ne peut pas être modifié par iphotor ; rien n'y a été écrit.")
         body = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L))
         body.pack(fill="both", expand=True)
@@ -5948,135 +6385,421 @@ class GpsLocationDialog:
         head.pack(fill="x")
         ttk.Label(head, image=app.icons.get("check" if ok else "lock", 20, "accent" if ok else "missing"),
                   style="Panel.TLabel").pack(side="left", padx=(0, SPACE_S))
-        ttk.Label(head, text=("Ce fichier pourra être modifié" if ok else "Ce fichier reste en lecture seule"),
+        ttk.Label(head, text=("Ce fichier peut être modifié" if ok else "Ce fichier reste en lecture seule"),
                   style="Panel.TLabel", font=app.font_bold).pack(side="left")
+        if note:
+            ttk.Label(body, text="✓ " + note, style="Success.TLabel", wraplength=px(900), justify="left").pack(
+                anchor="w", pady=(SPACE_S, 0))
         self.backups: list[dict] = []
-        if ok:
-            lat, lon, alt = ticket.current
-            if lat is not None and lon is not None:
-                cur = f"{lat:.6f}, {lon:.6f}   ({writegps.format_dms(lat, True)}, {writegps.format_dms(lon, False)})"
-                if alt is not None:
-                    cur += f" ; altitude {alt:.1f} m".replace(".", ",")
-            else:
-                cur = "aucune coordonnée GPS"
-            root = self.svc.backup_root_for(ticket.path, app.settings.write_backup_dirs)
-            self.backups = [b for b in self.svc.backups_of(ticket.path)]
-            avail = [b for b in self.backups if b["available"]]
-            if avail:
-                last = time.strftime("%d/%m/%Y à %H:%M", time.localtime(avail[0]["created"] or 0))
-                saved = f"{len(avail)} disponible{'s' if len(avail) > 1 else ''} ; la dernière du {last}"
-            else:
-                saved = "aucune"
-            if len(self.backups) > len(avail):
-                n = len(self.backups) - len(avail)
-                saved += f" ; {n} introuvable{'s' if n > 1 else ''} (disque débranché ou dossier déplacé)"
-            rows = [("Coordonnées actuelles", cur),
-                    ("Format", f"{ticket.file_type} (contenu vérifié par Pillow et ExifTool)"),
-                    ("Fichier", f"{format_size(ticket.state.size)} ; SHA-256 {ticket.state.sha256[:16]}…"),
-                    ("ExifTool", version),
-                    ("Champs modifiables", "latitude, longitude et leurs références ; altitude sur demande"
-                     + ("" if ticket.has_gps_block else " ; GPSVersionID sera ajouté (photo sans bloc GPS)")),
-                    ("Dossier de sauvegarde", safe_text(root) if root else
-                     "pas encore choisi pour ce disque : il sera demandé à la première sauvegarde"),
-                    ("Sauvegardes de ce fichier", saved)]
-            st.foot_action("Créer une sauvegarde", self.create_backup, icon="copy", primary=True,
-                           tip="Copie complète de la photo dans le dossier de sauvegarde de ce disque, "
-                               "vérifiée par son empreinte SHA-256. La photo n'est pas modifiée.")
-            rb = st.foot_action("Restaurer…", self.restore, icon="refresh",
-                                tip="Remplace le fichier par sa dernière sauvegarde disponible, après confirmation.")
-            if not avail:
-                rb.state(["disabled"])
-        else:
+        self.root_label = None
+        if not ok:
             rows = [("Raison", reason or "inconnue")]
             if version:
                 rows.append(("ExifTool", version))
-        grid = ttk.Frame(body, style="Panel.TFrame", padding=(0, SPACE_M, 0, 0))
-        grid.pack(fill="both", expand=True)
-        grid.columnconfigure(1, weight=1)
-        for i, (k, v) in enumerate(rows):
-            ttk.Label(grid, text=k, style="Muted.TLabel").grid(row=i, column=0, sticky="nw", padx=(0, SPACE_L),
-                                                                pady=(0, SPACE_S))
-            ttk.Label(grid, text=v, style="Panel.TLabel", justify="left", wraplength=px(420)).grid(
-                row=i, column=1, sticky="nw", pady=(0, SPACE_S))
+            self._rows(body, rows)
+            self.win.focus_force()
+            return
+        lat, lon, alt = ticket.current
+        self.has_current = lat is not None and lon is not None
+        self.root_dir = self.svc.backup_root_for(ticket.path, app.settings.write_backup_dirs)
+        self.backups = list(self.svc.backups_of(ticket.path))
+        avail = [b for b in self.backups if b["available"]]
+
+        main = ttk.Frame(body, style="Panel.TFrame", padding=(0, SPACE_M, 0, 0))
+        main.pack(fill="both", expand=True)
+        main.columnconfigure(1, weight=1)
+        main.rowconfigure(0, weight=1)
+        left = ttk.Frame(main, style="Panel.TFrame")
+        left.grid(row=0, column=0, sticky="nsw", padx=(0, SPACE_L))
+        right = ttk.Frame(main, style="Panel.TFrame")
+        right.grid(row=0, column=1, sticky="nsew")
+        # -- saisie, en trois temps
+        wrap = px(300)
+        ttk.Label(left, text="POSITION ACTUELLE", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(left, text=self._fmt(lat, lon, alt) if self.has_current else "aucune coordonnée GPS",
+                  style="Panel.TLabel", justify="left", wraplength=wrap).pack(anchor="w", pady=(2, SPACE_M))
+        self._choice_form(left, wrap, *(ticket.current if self.has_current else (None, None, alt)))
+        ttk.Label(left, text="② VALIDER LA POSITION", style="Section.TLabel").pack(anchor="w")
+        self.validate_btn = ttk.Button(left, text="Valider cette position", image=app.icons.get("check", 16),
+                                       compound="left", command=self.do_preview)
+        self.validate_btn.pack(anchor="w", pady=(2, 0))
+        self.prev_label = ttk.Label(left, text="", style="Muted.TLabel", justify="left", wraplength=wrap)
+        self.prev_label.pack(anchor="w", fill="x", pady=(SPACE_XS, SPACE_M))
+        ttk.Label(left, text="③ ENREGISTRER DANS LE FICHIER", style="Section.TLabel").pack(anchor="w")
+        self.save_btn = ttk.Button(left, text="Enregistrer dans l'original…", style="Accent.TButton",
+                                   command=self.save)
+        self.save_btn.pack(anchor="w", pady=(2, 0))
+        Tooltip(self.save_btn, "Après confirmation : sauvegarde vérifiée de la photo, puis écriture des coordonnées "
+                               "et vérification complète du fichier écrit.")
+        self.save_label = ttk.Label(left, text="Validez d'abord la position (②).", style="Muted.TLabel",
+                                    justify="left", wraplength=wrap)
+        self.save_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+        # -- carte
+        self.map = PinMap(app, right, self._picked)
+        self.map.canvas.pack(fill="both", expand=True)
+        hint = ttk.Frame(right, style="Panel.TFrame")
+        hint.pack(fill="x", pady=(SPACE_XS, 0))
+        if self.others:
+            ttk.Button(hint, text=f"Photos du dossier ({len(self.others)})", image=app.icons.get("pin", 16),
+                       compound="left", command=self._show_others).pack(side="right", padx=(SPACE_S, 0))
+        ttk.Label(hint, text="Clic : placer la nouvelle position ; glisser le marqueur : l'ajuster ; glisser la carte : "
+                  "la déplacer. Zoom : molette, double-clic, boutons + et −. Gris : position actuelle ; "
+                  "ronds : autres photos du dossier déjà géolocalisées.", style="Small.TLabel",
+                  wraplength=px(520), justify="left").pack(side="left", anchor="w", fill="x", expand=True)
+        self.map_note = ttk.Label(right, text="", style="Muted.TLabel", wraplength=px(560), justify="left")
+        self.map_note.pack(anchor="w")
+        self.map.others = [(o["lat"], o["lon"]) for o in self.others]
+        self.map.set_points((lat, lon) if self.has_current else None, None, recenter=self.has_current)
+        view = app.settings.gps_map_view
+        if self.has_current and view and view[2] > 13:
+            self.map.center_on(lat, lon, view[2])          # zoom de la dernière vue, sur la position actuelle
+        last = app.settings.gps_last
+        if not self.has_current and last:
+            # proposée par défaut : il reste à la valider (②) puis à l'enregistrer (③)
+            self.win.after(80, lambda: self._use_last(note="Dernière position enregistrée proposée par défaut : "
+                                                           "validez-la (②) ou choisissez-en une autre."))
+        elif not self.has_current and self.others:
+            self.win.after(80, self._center_on_neighbour)
+        elif not self.has_current and view:
+            self.map.center_on(view[0], view[1], view[2])
+            self.map_note.configure(text="Carte ouverte sur la dernière vue utilisée.")
+        self.map.canvas.bind("<Destroy>", self._remember_view, add="+")
+        self._splitting = False
+        self.lat_var.trace_add("write", lambda *_a: self._typed(self.lat_var))
+        self.lon_var.trace_add("write", lambda *_a: self._typed(self.lon_var))
+        self.alt_var.trace_add("write", lambda *_a: self._edited())
+        # -- état du fichier
+        if avail:
+            last = time.strftime("%d/%m/%Y à %H:%M", time.localtime(avail[0]["created"] or 0))
+            saved = f"{len(avail)} disponible{'s' if len(avail) > 1 else ''} ; la dernière du {last}"
+        else:
+            saved = "aucune"
+        if len(self.backups) > len(avail):
+            n = len(self.backups) - len(avail)
+            saved += f" ; {n} introuvable{'s' if n > 1 else ''} (disque débranché ou dossier déplacé)"
+        labels = self._rows(body, [
+            ("Fichier", f"{ticket.file_type} (contenu vérifié) ; {format_size(ticket.state.size)} ; "
+                        f"SHA-256 {ticket.state.sha256[:16]}… ; ExifTool {version}"),
+            ("Dossier de sauvegarde", safe_text(self.root_dir) if self.root_dir else
+             "pas encore choisi pour ce disque : iphotor proposera de le créer au premier enregistrement"),
+            ("Sauvegardes", saved)])
+        self.root_label = labels[1]
+        self.save_btn.state(["disabled"])
+        self._show_choice()
+        rb = st.foot_action("Restaurer…", self.restore, icon="refresh",
+                            tip="Remplace le fichier par sa dernière sauvegarde disponible, après confirmation.")
+        if not avail:
+            rb.state(["disabled"])
+        st.foot_action("Dossier de sauvegarde…", self.choose_backup_root, icon="folder",
+                       tip="Choisit ou crée le dossier de sauvegarde de ce disque.")
         self.win.focus_force()
 
+    def _choice_form(self, left, wrap: int, lat=None, lon=None, alt=None) -> None:
+        """① : champs de saisie, aide, « Reprendre la dernière position » et état du choix."""
+        app = self.app
+        ttk.Label(left, text="① CHOISIR LA NOUVELLE POSITION", style="Section.TLabel").pack(anchor="w")
+        form = ttk.Frame(left, style="Panel.TFrame")
+        form.pack(anchor="w", fill="x", pady=(2, 0))
+        self.lat_var = tk.StringVar(value=self._dec(lat) if lat is not None and lon is not None else "")
+        self.lon_var = tk.StringVar(value=self._dec(lon) if lat is not None and lon is not None else "")
+        self.alt_on = tk.BooleanVar(value=False)
+        self.alt_var = tk.StringVar(value=self._dec(alt, 1) if alt is not None else "")
+        for i, (label, var) in enumerate((("Latitude", self.lat_var), ("Longitude", self.lon_var))):
+            ttk.Label(form, text=label, style="Muted.TLabel").grid(row=i, column=0, sticky="w", padx=(0, SPACE_S),
+                                                                    pady=(0, SPACE_XS))
+            e = ttk.Entry(form, textvariable=var, width=26)
+            e.grid(row=i, column=1, sticky="we", pady=(0, SPACE_XS))
+        ttk.Checkbutton(form, text="Altitude (m)", variable=self.alt_on,
+                        command=self._alt_toggled).grid(row=2, column=0, sticky="w", padx=(0, SPACE_S))
+        self.alt_entry = ttk.Entry(form, textvariable=self.alt_var, width=12)
+        self.alt_entry.grid(row=2, column=1, sticky="w")
+        self.alt_entry.state(["disabled"])
+        ttk.Label(left, text="Clic sur la carte, ou saisie : décimal (45,8992) ou degrés-minutes-secondes "
+                  "(45° 53′ 57″ N, O pour Ouest) ; « 45.8992, 6.1294 » collé dans un champ remplit les deux.",
+                  style="Small.TLabel", wraplength=wrap, justify="left").pack(anchor="w", pady=(SPACE_XS, 0))
+        last = app.settings.gps_last
+        if last:
+            where = f"{self._dec(last['lat'], 5)} ; {self._dec(last['lon'], 5)}"
+            if last.get("name"):
+                where += f" ({safe_text(last['name'])})"
+            ttk.Button(left, text="Reprendre la dernière position", image=app.icons.get("pin", 16), compound="left",
+                       command=self._use_last).pack(anchor="w", pady=(SPACE_S, 0))
+            ttk.Label(left, text=f"Dernière position enregistrée : {where}", style="Small.TLabel",
+                      wraplength=wrap, justify="left").pack(anchor="w", pady=(2, 0))
+        self.choice_label = ttk.Label(left, text="", style="Muted.TLabel", justify="left", wraplength=wrap)
+        self.choice_label.pack(anchor="w", fill="x", pady=(SPACE_S, SPACE_M))
+
     # -- outils -------------------------------------------------------------------------------
+    @staticmethod
+    def _dec(v, digits: int = 6) -> str:
+        return "" if v is None else f"{v:.{digits}f}".replace(".", ",")
+
+    @staticmethod
+    def _fmt(lat, lon, alt=None) -> str:
+        text = f"{lat:.6f}, {lon:.6f}\n{writegps.format_dms(lat, True)}, {writegps.format_dms(lon, False)}"
+        if alt is not None:
+            text += f"\naltitude {alt:.1f} m".replace(".", ",")
+        return text
+
+    def _rows(self, parent, rows) -> list:
+        grid = ttk.Frame(parent, style="Panel.TFrame", padding=(0, SPACE_M, 0, 0))
+        grid.pack(fill="x")
+        grid.columnconfigure(1, weight=1)
+        labels = []
+        for i, (k, v) in enumerate(rows):
+            ttk.Label(grid, text=k, style="Muted.TLabel").grid(row=i, column=0, sticky="nw", padx=(0, SPACE_L),
+                                                                pady=(0, SPACE_XS))
+            lb = ttk.Label(grid, text=v, style="Panel.TLabel", justify="left", wraplength=px(640))
+            lb.grid(row=i, column=1, sticky="nw", pady=(0, SPACE_XS))
+            labels.append(lb)
+        return labels
+
     def _alive(self) -> bool:
         try:
             return bool(self.win.winfo_exists())
         except tk.TclError:
             return False
 
-    def _reopen(self) -> None:
-        """Nouvelle inspection du fichier (nouveau jeton) et fenêtre à jour."""
+    def _reopen(self, note: str = "") -> None:
+        """Nouvelle inspection du fichier (nouveau jeton) et fenêtre à jour ; ``note`` : confirmation
+        affichée en tête de la nouvelle fenêtre."""
         if self._alive():
             self.sw.close()
-        self.app.gps_location(self.photo, self.path, self.parent)
+        self.app.gps_location(self.photo, self.path, self.parent, note=note)
+
+    def _remember_view(self, e=None) -> None:
+        """Vue de la carte retenue pour la prochaine ouverture (réglages)."""
+        m = self.map
+        try:
+            lat, lon = tilelib.from_world(m.cx / m.k, m.cy / m.k, m.z)
+        except Exception:
+            return
+        lon = (lon + 180.0) % 360.0 - 180.0
+        self.app.settings.gps_map_view = [round(max(-85.0, min(85.0, lat)), 6), round(lon, 6), int(m.z)]
+        try:
+            self.app.settings.save()
+        except OSError:
+            pass
+
+    def _use_last(self, note: str = "") -> None:
+        last = self.app.settings.gps_last
+        if not last or not self._alive():
+            return
+        self._splitting = True
+        try:
+            self.lat_var.set(self._dec(last["lat"]))
+            self.lon_var.set(self._dec(last["lon"]))
+        finally:
+            self._splitting = False
+        if last.get("alt") is not None:
+            self.alt_on.set(True)
+            self.alt_entry.state(["!disabled"])
+            self.alt_var.set(self._dec(last["alt"], 1))
+        self._edited()
+        self.map.center_on(last["lat"], last["lon"], max(self.map.z, 15))
+        self.map_note.configure(text=note)
+
+    def _show_choice(self) -> None:
+        """① : dit clairement si une position est choisie (et laquelle), ou ce qui ne va pas."""
+        if not self.lat_var.get().strip() and not self.lon_var.get().strip():
+            self.choice_label.configure(text="Aucune position choisie : cliquez sur la carte ou remplissez les champs.",
+                                        style="Muted.TLabel")
+            self.validate_btn.state(["disabled"])
+            return
+        try:
+            pt = self._read()
+        except WriteRefused as exc:
+            self.choice_label.configure(text=exc.message, style="Error.TLabel")
+            self.validate_btn.state(["disabled"])
+            return
+        same = self.has_current and self.ticket.current[:2] == (pt.lat, pt.lon) and pt.alt is None
+        text = "✓ Position choisie : " + self._fmt(pt.lat, pt.lon, pt.alt).replace("\n", " ; ")
+        if same:
+            text += "\n(c'est la position actuelle du fichier)"
+        self.choice_label.configure(text=text, style="Success.TLabel")
+        self.validate_btn.state(["!disabled"])
 
     def _error(self, title: str, exc) -> None:
         msg = exc.message if isinstance(exc, WriteRefused) else str(exc or "erreur inconnue")
         messagebox.showerror(title, msg, parent=self.win if self._alive() else self.parent)
 
+    # -- saisie -------------------------------------------------------------------------------
+    def _picked(self, lat: float, lon: float) -> None:
+        self._from_map = True
+        self.lat_var.set(self._dec(lat))
+        self.lon_var.set(self._dec(lon))
+        self._from_map = False
+
+    def _typed(self, var: tk.StringVar) -> None:
+        """« 45.8992, 6.1294 » (ou « 45,8992 ; 6,1294 ») collé dans un champ : réparti dans les deux."""
+        if not self._splitting:
+            m = self.PAIR.match(var.get())
+            if m:
+                a, b = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+                self._splitting = True
+                try:
+                    self.lat_var.set(a.replace(".", ","))
+                    self.lon_var.set(b.replace(".", ","))
+                finally:
+                    self._splitting = False
+        self._edited()
+
+    def _show_others(self) -> None:
+        pts = [(o["lat"], o["lon"]) for o in self.others]
+        if self.map.old:
+            pts.append(self.map.old)
+        self.map.fit(pts)
+        self.map_note.configure(text="")
+
+    def _center_on_neighbour(self) -> None:
+        """Photo sans coordonnées : carte centrée sur la photo géolocalisée du dossier prise le plus
+        près dans le temps (sinon sur l'ensemble des photos géolocalisées du dossier)."""
+        me = self.photo.date
+        dated = [o for o in self.others if o.get("taken")]
+        if me and dated:
+            o = min(dated, key=lambda o: abs(o["taken"] - me))
+            gap = abs(o["taken"] - me)
+            when = (f"{int(gap // 60)} min" if gap < 3600 else f"{gap / 3600:.1f} h".replace(".", ",")
+                    if gap < 172800 else f"{int(gap // 86400)} jours")
+            self.map.center_on(o["lat"], o["lon"], 15)
+            self.map_note.configure(text=f"Carte centrée sur « {safe_text(o['name'])} », la photo géolocalisée "
+                                         f"du dossier prise le plus près dans le temps ({when} d'écart).")
+        else:
+            self._show_others()
+
+    def _alt_toggled(self) -> None:
+        self.alt_entry.state(["!disabled"] if self.alt_on.get() else ["disabled"])
+        self._edited()
+
+    def _read(self):
+        """(lat, lon, alt) lus dans les champs, ou WriteRefused(COORDONNEES)."""
+        lat = writegps.parse_coordinate(self.lat_var.get(), True)
+        lon = writegps.parse_coordinate(self.lon_var.get(), False)
+        alt = self.alt_var.get() if self.alt_on.get() else None
+        if alt is not None and not str(alt).strip():
+            raise WriteRefused("COORDONNEES", "Altitude vide : décochez « Altitude » pour ne pas la modifier.")
+        return writegps.validate(lat, lon, alt)
+
+    def _edited(self) -> None:
+        """Toute modification annule la validation : il faut valider de nouveau."""
+        if self.preview is not None:
+            self.preview = None
+            self.prev_label.configure(text="Position modifiée : validez-la de nouveau.", style="Muted.TLabel")
+        self.save_btn.state(["disabled"])
+        self.save_label.configure(text="Validez d'abord la position (②).", style="Muted.TLabel")
+        self._show_choice()
+        if not getattr(self, "_from_map", False):
+            try:
+                pt = self._read()
+                self.map.set_points(self.map.old, (pt.lat, pt.lon))
+            except WriteRefused:
+                pass
+
+    def do_preview(self) -> None:
+        try:
+            pt = self._read()
+            pv = self.svc.preview_gps_change(self.ticket.id, pt.lat, pt.lon, pt.alt)
+        except WriteRefused as exc:
+            self.preview = None
+            self.save_btn.state(["disabled"])
+            self.prev_label.configure(text=exc.message, style="Error.TLabel")
+            self.save_label.configure(text="Validez d'abord la position (②).", style="Muted.TLabel")
+            return
+        self.preview = pv
+        self.map.set_points(self.map.old, (pv.after.lat, pv.after.lon))
+        names = [f.split(":", 1)[1] for f in pv.fields] + (["GPSVersionID (créé)"] if pv.adds_version_id else [])
+        self.prev_label.configure(style="Success.TLabel", text=(
+            "✓ Position validée : " + self._fmt(pv.after.lat, pv.after.lon, pv.after.alt).replace("\n", " ; ")
+            + f"\nChamps qui seront modifiés : {', '.join(names)}."))
+        where = (f"dans « {self.root_dir} »" if self.root_dir else
+                 "dans le dossier de sauvegarde de ce disque, que vous choisirez ou créerez juste avant")
+        self.save_label.configure(style="Panel.TLabel", text=(
+            "Prêt. Le fichier original sera modifié. Une copie de sauvegarde sera créée " + where + "."))
+        self.save_btn.state(["!disabled"])
+
     # -- dossier de sauvegarde du disque ------------------------------------------------------
     def _backup_root(self) -> Optional[str]:
-        """Dossier de sauvegarde du disque de la photo ; demandé la première fois, puis retenu."""
-        t = self.ticket
-        root = self.svc.backup_root_for(t.path, self.app.settings.write_backup_dirs)
-        if root:
-            return root
-        mount = writesave.mount_point(t.path)
-        home = os.path.expanduser("~")
-        start = home if writesave.mount_point(home) == mount else mount
-        if not messagebox.askokcancel(
-                "Dossier de sauvegarde",
-                "Avant toute modification, iphotor copie la photo dans un dossier de sauvegarde, "
-                f"sur le même disque qu'elle ({mount}).\n\n"
-                "Choisissez ce dossier : il servira pour toutes les photos de ce disque. Il doit être "
-                "hors du dossier ouvert ; s'il n'est pas vide, iphotor y créera « Sauvegardes iphotor ».\n\n"
-                "Les sauvegardes sont toutes gardées : iphotor n'en supprime aucune.", parent=self.win):
+        """Dossier de sauvegarde du disque de la photo ; choisi ou créé la première fois, puis retenu."""
+        root = self.svc.backup_root_for(self.ticket.path, self.app.settings.write_backup_dirs)
+        return root or self.choose_backup_root()
+
+    def choose_backup_root(self) -> Optional[str]:
+        """Fenêtre de choix ou de création du dossier de sauvegarde ; le dossier retenu remplace l'ancien
+        dossier du même disque (les sauvegardes déjà faites restent où elles sont)."""
+        current = self.svc.backup_root_for(self.ticket.path, self.app.settings.write_backup_dirs) or ""
+        root = BackupRootDialog(self.app, self.win, self.svc, self.ticket, current).result
+        if not root:
             return None
-        d = filedialog.askdirectory(parent=self.win, title="Dossier de sauvegarde de ce disque",
-                                    initialdir=start, mustexist=True)
-        if not d:
-            return None
-        try:
-            root = self.svc.adopt_backup_root(t.id, d)
-        except WriteRefused as exc:
-            if exc.code != "SAUVEGARDE_NON_DEDIE":
-                self._error("Dossier de sauvegarde", exc)
-                return None
-            if not messagebox.askyesno(
-                    "Dossier de sauvegarde",
-                    f"Ce dossier n'est pas vide :\n{d}\n\nCréer dedans le dossier « {writesave.DEDICATED_NAME} », "
-                    "qui sera réservé aux sauvegardes ?", parent=self.win):
-                return None
-            try:
-                root = self.svc.adopt_backup_root(t.id, d, create_subfolder=True)
-            except WriteRefused as exc2:
-                self._error("Dossier de sauvegarde", exc2)
-                return None
         self.app.remember_backup_root(root)
+        self.root_dir = root
+        if self.root_label is not None:
+            self.root_label.configure(text=safe_text(root))
         return root
 
-    # -- actions ------------------------------------------------------------------------------
-    def create_backup(self) -> None:
+    # -- enregistrement -----------------------------------------------------------------------
+    def save(self) -> None:
+        pv = self.preview
+        if pv is None:
+            return
+        try:
+            pt = self._read()
+        except WriteRefused as exc:
+            self._error("Enregistrer", exc)
+            return
+        if (pt.lat, pt.lon, pt.alt) != (pv.after.lat, pv.after.lon, pv.after.alt):
+            self._edited()
+            return
         root = self._backup_root()
         if not root:
             return
-        t = self.ticket
-        self.app._set_status("Sauvegarde en cours…")
+        self.root_dir = root
+        name = safe_text(os.path.basename(self.ticket.path))
+        if not messagebox.askyesno(
+                "Enregistrer dans l'original",
+                f"Le fichier original sera modifié :\n{self.ticket.path}\n\n"
+                f"Une copie de sauvegarde sera créée dans :\n{root}\n\n"
+                f"Nouvelle position de « {name} » : {writegps.format_point(pv.after)}.\n\n"
+                "Seules les coordonnées GPS changent ; la date du fichier est conservée. Continuer ?",
+                icon="warning", parent=self.win):
+            return
+        t, photo = self.ticket, self.photo
+        self.save_btn.state(["disabled"])
+        self.save_label.configure(text="Écriture et vérification en cours…", style="Muted.TLabel")
+        self.app._set_status("Écriture des coordonnées…")
 
-        def done(b, error):
+        def work():
+            res = self.svc.write_gps_metadata(t.id, pv.after.lat, pv.after.lon, pv.after.alt, root, confirmed=True)
+            self.app.refresh_written_photo(photo)
+            return res
+
+        def done(res, error):
             self.app._set_status("")
             if error is not None:
-                self._error("Sauvegarde", error)
+                self._error("Enregistrer", error)
+                self._reopen()
                 return
-            messagebox.showinfo("Sauvegarde", "Sauvegarde créée et vérifiée : son empreinte SHA-256 est identique "
-                                f"à celle de l'original.\n\n{b.original}\n\nLa photo n'a pas été modifiée.",
-                                parent=self.win if self._alive() else self.parent)
-            self._reopen()
+            st = self.app.settings
+            st.gps_last = {"lat": res.after.lat, "lon": res.after.lon, "alt": res.after.alt,
+                           "name": os.path.basename(t.path)}
+            try:
+                st.save()
+            except OSError:
+                pass
+            self.app.gps_files_changed([t.path])
+            rep = res.report
+            messagebox.showinfo(
+                "Enregistrer",
+                "Coordonnées écrites et vérifiées :\n"
+                f"– relues par ExifTool et par Pillow : {writegps.format_point(res.after)} ;\n"
+                f"– {rep.get('metadata_checked', 0)} métadonnées comparées, aucune autre modifiée ;\n"
+                "– pixels et flux compressé identiques ; date du fichier conservée.\n\n"
+                f"Sauvegarde de l'original :\n{res.backup}",
+                parent=self.win if self._alive() else self.parent)
+            self._reopen(f"Coordonnées enregistrées dans le fichier et vérifiées le "
+                         f"{time.strftime('%d/%m/%Y à %H:%M')} : {writegps.format_point(res.after)}. "
+                         "La position actuelle ci-dessous est relue dans le fichier.")
 
-        self.app._run_background(lambda: self.svc.create_backup(t.id, root), done)
+        self.app._run_background(work, done)
 
     def restore(self) -> None:
         avail = [b for b in self.backups if b["available"]]
@@ -6113,14 +6836,412 @@ class GpsLocationDialog:
                 if error2 is not None:
                     self._error("Restaurer", error2)
                     return
+                self.app.gps_files_changed([t.path])
                 messagebox.showinfo("Restaurer", "Original restauré : son empreinte SHA-256 est identique à celle "
                                     f"de l'original ({final[:16]}…).",
                                     parent=self.win if self._alive() else self.parent)
-                self._reopen()
+                self._reopen(f"Original restauré le {time.strftime('%d/%m/%Y à %H:%M')} (empreinte SHA-256 "
+                             "identique). La position actuelle ci-dessous est relue dans le fichier.")
 
-            self.app._run_background(lambda: self.svc.restore_original(plan, confirmed=True), restored)
+            def run_restore():
+                final = self.svc.restore_original(plan, confirmed=True)
+                self.app.refresh_written_photo(self.photo)
+                return final
+
+            self.app._run_background(run_restore, restored)
 
         self.app._run_background(lambda: self.svc.plan_restore(b["manifest"], t.ctx), planned)
+
+
+class GpsBatchDialog(GpsLocationDialog):
+    """V5 : même position GPS pour plusieurs photos sélectionnées (JPEG du mode dossier).
+
+    Reprend la saisie et la carte de « Localisation GPS » (méthodes héritées) et les trois temps
+    confirmés à l'écran. Chaque fichier est inspecté, puis écrit **un par un** par le service
+    (``write_gps_metadata`` : sauvegarde vérifiée, écriture, vérification complète) ; un échec ne
+    touche que son fichier et n'arrête pas les autres. La dernière position enregistrée est proposée
+    par défaut ; les photos déjà géolocalisées sont laissées telles quelles, sauf choix contraire."""
+
+    MAX = 500
+
+    def __init__(self, app: "MainWindow", parent, photos: list):
+        self.app, self.parent = app, parent
+        self.photo, self.path, self.ticket = None, "", None
+        self.has_current, self.others = False, []
+        self.svc = app._write_service()
+        self.preview = None
+        self.inspected = self.running = self.finished = self.stop = False
+        self.items = [{"iid": f"p{i}", "photo": p, "path": "", "ticket": None, "reason": ""}
+                      for i, p in enumerate(photos)]
+        n = len(photos)
+        self.sw = st = StudioWindow(app, "gpsbatch", f"Localisation GPS — {n} photos", "Localisation GPS de la sélection",
+                                    "shield", (1100, 740), (840, 600),
+                                    subtitle=plural(n, "photo sélectionnée", "photos sélectionnées"), parent=parent)
+        self.win = st.win
+        st.footer("① Choisissez la position, ② validez-la, ③ enregistrez : chaque fichier est sauvegardé et vérifié "
+                  "avant d'être remplacé, un par un.")
+        body = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L))
+        body.pack(fill="both", expand=True)
+        self.head = ttk.Label(body, text="Vérification des fichiers…", style="Panel.TLabel", font=app.font_bold)
+        self.head.pack(anchor="w")
+        main = ttk.Frame(body, style="Panel.TFrame", padding=(0, SPACE_M, 0, 0))
+        main.pack(fill="both", expand=True)
+        main.columnconfigure(1, weight=1)
+        main.rowconfigure(0, weight=1)
+        left = ttk.Frame(main, style="Panel.TFrame")
+        left.grid(row=0, column=0, sticky="nsw", padx=(0, SPACE_L))
+        right = ttk.Frame(main, style="Panel.TFrame")
+        right.grid(row=0, column=1, sticky="nsew")
+        wrap = px(300)
+        self._choice_form(left, wrap)
+        self.skip_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(left, text="Ne pas modifier les photos qui ont déjà\ndes coordonnées GPS",
+                        variable=self.skip_var, command=self._edited).pack(anchor="w", pady=(0, SPACE_M))
+        ttk.Label(left, text="② VALIDER LA POSITION", style="Section.TLabel").pack(anchor="w")
+        self.validate_btn = ttk.Button(left, text="Valider cette position", image=app.icons.get("check", 16),
+                                       compound="left", command=self.do_preview)
+        self.validate_btn.pack(anchor="w", pady=(2, 0))
+        self.prev_label = ttk.Label(left, text="", style="Muted.TLabel", justify="left", wraplength=wrap)
+        self.prev_label.pack(anchor="w", fill="x", pady=(SPACE_XS, SPACE_M))
+        ttk.Label(left, text="③ ENREGISTRER DANS LES FICHIERS", style="Section.TLabel").pack(anchor="w")
+        row = ttk.Frame(left, style="Panel.TFrame")
+        row.pack(anchor="w", fill="x", pady=(2, 0))
+        self.save_btn = ttk.Button(row, text="Enregistrer dans les originaux…", style="Accent.TButton",
+                                   command=self.save)
+        self.save_btn.pack(side="left")
+        Tooltip(self.save_btn, "Après confirmation, pour chaque photo : sauvegarde vérifiée, écriture des "
+                               "coordonnées et vérification complète du fichier écrit.")
+        self.stop_btn = ttk.Button(row, text="Arrêter", command=self._ask_stop)
+        Tooltip(self.stop_btn, "Arrête après la photo en cours ; les photos déjà écrites le restent.")
+        self.save_label = ttk.Label(left, text="Validez d'abord la position (②).", style="Muted.TLabel",
+                                    justify="left", wraplength=wrap)
+        self.save_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+        # -- carte et liste des photos
+        self.map = PinMap(app, right, self._picked)
+        self.map.canvas.pack(fill="both", expand=True)
+        ttk.Label(right, text="Clic : placer la position ; glisser le marqueur : l'ajuster ; glisser la carte : la "
+                  "déplacer. Zoom : molette, double-clic, + et −. Ronds : position actuelle des photos sélectionnées.",
+                  style="Small.TLabel", wraplength=px(640), justify="left").pack(anchor="w", pady=(SPACE_XS, 0))
+        self.map_note = ttk.Label(right, text="", style="Muted.TLabel", wraplength=px(640), justify="left")
+        self.map_note.pack(anchor="w")
+        tf = ttk.Frame(right, style="Panel.TFrame")
+        tf.pack(fill="x", pady=(SPACE_S, 0))
+        self.tree = ttk.Treeview(tf, columns=("pos", "state"), show="tree headings", selectmode="none",
+                                 style="Item.Treeview", height=7)
+        self.tree.heading("#0", text="Fichier", anchor="w")
+        self.tree.heading("pos", text="Position actuelle", anchor="w")
+        self.tree.heading("state", text="État", anchor="w")
+        self.tree.column("#0", width=px(170), stretch=False)
+        self.tree.column("pos", width=px(160), stretch=False)
+        self.tree.column("state", width=px(320), stretch=True)
+        sb = ttk.Scrollbar(tf, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="x", expand=True)
+        for it in self.items:
+            p = it["photo"]
+            self.tree.insert("", "end", iid=it["iid"], text=safe_text(p.filename or p.label),
+                             values=("…", "Vérification…"))
+        self.tree.bind("<Destroy>", lambda e: setattr(self, "stop", True), add="+")
+        view = app.settings.gps_map_view
+        if app.settings.gps_last:
+            self.win.after(80, lambda: self._use_last(note="Dernière position enregistrée proposée par défaut : "
+                                                           "validez-la (②) ou choisissez-en une autre."))
+        elif view:
+            self.map.center_on(view[0], view[1], view[2])
+        self.map.canvas.bind("<Destroy>", self._remember_view, add="+")
+        self._splitting = False
+        self.lat_var.trace_add("write", lambda *_a: self._typed(self.lat_var))
+        self.lon_var.trace_add("write", lambda *_a: self._typed(self.lon_var))
+        self.alt_var.trace_add("write", lambda *_a: self._edited())
+        self.save_btn.state(["disabled"])
+        self._show_choice()
+        self._inspect()
+        self.win.focus_force()
+
+    # -- outils -------------------------------------------------------------------------------
+    def _pump(self, work, on_item, on_end) -> None:
+        """``work()`` (générateur) dans un thread ; ``on_item`` pour chaque élément produit, puis
+        ``on_end(erreur)``, dans le thread Tk."""
+        q: queue.Queue = queue.Queue()
+
+        def runner():
+            try:
+                for x in work():
+                    q.put(("item", x))
+                q.put(("end", None))
+            except Exception as exc:
+                q.put(("end", exc))
+
+        threading.Thread(target=runner, daemon=True).start()
+
+        def poll():
+            try:
+                while True:
+                    kind, val = q.get_nowait()
+                    if kind == "item":
+                        on_item(val)
+                    else:
+                        on_end(val)
+                        return
+            except queue.Empty:
+                pass
+            self.app.root.after(80, poll)
+
+        self.app.root.after(80, poll)
+
+    def _set_row(self, it: dict, state: str, pos: Optional[str] = None) -> None:
+        if not self._alive():
+            return
+        try:
+            if pos is None:
+                self.tree.set(it["iid"], "state", state)
+            else:
+                self.tree.item(it["iid"], values=(pos, state))
+        except tk.TclError:
+            pass
+
+    def _pos(self, cur) -> str:
+        return "—" if not cur or cur[0] is None or cur[1] is None else f"{self._dec(cur[0], 5)} ; {self._dec(cur[1], 5)}"
+
+    @staticmethod
+    def _located(it: dict) -> bool:
+        t = it["ticket"]
+        return t is not None and t.current[0] is not None and t.current[1] is not None
+
+    def _targets(self) -> list:
+        return [it for it in self.items if it["ticket"] is not None and not (self.skip_var.get() and self._located(it))]
+
+    # -- inspection (lecture seule) -----------------------------------------------------------
+    def _inspect(self) -> None:
+        app, svc = self.app, self.svc
+
+        def work():
+            ok, why = svc.available()
+            for it in self.items:
+                p = it["photo"]
+                if not ok:
+                    yield it, None, why
+                    continue
+                path = app.source_file(p, original=True)
+                if not path:
+                    yield it, None, "fichier introuvable sur le disque"
+                    continue
+                it["path"] = path
+                try:
+                    yield it, svc.inspect_writable_file(path, app._write_context(p)), ""
+                except WriteRefused as exc:
+                    yield it, None, exc.message
+
+        def item(x):
+            it, ticket, reason = x
+            it["ticket"], it["reason"] = ticket, reason
+            if ticket is None:
+                self._set_row(it, "Refusée : " + reason, "—")
+            else:
+                self._set_row(it, "A déjà des coordonnées" if self._located(it) else "Prête", self._pos(ticket.current))
+
+        def end(error):
+            self.inspected = True
+            if error is not None:
+                for it in self.items:
+                    if it["ticket"] is None and not it["reason"]:
+                        it["reason"] = str(error)
+                        self._set_row(it, "Refusée : " + str(error), "—")
+            if not self._alive():
+                return
+            ok = [it for it in self.items if it["ticket"] is not None]
+            located = [it for it in ok if self._located(it)]
+            text = f"{plural(len(ok), 'photo modifiable', 'photos modifiables')} sur {len(self.items)}"
+            if located:
+                text += f", dont {plural(len(located), 'déjà géolocalisée', 'déjà géolocalisées')}"
+            refused = len(self.items) - len(ok)
+            if refused:
+                text += f" ; {plural(refused, 'refusée', 'refusées')} (en lecture seule, voir la liste)"
+            self.head.configure(text=text + ".")
+            pts = [it["ticket"].current[:2] for it in located]
+            self.map.set_others(pts)
+            if pts and not self.app.settings.gps_last:
+                self.map.fit(pts)
+            self._show_choice()
+
+        self._pump(work, item, end)
+
+    # -- ① ② ----------------------------------------------------------------------------------
+    def _show_choice(self) -> None:
+        super()._show_choice()
+        if not self.inspected or self.running or self.finished:
+            self.validate_btn.state(["disabled"])
+
+    def do_preview(self) -> None:
+        def refuse(msg):
+            self.preview = None
+            self.save_btn.state(["disabled"])
+            self.prev_label.configure(text=msg, style="Error.TLabel")
+            self.save_label.configure(text="Validez d'abord la position (②).", style="Muted.TLabel")
+
+        try:
+            pt = self._read()
+        except WriteRefused as exc:
+            refuse(exc.message)
+            return
+        ready, same, fields, adds = [], 0, [], False
+        targets = self._targets()
+        for it in self.items:
+            if it["ticket"] is not None and it not in targets:
+                self._set_row(it, "Laissée telle quelle : déjà géolocalisée")
+        for it in targets:
+            t = it["ticket"]
+            if t.current[:2] == (pt.lat, pt.lon) and pt.alt is None:
+                same += 1
+                self._set_row(it, "Laissée telle quelle : déjà à cette position")
+                continue
+            try:
+                pv = self.svc.preview_gps_change(t.id, pt.lat, pt.lon, pt.alt)
+            except WriteRefused as exc:
+                self._set_row(it, "Refusée : " + exc.message)
+                continue
+            ready.append(it)
+            fields = list(pv.fields)
+            adds = adds or pv.adds_version_id
+            self._set_row(it, "À modifier")
+        if not ready:
+            refuse("Aucune photo à modifier avec cette position (voir la colonne « État »)." +
+                   ("\nDécochez « Ne pas modifier les photos qui ont déjà des coordonnées » pour les remplacer."
+                    if self.skip_var.get() and any(self._located(it) for it in self.items) else ""))
+            return
+        self.preview = (pt, ready)
+        self.map.set_points(None, (pt.lat, pt.lon))
+        names = [f.split(":", 1)[1] for f in fields] + (["GPSVersionID (créé si absent)"] if adds else [])
+        text = ("✓ Position validée : " + self._fmt(pt.lat, pt.lon, pt.alt).replace("\n", " ; ")
+                + f"\n{plural(len(ready), 'photo sera modifiée', 'photos seront modifiées')} ; champs : {', '.join(names)}.")
+        left_alone = sum(1 for it in self.items if it["ticket"] is not None) - len(ready)
+        if left_alone:
+            text += f"\n{plural(left_alone, 'photo laissée', 'photos laissées')} telle(s) quelle(s)."
+        self.prev_label.configure(style="Success.TLabel", text=text)
+        n = len(ready)
+        self.save_btn.configure(text=f"Enregistrer dans {plural(n, 'original', 'originaux')}…")
+        self.save_label.configure(style="Panel.TLabel", text=(
+            f"Prêt. {plural(n, 'fichier original sera modifié', 'fichiers originaux seront modifiés')}, un par un ; "
+            "une copie de sauvegarde de chacun est créée avant, dans le dossier de sauvegarde de son disque."))
+        self.save_btn.state(["!disabled"])
+
+    # -- ③ ------------------------------------------------------------------------------------
+    def _roots(self, ready: list) -> Optional[dict]:
+        """Dossier de sauvegarde de chaque photo ; choisi ou créé pour chaque disque qui n'en a pas."""
+        roots: dict = {}
+        for it in ready:
+            path = it["ticket"].path
+            root = self.svc.backup_root_for(path, self.app.settings.write_backup_dirs)
+            if not root:
+                root = BackupRootDialog(self.app, self.win, self.svc, it["ticket"], "").result
+                if not root:
+                    return None
+                self.app.remember_backup_root(root)
+            roots[it["iid"]] = root
+        return roots
+
+    def save(self) -> None:
+        if self.preview is None or self.running:
+            return
+        pt, ready = self.preview
+        try:
+            cur = self._read()
+        except WriteRefused as exc:
+            self._error("Enregistrer", exc)
+            return
+        if (cur.lat, cur.lon, cur.alt) != (pt.lat, pt.lon, pt.alt):
+            self._edited()
+            return
+        roots = self._roots(ready)
+        if roots is None:
+            return
+        n = len(ready)
+        shown = "\n".join("– " + safe_text(os.path.basename(it["ticket"].path)) for it in ready[:8])
+        if n > 8:
+            shown += f"\n– … et {n - 8} autre(s)"
+        where = "\n".join(sorted(set(roots.values())))
+        if not messagebox.askyesno(
+                "Enregistrer dans les originaux",
+                f"{plural(n, 'fichier original sera modifié', 'fichiers originaux seront modifiés')} :\n{shown}\n\n"
+                f"Nouvelle position : {writegps.format_point(pt)}.\n\n"
+                f"Une copie de sauvegarde de chacun sera créée dans :\n{where}\n\n"
+                "Seules les coordonnées GPS changent ; la date des fichiers est conservée. Continuer ?",
+                icon="warning", parent=self.win):
+            return
+        self.running, self.stop = True, False
+        self.save_btn.state(["disabled"])
+        self.validate_btn.state(["disabled"])
+        self.stop_btn.pack(side="left", padx=(SPACE_S, 0))
+        self.save_label.configure(text=f"Écriture et vérification : 0 sur {n}…", style="Muted.TLabel")
+        app, svc = self.app, self.svc
+        done_list: list = []
+
+        def work():
+            for it in ready:
+                if self.stop:
+                    yield it, None, "Non modifiée (arrêt demandé)."
+                    continue
+                t = it["ticket"]
+                try:
+                    res = svc.write_gps_metadata(t.id, pt.lat, pt.lon, pt.alt, roots[it["iid"]], confirmed=True)
+                except WriteRefused as exc:
+                    yield it, None, exc.message
+                    continue
+                app.refresh_written_photo(it["photo"])
+                yield it, res, ""
+
+        def item(x):
+            it, res, msg = x
+            done_list.append(x)
+            if res is not None:
+                self._set_row(it, "✓ Écrite et vérifiée", self._pos((res.after.lat, res.after.lon)))
+            else:
+                self._set_row(it, ("✗ " if "arrêt" not in msg else "") + msg)
+            if self._alive():
+                self.save_label.configure(text=f"Écriture et vérification : {len(done_list)} sur {n}…")
+                self.app._set_status(f"Localisation GPS : {len(done_list)} sur {n}…")
+
+        def end(error):
+            self.running, self.finished = False, True
+            app._set_status("")
+            ok = [x for x in done_list if x[1] is not None]
+            stopped = [x for x in done_list if x[1] is None and "arrêt" in x[2]]
+            failed = [x for x in done_list if x[1] is None and "arrêt" not in x[2]]
+            if ok:
+                st = app.settings
+                st.gps_last = {"lat": pt.lat, "lon": pt.lon, "alt": pt.alt,
+                               "name": os.path.basename(ok[-1][1].path)}
+                try:
+                    st.save()
+                except OSError:
+                    pass
+                app.gps_files_changed([x[1].path for x in ok])
+            summary = f"{plural(len(ok), 'photo écrite et vérifiée', 'photos écrites et vérifiées')}"
+            if failed:
+                summary += f" ; {plural(len(failed), 'échec', 'échecs')} (motif dans la liste)"
+            if stopped:
+                summary += f" ; {plural(len(stopped), 'photo non traitée', 'photos non traitées')} (arrêt demandé)"
+            if error is not None:
+                summary += f" ; interruption : {error}"
+            parent = self.win if self._alive() else self.parent
+            if self._alive():
+                self.stop_btn.pack_forget()
+                self.save_label.configure(text=f"Terminé le {time.strftime('%d/%m/%Y à %H:%M')} : {summary}.",
+                                          style="Success.TLabel" if ok and not failed and error is None
+                                          else "Panel.TLabel")
+                self.head.configure(text="Terminé : " + summary + ".")
+                self._show_choice()
+            messagebox.showinfo("Localisation GPS", summary[0].upper() + summary[1:] + ".\n\n"
+                                "Chaque photo écrite a sa sauvegarde ; « Localisation GPS… » sur une photo "
+                                "permet de restaurer son original.", parent=parent)
+
+        self._pump(work, item, end)
+
+    def _ask_stop(self) -> None:
+        self.stop = True
+        self.stop_btn.state(["disabled"])
+        self.save_label.configure(text="Arrêt après la photo en cours…")
 
 
 class CopyDialog(_Dialog):
@@ -6435,6 +7556,8 @@ class NoteDialog(_Dialog):
                             highlightcolor=COLORS["accent"], padx=8, pady=6)
         self.text.pack(fill="both", expand=True)
         self.text.insert("1.0", current)
+        ttk.Label(self.body, text="Ctrl+Entrée : enregistrer · Échap : annuler", style="Small.TLabel").pack(
+            anchor="w", pady=(SPACE_XS, 0))
         self.buttons("Enregistrer", self.ok)
         if current:
             ttk.Button(self.footer, text="Supprimer la note", command=self.delete).pack(side="left")
@@ -10241,6 +11364,8 @@ class CatalogueWindow:
         self.tree.bind("<Delete>", lambda e: self.toggle_excluded())
         bar = ttk.Frame(mid, style="Panel.TFrame")
         bar.pack(fill="x", pady=(SPACE_S, 0))
+        ttk.Label(mid, text="Clavier : Alt+↑ / Alt+↓ monter ou descendre la photo · Suppr écarter ou reprendre",
+                  style="Small.TLabel").pack(side="bottom", anchor="w", pady=(SPACE_XS, 0))
         for text, cmd, tip in (("↑", lambda: self.move(-1), "Monter (Alt+↑)"), ("↓", lambda: self.move(1), "Descendre (Alt+↓)"),
                                ("Début", lambda: self.move(-10 ** 6), "Placer en tête"),
                                ("Fin", lambda: self.move(10 ** 6), "Placer à la fin")):
@@ -11447,6 +12572,22 @@ class GeoWindow:
             cb.pack(side="right", padx=(0, SPACE_M))
             Tooltip(cb, tip)
 
+        # 3.4 (V5) : sans itinéraire, ses fonctions restent visibles ; un clic affiche l'itinéraire puis agit
+        self.route_offer = ttk.Frame(self.win, style="Panel.TFrame", padding=(SPACE_XL, 0, SPACE_XL, SPACE_S))
+        ttk.Label(self.route_offer, text="Itinéraire des photos datées, jour par jour :", style="Muted.TLabel").pack(
+            side="left")
+        for text, icon, cmd, tip in (
+                ("Afficher l'itinéraire", "pin", None, "Coche « Itinéraire » : trajet jour par jour, jours, heures, "
+                                                       "lignes, flèches, arrêts"),
+                ("▶ Lecture", None, lambda: self.toggle_play(), "Rejouer le voyage photo par photo"),
+                ("Parcours…", "export", lambda: self.export_route(), "Parcours en GPX, KML ou KMZ"),
+                ("Créer la vidéo…", "video", lambda: self.make_video(), "Vidéo MP4 du voyage (ffmpeg)"),
+                ("Créer le carnet…", "file", lambda: self.make_carnet(), "Carnet de voyage : ODT, PDF ou Word")):
+            b = ttk.Button(self.route_offer, text=text, command=lambda c=cmd: self._with_route(c),
+                           **({"image": app.icons.get(icon, 16), "compound": "left"} if icon else {}))
+            b.pack(side="left", padx=(SPACE_S, 0))
+            Tooltip(b, tip)
+
         foot = ttk.Frame(self.win, style="Footer.TFrame", padding=(SPACE_XL, SPACE_M))
         foot.pack(side="bottom", fill="x")
         ttk.Separator(self.win, orient="horizontal").pack(side="bottom", fill="x")
@@ -11519,6 +12660,9 @@ class GeoWindow:
         self.strip.tag_bind("thumb", "<Button-1>", self._strip_click)
         self._strip_imgs: dict = {}
         self._strip_photos: list = []
+        ttk.Label(right, text="Molette, double-clic ou touches + / − : zoom · glisser : déplacer la carte · "
+                  "clic sur un groupe : ses photos · Échap : fermer", style="Small.TLabel").pack(
+            side="bottom", anchor="w", pady=(SPACE_XS, 0))
         self.map = tk.Canvas(right, bg=COLORS["well"], highlightthickness=0)
         self.map.pack(side="top", fill="both", expand=True)
         body.add(right, minsize=px(420))
@@ -11918,10 +13062,29 @@ class GeoWindow:
         return self._palette(i / max(1, n - 1)) if n > 1 else COLORS["accent_fill"]
 
     # puces J1…Jn, interrupteurs, lecture
+    def _with_route(self, action) -> None:
+        """3.4 : bouton de la rangée « Itinéraire… » : coche l'itinéraire, puis lance l'action demandée."""
+        if not self.route_var.get():
+            self.route_var.set(True)
+            self._route_changed()
+        if action is None:
+            return
+        if not self.route:
+            messagebox.showinfo("Itinéraire", self.route_note or "Aucune photo datée sur la carte : l'itinéraire "
+                                "suit les dates de prise de vue.", parent=self.win)
+            return
+        action()
+
     def _update_route_bar(self) -> None:
         bar = self.route_bar
         for wdg in self.chips.winfo_children():
             wdg.destroy()
+        offer = getattr(self, "route_offer", None)
+        if offer is not None:
+            if self.route_var.get():
+                offer.pack_forget()
+            elif not offer.winfo_ismapped():
+                offer.pack(fill="x", after=self.filter_bar)
         if not self.route_var.get() or (not self.route and not self.hours):
             bar.pack_forget()
             return
@@ -13505,7 +14668,7 @@ class SlideshowWindow:
             c.create_text(24, h - 24, text=info, anchor="sw", fill=COLORS["slideshow_text"], font=self.app.font)
             c.create_text(w - 24, h - 24, anchor="se", fill=COLORS["slideshow_muted"], font=self.app.font_small,
                           text=f"{'▶' if self.playing else '❚❚'} {self.interval} s · Espace pause · ←/→ · +/- "
-                               f"intervalle · I infos · L boucle{' (activée)' if self.loop else ''} · Échap")
+                               f"intervalle · I infos · L boucle{' (activée)' if self.loop else ''} · F plein écran · Échap")
         if self._message:
             c.create_text(w // 2, 60, text=self._message, fill=COLORS["on_overlay"], font=self.app.font_title)
 
@@ -14358,7 +15521,7 @@ class SettingsWindow:
         self.check("Barre d'outils", a.toolbar_var, a.toggle_toolbar)
         self.check("Panneau latéral réduit en colonne d'icônes (F9)", a.sidebar_var,
                    lambda: a.toggle_sidebar(a.sidebar_var.get()))
-        self.check("Légende des pastilles au-dessus de la grille", a.legend_var,
+        self.check("Légende des vignettes et raccourcis clavier au-dessus de la grille", a.legend_var,
                    lambda: a.show_tile_legend(a.legend_var.get()))
         self.home_var = tk.BooleanVar(value=st.home_startup)
         self.check("Afficher l'accueil au démarrage", self.home_var, self._home_startup)
@@ -14997,7 +16160,7 @@ class MainWindow:
         self.toolbar_var = tk.BooleanVar(value=self.settings.toolbar)
         m_view.add_checkbutton(label="Barre d'outils", variable=self.toolbar_var, command=self.toggle_toolbar)
         self.legend_var = tk.BooleanVar(value=self.settings.tile_legend)
-        m_view.add_checkbutton(label="Légende des pastilles des vignettes", variable=self.legend_var,
+        m_view.add_checkbutton(label="Légende des vignettes et raccourcis clavier", variable=self.legend_var,
                                command=lambda: self.show_tile_legend(self.legend_var.get()))
         self.sidebar_var = tk.BooleanVar(value=self.settings.sidebar_collapsed)          # V3
         m_view.add_checkbutton(label="Panneau latéral réduit", variable=self.sidebar_var, accelerator="F9",
@@ -15402,7 +16565,12 @@ class MainWindow:
         sbtn("Exporter", "file", lambda: ExportDialog(self, self.root, "selection"), "Exporter les métadonnées")
         sbtn("Infos", "info", self.batch_properties, "Propriétés communes de la sélection")
         self.btn_sel_compare = sbtn("Comparer", "library", self.compare_selection, "Comparer deux photos")
-        sbtn("Diaporama", "play", lambda: self.start_slideshow("selection"), "Diaporama de la sélection")
+        self.btn_sel_show = sbtn("Diaporama", "play", lambda: self.start_slideshow("selection"), "Diaporama de la sélection")
+        # V5 : même position GPS pour toute la sélection (mode dossier seulement ; affiché par _selection_changed)
+        self.btn_sel_gps = sbtn("GPS", "shield", self.gps_location_batch,
+                                "Localisation GPS de la sélection : une même position pour toutes les photos "
+                                "(JPEG du mode dossier), la dernière enregistrée étant proposée ; sauvegarde "
+                                "vérifiée de chaque original")
         self.btn_sel_up = ttk.Button(sb_inner, image=ic.get("chev_left", 16), style="Icon.TButton",
                                      command=lambda: self.valbum_move_selection(-1))
         Tooltip(self.btn_sel_up, "Avancer dans l'album virtuel")
@@ -15411,10 +16579,12 @@ class MainWindow:
         Tooltip(self.btn_sel_down, "Reculer dans l'album virtuel")
         self.btn_sel_remove = ttk.Button(sb_inner, text="Retirer de l'album", style="Ghost.TButton",
                                          command=self.valbum_remove_selection)
-        clear = ttk.Button(sb_inner, image=ic.get("close", 14, "muted"), style="Icon.TButton",
-                           command=self.clear_selection)
+        # 3.4 (V5) : bouton visible, avec son raccourci (la croix seule passait inaperçue)
+        clear = ttk.Button(sb_inner, text="Tout désélectionner (Échap)", image=ic.get("close", 14, "secondary"),
+                           compound="left", style="Ghost.TButton", command=self.clear_selection)
         clear.pack(side="right")
-        Tooltip(clear, "Tout désélectionner (Échap)")
+        Tooltip(clear, "Tout désélectionner (Échap) ; Ctrl+clic retire une seule photo")
+        self.btn_sel_clear = clear
 
         grid_frame = ttk.Frame(content, style="Bg.TFrame")
         grid_frame.pack(side="top", fill="both", expand=True)
@@ -15425,6 +16595,9 @@ class MainWindow:
         self.legend_bar.tag_bind("close", "<Button-1>", lambda e: self.show_tile_legend(False))
         self.legend_bar.tag_bind("close", "<Enter>", lambda e: self.legend_bar.configure(cursor="hand2"))
         self.legend_bar.tag_bind("close", "<Leave>", lambda e: self.legend_bar.configure(cursor=""))
+        self.legend_bar.tag_bind("keys", "<Button-1>", lambda e: self.show_shortcuts())
+        self.legend_bar.tag_bind("keys", "<Enter>", lambda e: self.legend_bar.configure(cursor="hand2"))
+        self.legend_bar.tag_bind("keys", "<Leave>", lambda e: self.legend_bar.configure(cursor=""))
         if self.settings.tile_legend:
             self.legend_bar.pack(side="top", fill="x", before=grid_frame, padx=(SPACE_XL, SPACE_L))
         self.canvas = tk.Canvas(grid_frame, bg=COLORS["bg"], highlightthickness=0)
@@ -15679,7 +16852,7 @@ class MainWindow:
         m.add_checkbutton(label="Panneau latéral réduit (F9)", variable=self.sidebar_var,
                           command=lambda: self.toggle_sidebar(self.sidebar_var.get()))
         m.add_checkbutton(label="Barre d'outils", variable=self.toolbar_var, command=self.toggle_toolbar)
-        m.add_checkbutton(label="Légende des pastilles des vignettes", variable=self.legend_var,
+        m.add_checkbutton(label="Légende des vignettes et raccourcis clavier", variable=self.legend_var,
                           command=lambda: self.show_tile_legend(self.legend_var.get()))
         m.add_separator()
         m.add_command(label="Grille", state="disabled")
@@ -15983,6 +17156,8 @@ class MainWindow:
         for b in getattr(self, "_selbar_buttons", []):
             b.configure(compound="left" if level == 0 else "image",
                         style="Ghost.TButton" if level == 0 else "Icon.TButton")
+        if hasattr(self, "btn_sel_clear"):     # 3.4 : le texte reste, même étroit (la croix seule passait inaperçue)
+            self.btn_sel_clear.configure(text="Tout désélectionner (Échap)" if level == 0 else "Désélectionner")
         for b, txt in ((self.btn_prev, "Précédent"), (self.btn_next, "Suivant")):
             b.configure(text=txt if level < 2 else "", compound=("left" if b is self.btn_prev else "right")
                         if level < 2 else "image")
@@ -18028,7 +19203,11 @@ class MainWindow:
             self._draw_tile_legend()
         else:
             self.legend_bar.pack_forget()
-            self._set_status("Légende masquée — Affichage › Légende des pastilles des vignettes pour la retrouver.")
+            self._set_status("Légende masquée — Affichage › Légende des vignettes et raccourcis clavier pour la retrouver.")
+
+    GRID_KEYS = ("Ctrl+clic : sélectionner ou retirer une photo", "Maj+clic : sélectionner jusqu'à cette photo",
+                 "Ctrl+A : toute la page", "Échap : tout désélectionner", "Espace : aperçu plein écran",
+                 "F, T, N, I, M, B : sur la vignette survolée", "Page préc. / suiv. : changer de page")
 
     def _draw_tile_legend(self) -> None:
         """Pastilles réelles suivies de leur sens, sur une ou plusieurs lignes selon la largeur."""
@@ -18066,8 +19245,7 @@ class MainWindow:
                  (pill("M", COLORS["accent_fill"], 210, pin=True), "photos proches sur la carte (M)"),
                  (pill("", pin=True), "géolocalisée"),
                  (pill("RAW+JPG"), "format : RAW, RAW+JPG, VIDÉO"),
-                 (pill("★★★"), "note"),
-                 (None, "Espace : aperçu plein écran")]
+                 (pill("★★★"), "note")]
         x, y = 0, row_h // 2
         title = "Sur les vignettes :"
         c.create_text(x, y, text=title, font=self.font_bold, fill=COLORS["text"], anchor="w")
@@ -18081,6 +19259,19 @@ class MainWindow:
                 x += draw(x, y) + px(6)
             c.create_text(x, y, text=text, font=fs, fill=COLORS["muted"], anchor="w")
             x += fs.measure(text) + px(18)
+        # 3.4 (V5) : les raccourcis de la grille, affichés sur la page (demande de l'auteur du 29/12)
+        x, y = 0, y + row_h
+        title = "Au clavier :"
+        c.create_text(x, y, text=title, font=self.font_bold, fill=COLORS["text"], anchor="w")
+        x += self.font_bold.measure(title) + px(12)
+        for text in self.GRID_KEYS + ("Tous les raccourcis…",):
+            need = fs.measure(text) + px(18)
+            if x + need > width - close_w and x > 0:
+                x, y = px(12), y + row_h
+            link = text.endswith("…")
+            c.create_text(x, y, text=text, font=fs, fill=COLORS["accent"] if link else COLORS["muted"], anchor="w",
+                          tags=("keys",) if link else ())
+            x += need
         c.create_text(width - 2, row_h // 2, text="Masquer ×", font=fs, fill=COLORS["accent"], anchor="e",
                       tags=("close",))
         h = y + row_h // 2 + px(4)
@@ -18600,6 +19791,28 @@ class MainWindow:
         return writeauth.Context(folder_mode, root, writeauth.roots(protected),
                                  writeauth.roots(self.settings.write_backup_dirs))
 
+    def refresh_written_photo(self, p: Photo) -> None:
+        """V5 : après une écriture ou une restauration, relit la photo dans le cache des métadonnées
+        (coordonnées, lieu nommé, empreintes) : sa signature taille:mtime ne suffit pas à le
+        signaler, puisque la date est conservée. Sans Tk : appelé depuis un thread."""
+        try:
+            if os.path.isfile(self.meta_path()):
+                self.meta_index().refresh_one(self.meta_key(p), p.id, p.image_path)
+        except (sqlite3.Error, OSError, PermissionError) as exc:
+            sys.stderr.write(f"[mode WRITE] cache des métadonnées non mis à jour : {exc}\n")
+        try:
+            p.size = os.path.getsize(p.image_path)
+        except OSError:
+            pass
+
+    def gps_files_changed(self, paths) -> None:
+        """V5 : fichiers réécrits (coordonnées) ou restaurés : visionneuses et vignettes relues. Thread Tk."""
+        for v in list(PhotoViewer._instances or ()):
+            for path in paths:
+                v.forget_file(path)
+        if self.page_photos and self.view.kind != "timeline":
+            self._layout()
+
     def remember_backup_root(self, root: str) -> None:
         """Retient le dossier de sauvegarde d'un disque (il remplace l'ancien dossier du même disque)."""
         try:
@@ -18617,9 +19830,55 @@ class MainWindow:
         self.settings.write_backup_dirs = [root] + keep
         self.settings.save()
 
-    def gps_location(self, p: Photo, path: str, parent=None) -> None:
+    def folder_gps_points(self, p: Photo) -> list[dict]:
+        """V5 : les autres photos du même dossier déjà géolocalisées, d'après le cache des métadonnées
+        (lecture seule ; vide si le dossier n'a pas encore été analysé). Sans Tk."""
+        out: list[dict] = []
+        try:
+            if not os.path.isfile(self.meta_path()):
+                return out
+            folder = os.path.dirname(p.image_path)
+            me = path_key(p.image_path)
+            con = self.meta_index().connect()
+            try:
+                rows = con.execute("SELECT key, path, gps_lat, gps_lon, taken FROM photo_meta "
+                                   "WHERE gps_lat IS NOT NULL AND gps_lon IS NOT NULL "
+                                   "AND substr(path, 1, ?) = ? LIMIT 5000",
+                                   (len(folder) + 1, folder + os.sep)).fetchall()
+            finally:
+                con.close()
+        except (sqlite3.Error, OSError, PermissionError):
+            return out
+        for r in rows:
+            path = r["path"] or ""
+            if r["key"] == me or os.path.dirname(path) != folder:
+                continue
+            if -90 <= r["gps_lat"] <= 90 and -180 <= r["gps_lon"] <= 180 and (r["gps_lat"], r["gps_lon"]) != (0, 0):
+                out.append({"lat": r["gps_lat"], "lon": r["gps_lon"], "taken": r["taken"],
+                            "name": os.path.basename(path)})
+        return out
+
+    def gps_location_batch(self, parent=None) -> None:
+        """V5 : « Localisation GPS » de la sélection (une même position pour toutes les photos)."""
+        parent = parent or self.root
+        if self.mode != MODE_FOLDER:
+            messagebox.showinfo("Localisation GPS", "La localisation GPS ne modifie que des JPEG du mode dossier ; "
+                                "les bibliothèques iPhoto et Photos restent en lecture seule.", parent=parent)
+            return
+        photos = [p for p in self.selected_photos() if not p.is_video]
+        if not photos:
+            messagebox.showinfo("Localisation GPS", "La sélection ne contient aucune photo.", parent=parent)
+            return
+        if len(photos) > GpsBatchDialog.MAX:
+            messagebox.showinfo("Localisation GPS", f"{format_count(len(photos))} photos sélectionnées : la "
+                                f"localisation GPS en traite au plus {GpsBatchDialog.MAX} à la fois.", parent=parent)
+            return
+        photos.sort(key=lambda p: (p.date or 0, p.filename or ""))
+        GpsBatchDialog(self, parent, photos)
+
+    def gps_location(self, p: Photo, path: str, parent=None, note: str = "") -> None:
         """V5 : inspecte le fichier (lecture seule) et montre s'il pourra être modifié, ou pourquoi non ;
-        la fenêtre propose ensuite la sauvegarde et la restauration (étape 2)."""
+        la fenêtre propose ensuite la saisie des coordonnées, leur écriture et la restauration."""
         parent = parent or self.root
         ctx = self._write_context(p)
         svc = self._write_service()
@@ -18628,16 +19887,16 @@ class MainWindow:
         def work():
             ok, why = svc.available()
             if not ok:
-                return None, why, ""
+                return None, why, "", []
             try:
-                return svc.inspect_writable_file(path, ctx), "", why
+                return svc.inspect_writable_file(path, ctx), "", why, self.folder_gps_points(p)
             except WriteRefused as exc:
-                return None, exc.message, why
+                return None, exc.message, why, []
 
         def done(res, error):
             self._set_status("")
-            ticket, reason, version = res if res else (None, str(error or "erreur inconnue"), "")
-            GpsLocationDialog(self, parent, p, path, ticket, reason, version)
+            ticket, reason, version, others = res if res else (None, str(error or "erreur inconnue"), "", [])
+            GpsLocationDialog(self, parent, p, path, ticket, reason, version, others, note)
 
         self._run_background(work, done)
 
@@ -19003,6 +20262,10 @@ class MainWindow:
         if n:
             self.selbar_count.config(text=plural(n, "photo sélectionnée", "photos sélectionnées"))
             self.btn_sel_compare.state(["!disabled"] if n == 2 else ["disabled"])
+            if self.mode == MODE_FOLDER:
+                self.btn_sel_gps.pack(side="left", padx=(2, 0), after=self.btn_sel_show)
+            else:
+                self.btn_sel_gps.pack_forget()
             in_valbum = self.mode == MODE_COLLECTIONS and self.view.kind == "valbum"
             for b in (self.btn_sel_up, self.btn_sel_down, self.btn_sel_remove):
                 (b.pack if in_valbum else b.pack_forget)(**({"side": "left", "padx": (2, 0)} if in_valbum else {}))
@@ -22326,6 +23589,11 @@ class MainWindow:
             "  Ctrl+O : ouvrir une autre bibliothèque\n  Ctrl+Maj+O : ouvrir un dossier\n"
             "  Ctrl+F : rechercher\n  F5 : recharger\n  F9 : réduire ou déplier le panneau latéral\n  Ctrl+, : réglages\n  Page préc. / Page suiv. : changer de page\n"
             "  Ctrl+Maj+S : copier l'album, l'événement ou le dossier sélectionné\n  Ctrl+Q : quitter\n\n"
+            "  Ctrl+G : aller à la page… ; Ctrl+Début / Ctrl+Fin : première / dernière page\n"
+            "  Ctrl+H : historique des photos ; Ctrl+K : nuages de mots-clés\n\n"
+            "Sélection (grille) :\n"
+            "  Ctrl+clic : sélectionner ou retirer une photo\n  Maj+clic : sélectionner jusqu'à cette photo\n"
+            "  Ctrl+A : sélectionner toute la page\n  Échap ou « Tout désélectionner » : vider la sélection\n\n"
             "Sur la vignette survolée (ou dans la visionneuse) :\n"
             "  Ctrl+C : copier l'image dans le presse-papiers\n  Ctrl+Maj+C : copier le chemin du fichier\n"
             "  Ctrl+S : copier vers un dossier\n  F : ajouter aux favoris / retirer\n  T : tags\n"
@@ -22336,7 +23604,12 @@ class MainWindow:
             "  ← / → (ou Espace) : photo précédente / suivante\n  Début / Fin : première / dernière photo\n"
             "  R : tourner l'affichage d'un quart de tour (le fichier n'est pas modifié)\n"
             "  I : afficher ou masquer le panneau d'informations\n"
-            "  F11 : plein écran\n  M : photos proches sur la carte\n  Échap : fermer",
+            "  F11 : plein écran\n  M : photos proches sur la carte\n  + / − : zoom ; 0 : ajuster ; 1 : taille réelle\n"
+            "  Échap : fermer\n\n"
+            "Carte : molette, double-clic ou + / − : zoom ; Échap : fermer\n"
+            "Diaporama : Espace pause ; ← / → ; + / − intervalle ; I infos ; L boucle ; F plein écran ; Échap\n"
+            "Catalogue : Alt+↑ / Alt+↓ déplacer ; Suppr écarter ou reprendre\n"
+            "Note : Ctrl+Entrée enregistrer",
             parent=self.root)
 
     def show_about(self) -> None:

@@ -93,10 +93,12 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 > [!WARNING]
 > **V5 en développement : modification des coordonnées GPS** des JPEG ouverts par *Explorer un
 > dossier*, avec sauvegarde vérifiée et restauration exacte. Les bibliothèques iPhoto / Photos ne
-> sont jamais touchées. Étape 2 (paquet d'essai) : le bouton **« Localisation GPS… »** de la
-> fenêtre EXIF vérifie si un fichier pourra être modifié, crée une **sauvegarde vérifiée** dans le
-> dossier de sauvegarde du disque et **restaure l'original**. Les coordonnées ne sont pas encore
-> modifiables. Plan :
+> sont jamais touchées. Étape 3 (paquet d'essai) : le bouton **« Localisation GPS… »** de la
+> fenêtre EXIF place la nouvelle position sur une carte ou dans des champs. Après une
+> **prévisualisation** et une confirmation, iphotor fait une **sauvegarde vérifiée**, écrit les
+> coordonnées, puis **vérifie** le fichier : tout le reste doit être identique, pixels compris.
+> « Restaurer… » remet l'original. iphotor propose de créer lui-même le dossier de sauvegarde du
+> disque. Plan :
 > [docs/audit/WRITE_IMPLEMENTATION_PLAN.md](docs/audit/WRITE_IMPLEMENTATION_PLAN.md).
 
 ### 🎞️ La série 4.1 en un coup d'œil
