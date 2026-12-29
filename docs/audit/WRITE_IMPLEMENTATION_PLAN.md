@@ -105,6 +105,11 @@ aux JPEG », puis « dossier choisi une fois ») :
   Sinon, il refuse et redemande un dossier.
 - Une photo située **dans un dossier de sauvegarde** n'est jamais modifiable, même si ce dossier est
   ouvert en mode dossier.
+- *Précision de l'étape 2* : le dossier doit être un **espace dédié**. Il est vide, ou c'est déjà
+  un dossier de sauvegarde d'iphotor ; sinon, iphotor propose d'y créer « Sauvegardes iphotor ». Un
+  marqueur `.iphotor-sauvegardes` est posé à sa racine, et tout fichier situé sous ce marqueur est
+  refusé, même si les réglages sont perdus. Sans espace dédié, choisir par exemple le dossier
+  personnel aurait rendu toutes ses photos non modifiables.
 - Un **disque débranché** rend ses sauvegardes indisponibles : l'historique le montre, et aucune
   écriture ni restauration n'est possible sur ce disque tant qu'il manque.
 

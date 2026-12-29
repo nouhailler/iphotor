@@ -21,6 +21,7 @@ from .erreurs import WriteRefused
 JPEG_MAGIC = b"\xff\xd8\xff"
 APPLE_SUFFIXES = (".photoslibrary", ".photolibrary", ".migratedphotolibrary", ".aplibrary")
 CHUNK = 1024 * 1024
+BACKUP_MARKER = ".iphotor-sauvegardes"   # posé à la racine de chaque dossier de sauvegarde (étape 2)
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,22 @@ def apple_library_above(path: str) -> Optional[str]:
         d = parent
 
 
+def backup_root_above(path: str) -> Optional[str]:
+    """Premier dossier de sauvegarde d'iphotor (repéré par son marqueur) parmi les parents, ou None.
+    Même si les réglages sont perdus, une sauvegarde n'est jamais modifiable."""
+    d = os.path.dirname(path)
+    while True:
+        try:
+            if os.path.isfile(os.path.join(d, BACKUP_MARKER)):
+                return d
+        except OSError:
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+
+
 def sha256_of(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -93,8 +110,9 @@ def _no_link_below(root: str, path: str) -> None:
                                "il reste en lecture seule.")
 
 
-def check(path: str, ctx: Context, digest: bool = True) -> FileState:
-    """Toutes les conditions du plan, § 3 (hors ExifTool, vérifié par le service). Lecture seule."""
+def check(path: str, ctx: Context, digest: bool = True, require_jpeg: bool = True) -> FileState:
+    """Toutes les conditions du plan, § 3 (hors ExifTool, vérifié par le service). Lecture seule.
+    ``require_jpeg=False`` sert à la restauration : le fichier à remplacer n'a pas à être un JPEG valide."""
     if not sys.platform.startswith("linux"):
         raise WriteRefused(E.PLATEFORME, "La modification des photos n'est proposée que sous Linux.")
     if not ctx.mode_folder or not ctx.folder_root:
@@ -121,6 +139,9 @@ def check(path: str, ctx: Context, digest: bool = True) -> FileState:
         if b and osutil.is_inside(real, b):
             raise WriteRefused(E.DOSSIER_SAUVEGARDE, "Le fichier est une sauvegarde d'iphotor : "
                                "il n'est jamais modifié.")
+    if backup_root_above(real):
+        raise WriteRefused(E.DOSSIER_SAUVEGARDE, "Le fichier se trouve dans un dossier de sauvegarde d'iphotor : "
+                           "il n'est jamais modifié.")
     try:
         st = os.lstat(real)
     except OSError as exc:
@@ -140,6 +161,9 @@ def check(path: str, ctx: Context, digest: bool = True) -> FileState:
         pass
     if not os.access(real, os.R_OK | os.W_OK) or not os.access(folder, os.W_OK | os.X_OK):
         raise WriteRefused(E.PERMISSION, "Droits insuffisants pour modifier ce fichier ou son dossier.")
+    if not require_jpeg:
+        return FileState(real, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns,
+                         sha256_of(real) if digest else "")
     try:
         with open(real, "rb") as f:
             head = f.read(3)

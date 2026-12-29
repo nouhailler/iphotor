@@ -23,6 +23,14 @@ FORMAT_NON_VALIDE = "FORMAT_NON_VALIDE"
 FICHIER_MODIFIE = "FICHIER_MODIFIE"
 JETON_INCONNU = "JETON_INCONNU"
 COORDONNEES = "COORDONNEES"
+# Étape 2 : sauvegardes et restauration
+SAUVEGARDE_DOSSIER = "SAUVEGARDE_DOSSIER"        # dossier de sauvegarde absent, refusé ou à choisir
+SAUVEGARDE_NON_DEDIE = "SAUVEGARDE_NON_DEDIE"      # dossier non vide : proposer « Sauvegardes iphotor »
+SAUVEGARDE_ECHEC = "SAUVEGARDE_ECHEC"            # la copie n'a pas pu être faite ou vérifiée
+SAUVEGARDE_INVALIDE = "SAUVEGARDE_INVALIDE"      # sauvegarde absente, incomplète ou altérée
+DISQUE_PLEIN = "DISQUE_PLEIN"
+RESTAURATION_ECHEC = "RESTAURATION_ECHEC"
+CONFIRMATION_ABSENTE = "CONFIRMATION_ABSENTE"
 
 
 class WriteRefused(Exception):

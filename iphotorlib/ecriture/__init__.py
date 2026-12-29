@@ -7,6 +7,8 @@ Périmètre de la V5 (décisions de l'auteur du 29/12/2026, docs/audit/WRITE_IMP
 coordonnées GPS des JPEG du mode dossier, une photo à la fois, Linux seulement ; bibliothèques
 iPhoto / Photos jamais touchées.
 
-État de l'étape 1 : inspection, conversion GPS, ExifTool en lecture, journal. **Aucune fonction de ce
-paquet n'écrit encore dans une photo** (sauvegardes : étape 2 ; écriture : étape 3).
+Étape 1 : inspection, conversion GPS, ExifTool en lecture, journal.
+Étape 2 : sauvegardes vérifiées (``sauvegarde``) et restauration de l'original. La restauration est la
+seule opération qui remplace une photo, et seulement par sa copie exacte. **Les coordonnées GPS ne
+sont pas encore écrites** (étape 3).
 """

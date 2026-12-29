@@ -624,8 +624,9 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 ## 8. Reste à faire (état au 28 décembre 2026 : 4.1.5 publiée)
 
 > **📅 V5 en cours (29/12/2026)** : phase 0 faite (audit et plan dans `docs/audit/`, aucune
-> modification du code) ; questions tranchées ; **étape 1 faite** (vérification seulement, paquet
-> d'essai `5.0.0~v5etape1`) ; étape 2 (sauvegardes) sur accord. Programme d'origine :
+> modification du code) ; questions tranchées ; **étape 1 faite et commitée** (`5a7c85a`,
+> vérification seulement) ; **étape 2 faite** (sauvegardes et restauration, paquet d'essai
+> `5.0.0~v5etape2`, commitée, pas encore poussée) ; étape 3 (écriture GPS) sur accord. Programme d'origine :
 >
 > **📅 PROGRAMME DU 29/12/2026** : évolution **READ ONLY /
 > WRITE et GPS Geotagging** (modifier les coordonnées GPS EXIF d'une photo choisie, avec sauvegarde
@@ -708,7 +709,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
-| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0 et **étape 1 faites le 29/12** (vérification seulement, aucune écriture) ; paquet d'essai `5.0.0~v5etape1` ; étape 2 sur accord | § 8.12, `reports/write-gps/` |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 et 2 faites le 29/12** (vérification ; sauvegarde et restauration) ; paquets d'essai `5.0.0~v5etape1` et `5.0.0~v5etape2` ; étape 3 sur accord | § 8.12, `reports/write-gps/` |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -1912,7 +1913,8 @@ Essai de faisabilité d'ExifTool 13.25 hors dépôt, sur un JPEG généré :
 5. **toutes les sauvegardes gardées**, nettoyage à la main seulement ;
 6. **refus** des liens physiques, des fichiers d'un autre propriétaire et des albums virtuels.
 
-**Étape 1 faite le 29/12/2026** (pas encore commitée) : paquet `iphotorlib/ecriture/` (`erreurs`,
+**Étape 1 faite le 29/12/2026**, essayée par l'auteur (bouton et fenêtre vus sur une vraie photo),
+commitée et poussée (`5a7c85a`) : paquet `iphotorlib/ecriture/` (`erreurs`,
 `gps`, `exiftool`, `autorisation`, `journal`, `service`), **sans aucune fonction d'écriture** ; bouton
 **« Localisation GPS… »** dans la fenêtre EXIF (`ExifDialog`) → `MainWindow.gps_location()` →
 `GpsLocationDialog`, qui montre le résultat de l'inspection ; § 2, point 1, réécrit ; diagnostic ;
@@ -1926,7 +1928,58 @@ l'auteur) :
   fichier modifié après l'inspection (`FICHIER_MODIFIE`), jeton inventé (`JETON_INCONNU`) ;
 - contenus des fichiers inchangés (SHA-256) ; refus journalisés.
 
-**Prochaine étape (2), sur l'accord de l'auteur** : sauvegardes et restauration (plan, § 4).
+**Étape 2 faite le 29/12/2026** (commitée le 29/12, pas encore poussée) : sauvegardes et restauration (plan, § 4).
+- `iphotorlib/ecriture/sauvegarde.py` :
+  - `check_backup_root` : même disque (`st_dev`), hors du dossier ouvert, hors bibliothèques Apple
+    et sources consultées, pas de lien, disque inscriptible, **espace dédié** (vide ou déjà marqué),
+    sinon `SAUVEGARDE_NON_DEDIE` ;
+  - `make_dedicated` crée « Sauvegardes iphotor », après confirmation de l'auteur dans l'interface ;
+  - `ensure_marker` pose `.iphotor-sauvegardes` ; `autorisation.backup_root_above` refuse alors
+    tout fichier situé sous un marqueur (`DOSSIER_SAUVEGARDE`), même si les réglages sont perdus ;
+  - `create` : `AAAA/MM/<op>/original.jpg` et `manifeste.json` (version 1 : photo, sauvegarde,
+    `metadata_before`, `planned`, `after` = None jusqu'à l'étape 3, `restorations`) ;
+    `O_EXCL`, `fsync`, renommage, relecture du SHA-256, retour en arrière en cas d'échec, place
+    libre vérifiée ;
+  - `verify`, `plan_restore` (`identical`, `matches_written`, `changed_since`) et `restore`
+    (temporaire `.iphotor-restauration-<op>.jpg` dans le dossier de la photo, `chmod` et `utime`
+    d'origine, `os.replace`, SHA-256 final égal à l'original).
+- Nouveaux codes : `SAUVEGARDE_DOSSIER`, `SAUVEGARDE_NON_DEDIE`, `SAUVEGARDE_ECHEC`,
+  `SAUVEGARDE_INVALIDE`, `DISQUE_PLEIN`, `RESTAURATION_ECHEC`, `CONFIRMATION_ABSENTE`.
+- `service` : `backup_root_for`, `check_backup_root`, `adopt_backup_root`, `create_backup`
+  (journal `PENDING` → `BACKUP_CREATED` → `VERIFIED`, ou `FAILED`), `backups_of`, `plan_restore`,
+  `restore_original(plan, confirmed=True)` (`RESTORED` ; restauration notée au manifeste ; les
+  jetons du fichier sont annulés, car son inode change).
+- `Settings.write_backup_dirs` : un dossier par disque, remplacé par `remember_backup_root` ;
+  un dossier dont le disque est débranché reste retenu. `_write_context` passe ces dossiers au
+  contrôle.
+- `GpsLocationDialog` : lignes « Dossier de sauvegarde » et « Sauvegardes de ce fichier », boutons
+  « Créer une sauvegarde » et « Restaurer… » (dernière sauvegarde disponible). Le premier usage
+  demande le dossier : explication, `askdirectory`, puis proposition de « Sauvegardes iphotor » si
+  le dossier n'est pas vide. Après chaque opération, la fenêtre est rouverte avec une nouvelle
+  inspection.
+
+Contrôle rapide hors dépôt (JPEG générés, journal séparé) :
+- refus du dossier de sauvegarde avec la bonne raison : dans le dossier ouvert, parent du dossier
+  ouvert, autre disque (`/dev/shm`), dans une `iPhoto Library`, absent, lien, non vide
+  (`SAUVEGARDE_NON_DEDIE`) ;
+- acceptés : dossier vide ; « Sauvegardes iphotor » créé en 700 ;
+- sauvegarde : SHA-256 identique, fichier en 600 ; photo intacte (contenu, date, inode) ;
+  statut `VERIFIED` ;
+- une sauvegarde ouverte en mode dossier reste non modifiable ;
+- restauration : sans confirmation → `CONFIRMATION_ABSENTE` ; date, droits et contenu de
+  l'original rétablis ; ancien jeton annulé ;
+- après une modification extérieure, `changed_since` est vrai et la restauration rend l'original ;
+  un fichier modifié entre la vérification et le remplacement → `FICHIER_MODIFIE`, sans
+  temporaire laissé ;
+- refusés : sauvegarde altérée ou manifeste absent (`SAUVEGARDE_INVALIDE`), photo modifiée entre
+  l'inspection et la sauvegarde (`FICHIER_MODIFIE`, rien laissé dans le dossier de sauvegarde) ;
+- fenêtre construite dans un écran virtuel : boutons, sauvegarde, réouverture, restauration, sans
+  erreur Tk. Le choix du dossier au premier usage (`askdirectory`) est à essayer par l'auteur.
+
+Reste pour l'étape 3 : la mise à jour explicite des caches `photo_meta` et `photo_place` après une
+écriture **et après une restauration** (signature `taille:mtime` inchangée, constat C5).
+
+**Prochaine étape (3), sur l'accord de l'auteur** : écriture GPS et dialogue (plan, § 5 et § 6).
 
 <a id="pistes"></a>
 

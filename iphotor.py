@@ -150,7 +150,8 @@ try:
     from iphotorlib import tiles as tilelib  # noqa: E402
     from iphotorlib import lieux as lieuxlib  # noqa: E402
     from iphotorlib import wikipedia as wikipedialib  # noqa: E402
-    from iphotorlib.ecriture import autorisation as writeauth, gps as writegps, service as writelib  # noqa: E402   V5 : mode WRITE
+    from iphotorlib.ecriture import autorisation as writeauth, gps as writegps, sauvegarde as writesave, \
+    service as writelib  # noqa: E402   V5 : mode WRITE
     from iphotorlib.ecriture.erreurs import WriteRefused  # noqa: E402
     from iphotorlib import design as ds  # noqa: E402   V3 : Photo Library Studio Design System
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
@@ -1268,6 +1269,7 @@ class Settings:
         self.video_opts: dict = {}           # 4.1 : derniers réglages de l'export vidéo (videolib.DEFAULTS)
         self.video_dir: str = ""             # 4.1 : dernier dossier d'enregistrement d'une vidéo
         self.route_dir: str = ""             # 4.1.1 : dernier dossier d'enregistrement d'un parcours (GPX, KML, KMZ)
+        self.write_backup_dirs: list[str] = []  # V5 : dossiers de sauvegarde du mode WRITE (un par disque)
         self.load()
 
     def load(self) -> None:
@@ -1318,6 +1320,7 @@ class Settings:
             self.video_opts = {k: v for k, v in vo.items() if k in videolib.DEFAULTS} if isinstance(vo, dict) else {}
             self.video_dir = str(data.get("video_dir", "") or "")
             self.route_dir = str(data.get("route_dir", "") or "")
+            self.write_backup_dirs = [_as_str(p) for p in data.get("write_backup_dirs", []) or [] if p]
             self.visual_model = data.get("visual_model", "signature") \
                 if data.get("visual_model") in ("signature", "dinov2") else "signature"
             # V4 : taille de chaque fenêtre secondaire (pixels logiques), retrouvée à la réouverture
@@ -1355,6 +1358,7 @@ class Settings:
                            "map_tiles_sharp": self.map_tiles_sharp,
                            "visual_enabled": self.visual_enabled, "visual_model": self.visual_model,
                            "video_opts": self.video_opts, "video_dir": self.video_dir, "route_dir": self.route_dir,
+                           "write_backup_dirs": self.write_backup_dirs,
                            "window_sizes": {k: list(v) for k, v in getattr(self, "window_sizes", {}).items()}},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
@@ -5821,10 +5825,11 @@ class ExifDialog:
         st.foot_action("Fermer", st.close, primary=True)
         st.foot_action("Copier le texte", self.copy_text, icon="copy")
         if not photo.is_video:
-            # V5, étape 1 : inspection seulement (le fichier peut-il être modifié ? pourquoi ?)
+            # V5 : inspection (le fichier peut-il être modifié ? pourquoi ?), sauvegarde et restauration
             st.foot_action("Localisation GPS…", lambda: app.gps_location(photo, path, self.win), icon="shield",
-                           tip="Vérifie si les coordonnées GPS de ce fichier pourront être modifiées "
-                               "(étape 1 de la V5 : rien n'est encore écrit).")
+                           tip="Vérifie si les coordonnées GPS de ce fichier pourront être modifiées ; "
+                               "sauvegarde et restauration de l'original (étape 2 de la V5 : "
+                               "les coordonnées ne sont pas encore modifiables).")
         if data.get("gps"):
             st.foot_action("OpenStreetMap…", self.open_map, icon="external")
             st.foot_action("Photos proches sur la carte", lambda: app.map_around(photo, self.win), icon="pin")
@@ -5922,18 +5927,21 @@ class ExifDialog:
 
 
 class GpsLocationDialog:
-    """V5 : fenêtre « Localisation GPS » d'une photo. Étape 1 : résultat de l'inspection seulement
-    (le fichier pourra-t-il être modifié ? sinon pourquoi), aucune écriture possible."""
+    """V5 : fenêtre « Localisation GPS » d'une photo. Étape 1 : résultat de l'inspection (le fichier
+    pourra-t-il être modifié ? sinon pourquoi). Étape 2 : sauvegarde vérifiée et restauration de
+    l'original, sans changement des coordonnées (la modification arrive à l'étape 3)."""
 
     def __init__(self, app: "MainWindow", parent, photo: Photo, path: str, ticket, reason: str, version: str):
-        self.app = app
+        self.app, self.photo, self.path, self.ticket, self.parent = app, photo, path, ticket, parent
+        self.svc = app._write_service()
         name = safe_text(photo.filename or photo.label)
         ok = ticket is not None
         self.sw = st = StudioWindow(app, "gps", f"Localisation GPS — {name}", "Localisation GPS", "shield",
-                                    (620, 420), (440, 300), subtitle=safe_text(path), parent=parent)
+                                    (660, 460), (460, 320), subtitle=safe_text(path), parent=parent)
         self.win = st.win
-        st.footer("Étape 1 de la V5 : vérification seulement. La modification des coordonnées n'est pas encore "
-                  "disponible ; rien n'a été écrit dans le fichier.")
+        st.footer("Étape 2 de la V5 : sauvegarde et restauration de l'original, sans changer les coordonnées. "
+                  "La modification des coordonnées arrive à l'étape 3." if ok else
+                  "Ce fichier ne peut pas être modifié par iphotor ; rien n'y a été écrit.")
         body = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L))
         body.pack(fill="both", expand=True)
         head = ttk.Frame(body, style="Panel.TFrame")
@@ -5942,6 +5950,7 @@ class GpsLocationDialog:
                   style="Panel.TLabel").pack(side="left", padx=(0, SPACE_S))
         ttk.Label(head, text=("Ce fichier pourra être modifié" if ok else "Ce fichier reste en lecture seule"),
                   style="Panel.TLabel", font=app.font_bold).pack(side="left")
+        self.backups: list[dict] = []
         if ok:
             lat, lon, alt = ticket.current
             if lat is not None and lon is not None:
@@ -5950,12 +5959,33 @@ class GpsLocationDialog:
                     cur += f" ; altitude {alt:.1f} m".replace(".", ",")
             else:
                 cur = "aucune coordonnée GPS"
+            root = self.svc.backup_root_for(ticket.path, app.settings.write_backup_dirs)
+            self.backups = [b for b in self.svc.backups_of(ticket.path)]
+            avail = [b for b in self.backups if b["available"]]
+            if avail:
+                last = time.strftime("%d/%m/%Y à %H:%M", time.localtime(avail[0]["created"] or 0))
+                saved = f"{len(avail)} disponible{'s' if len(avail) > 1 else ''} ; la dernière du {last}"
+            else:
+                saved = "aucune"
+            if len(self.backups) > len(avail):
+                n = len(self.backups) - len(avail)
+                saved += f" ; {n} introuvable{'s' if n > 1 else ''} (disque débranché ou dossier déplacé)"
             rows = [("Coordonnées actuelles", cur),
                     ("Format", f"{ticket.file_type} (contenu vérifié par Pillow et ExifTool)"),
                     ("Fichier", f"{format_size(ticket.state.size)} ; SHA-256 {ticket.state.sha256[:16]}…"),
                     ("ExifTool", version),
                     ("Champs modifiables", "latitude, longitude et leurs références ; altitude sur demande"
-                     + ("" if ticket.has_gps_block else " ; GPSVersionID sera ajouté (photo sans bloc GPS)"))]
+                     + ("" if ticket.has_gps_block else " ; GPSVersionID sera ajouté (photo sans bloc GPS)")),
+                    ("Dossier de sauvegarde", safe_text(root) if root else
+                     "pas encore choisi pour ce disque : il sera demandé à la première sauvegarde"),
+                    ("Sauvegardes de ce fichier", saved)]
+            st.foot_action("Créer une sauvegarde", self.create_backup, icon="copy", primary=True,
+                           tip="Copie complète de la photo dans le dossier de sauvegarde de ce disque, "
+                               "vérifiée par son empreinte SHA-256. La photo n'est pas modifiée.")
+            rb = st.foot_action("Restaurer…", self.restore, icon="refresh",
+                                tip="Remplace le fichier par sa dernière sauvegarde disponible, après confirmation.")
+            if not avail:
+                rb.state(["disabled"])
         else:
             rows = [("Raison", reason or "inconnue")]
             if version:
@@ -5966,9 +5996,131 @@ class GpsLocationDialog:
         for i, (k, v) in enumerate(rows):
             ttk.Label(grid, text=k, style="Muted.TLabel").grid(row=i, column=0, sticky="nw", padx=(0, SPACE_L),
                                                                 pady=(0, SPACE_S))
-            ttk.Label(grid, text=v, style="Panel.TLabel", justify="left", wraplength=px(400)).grid(
+            ttk.Label(grid, text=v, style="Panel.TLabel", justify="left", wraplength=px(420)).grid(
                 row=i, column=1, sticky="nw", pady=(0, SPACE_S))
         self.win.focus_force()
+
+    # -- outils -------------------------------------------------------------------------------
+    def _alive(self) -> bool:
+        try:
+            return bool(self.win.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def _reopen(self) -> None:
+        """Nouvelle inspection du fichier (nouveau jeton) et fenêtre à jour."""
+        if self._alive():
+            self.sw.close()
+        self.app.gps_location(self.photo, self.path, self.parent)
+
+    def _error(self, title: str, exc) -> None:
+        msg = exc.message if isinstance(exc, WriteRefused) else str(exc or "erreur inconnue")
+        messagebox.showerror(title, msg, parent=self.win if self._alive() else self.parent)
+
+    # -- dossier de sauvegarde du disque ------------------------------------------------------
+    def _backup_root(self) -> Optional[str]:
+        """Dossier de sauvegarde du disque de la photo ; demandé la première fois, puis retenu."""
+        t = self.ticket
+        root = self.svc.backup_root_for(t.path, self.app.settings.write_backup_dirs)
+        if root:
+            return root
+        mount = writesave.mount_point(t.path)
+        home = os.path.expanduser("~")
+        start = home if writesave.mount_point(home) == mount else mount
+        if not messagebox.askokcancel(
+                "Dossier de sauvegarde",
+                "Avant toute modification, iphotor copie la photo dans un dossier de sauvegarde, "
+                f"sur le même disque qu'elle ({mount}).\n\n"
+                "Choisissez ce dossier : il servira pour toutes les photos de ce disque. Il doit être "
+                "hors du dossier ouvert ; s'il n'est pas vide, iphotor y créera « Sauvegardes iphotor ».\n\n"
+                "Les sauvegardes sont toutes gardées : iphotor n'en supprime aucune.", parent=self.win):
+            return None
+        d = filedialog.askdirectory(parent=self.win, title="Dossier de sauvegarde de ce disque",
+                                    initialdir=start, mustexist=True)
+        if not d:
+            return None
+        try:
+            root = self.svc.adopt_backup_root(t.id, d)
+        except WriteRefused as exc:
+            if exc.code != "SAUVEGARDE_NON_DEDIE":
+                self._error("Dossier de sauvegarde", exc)
+                return None
+            if not messagebox.askyesno(
+                    "Dossier de sauvegarde",
+                    f"Ce dossier n'est pas vide :\n{d}\n\nCréer dedans le dossier « {writesave.DEDICATED_NAME} », "
+                    "qui sera réservé aux sauvegardes ?", parent=self.win):
+                return None
+            try:
+                root = self.svc.adopt_backup_root(t.id, d, create_subfolder=True)
+            except WriteRefused as exc2:
+                self._error("Dossier de sauvegarde", exc2)
+                return None
+        self.app.remember_backup_root(root)
+        return root
+
+    # -- actions ------------------------------------------------------------------------------
+    def create_backup(self) -> None:
+        root = self._backup_root()
+        if not root:
+            return
+        t = self.ticket
+        self.app._set_status("Sauvegarde en cours…")
+
+        def done(b, error):
+            self.app._set_status("")
+            if error is not None:
+                self._error("Sauvegarde", error)
+                return
+            messagebox.showinfo("Sauvegarde", "Sauvegarde créée et vérifiée : son empreinte SHA-256 est identique "
+                                f"à celle de l'original.\n\n{b.original}\n\nLa photo n'a pas été modifiée.",
+                                parent=self.win if self._alive() else self.parent)
+            self._reopen()
+
+        self.app._run_background(lambda: self.svc.create_backup(t.id, root), done)
+
+    def restore(self) -> None:
+        avail = [b for b in self.backups if b["available"]]
+        if not avail:
+            return
+        b = avail[0]
+        t = self.ticket
+        name = safe_text(os.path.basename(t.path))
+        when = time.strftime("%d/%m/%Y à %H:%M", time.localtime(b["created"] or 0))
+        self.app._set_status("Vérification de la sauvegarde…")
+
+        def planned(plan, error):
+            self.app._set_status("")
+            if error is not None:
+                self._error("Restaurer", error)
+                return
+            if plan.identical:
+                state = "Le fichier actuel est déjà identique à cette sauvegarde : la restauration ne changera aucun octet."
+            elif plan.changed_since:
+                state = ("Attention : le fichier a changé depuis la sauvegarde. Ces changements seront perdus "
+                         "(ils ne sont pas sauvegardés).")
+            else:
+                state = "Le fichier actuel est celui qu'iphotor a écrit ; il sera remplacé par l'original."
+            if not messagebox.askyesno(
+                    "Restaurer l'original",
+                    f"Remplacer « {name} » par sa sauvegarde du {when} ?\n\n{b['backup']}\n\n{state}\n\n"
+                    "La sauvegarde a été vérifiée (SHA-256) ; elle est conservée après la restauration.",
+                    icon="warning", parent=self.win if self._alive() else self.parent):
+                return
+            self.app._set_status("Restauration en cours…")
+
+            def restored(final, error2):
+                self.app._set_status("")
+                if error2 is not None:
+                    self._error("Restaurer", error2)
+                    return
+                messagebox.showinfo("Restaurer", "Original restauré : son empreinte SHA-256 est identique à celle "
+                                    f"de l'original ({final[:16]}…).",
+                                    parent=self.win if self._alive() else self.parent)
+                self._reopen()
+
+            self.app._run_background(lambda: self.svc.restore_original(plan, confirmed=True), restored)
+
+        self.app._run_background(lambda: self.svc.plan_restore(b["manifest"], t.ctx), planned)
 
 
 class CopyDialog(_Dialog):
@@ -18445,10 +18597,29 @@ class MainWindow:
         root = lib.root if folder_mode else ""
         protected = [r for r in self._protected_roots() if r != root]
         protected += [r for r in [self.settings.last_library, *self.settings.recent] if r]
-        return writeauth.Context(folder_mode, root, writeauth.roots(protected), ())
+        return writeauth.Context(folder_mode, root, writeauth.roots(protected),
+                                 writeauth.roots(self.settings.write_backup_dirs))
+
+    def remember_backup_root(self, root: str) -> None:
+        """Retient le dossier de sauvegarde d'un disque (il remplace l'ancien dossier du même disque)."""
+        try:
+            dev = os.stat(root).st_dev
+        except OSError:
+            return
+        keep = []
+        for d in self.settings.write_backup_dirs:
+            try:
+                same = os.stat(d).st_dev == dev
+            except OSError:
+                same = False         # disque débranché : son dossier reste retenu
+            if not same and os.path.realpath(d) != root:
+                keep.append(d)
+        self.settings.write_backup_dirs = [root] + keep
+        self.settings.save()
 
     def gps_location(self, p: Photo, path: str, parent=None) -> None:
-        """V5, étape 1 : inspecte le fichier (lecture seule) et montre s'il pourra être modifié, ou pourquoi non."""
+        """V5 : inspecte le fichier (lecture seule) et montre s'il pourra être modifié, ou pourquoi non ;
+        la fenêtre propose ensuite la sauvegarde et la restauration (étape 2)."""
         parent = parent or self.root
         ctx = self._write_context(p)
         svc = self._write_service()

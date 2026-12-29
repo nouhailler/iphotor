@@ -1,15 +1,18 @@
 """Write Service : seul point d'entrée du mode WRITE (plan V5, § 2.1).
 
-Étape 1 : ``available``, ``inspect_writable_file``, ``preview_gps_change``, ``get_write_history``.
-Aucune de ces opérations n'écrit dans une photo. ``create_backup``, ``write_gps_metadata``,
-``verify_gps_metadata`` et ``restore_original`` arrivent aux étapes 2 et 3.
+Étape 1 : ``available``, ``inspect_writable_file``, ``preview_gps_change``, ``get_write_history``
+(aucune écriture). Étape 2 : ``check_backup_root``, ``create_backup``, ``backups_of``,
+``plan_restore`` et ``restore_original`` (sauvegarde vérifiée, restauration exacte).
+``write_gps_metadata`` et ``verify_gps_metadata`` arrivent à l'étape 3.
 
 Correspondance avec le cahier des charges : inspectWritableFile → inspect_writable_file,
-previewGpsChange → preview_gps_change, getWriteHistory → get_write_history.
+previewGpsChange → preview_gps_change, createBackup → create_backup,
+restoreOriginal → restore_original, getWriteHistory → get_write_history.
 """
 
 from __future__ import annotations
 
+import os
 import secrets
 import threading
 import time
@@ -17,7 +20,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Optional
 
-from . import autorisation, exiftool, gps
+from . import autorisation, exiftool, gps, sauvegarde
 from . import erreurs as E
 from . import journal as J
 from .erreurs import WriteRefused
@@ -123,6 +126,112 @@ class WriteService:
             raise
         fields = AUTHORIZED_FIELDS + (ALTITUDE_FIELDS if point.alt is not None else ())
         return Preview(t.id, t.path, t.current, point, fields, not t.has_gps_block)
+
+    # -- sauvegardes (étape 2) ---------------------------------------------------------------
+    @staticmethod
+    def backup_root_for(path: str, roots) -> Optional[str]:
+        """Dossier de sauvegarde retenu pour le disque de ``path``, s'il est branché."""
+        return sauvegarde.find_backup_root(path, roots)
+
+    def check_backup_root(self, ticket_id: str, directory: str, dedicated: bool = True) -> str:
+        """Le dossier choisi convient-il pour la photo du jeton ? Renvoie son chemin réel."""
+        t = self.ticket(ticket_id)
+        return sauvegarde.check_backup_root(directory, t.path, t.ctx.folder_root, t.ctx.protected, dedicated)
+
+    def adopt_backup_root(self, ticket_id: str, directory: str, create_subfolder: bool = False) -> str:
+        """Prépare le dossier choisi par l'utilisateur : vide → il devient le dossier de sauvegarde ;
+        ``create_subfolder`` → « Sauvegardes iphotor » y est créé (après confirmation de l'utilisateur)."""
+        t = self.ticket(ticket_id)
+        if create_subfolder:
+            return sauvegarde.make_dedicated(directory, t.path, t.ctx.folder_root, t.ctx.protected)
+        real = self.check_backup_root(ticket_id, directory)
+        sauvegarde.ensure_marker(real)
+        return real
+
+    def create_backup(self, ticket_id: str, root: str, kind: str = "sauvegarde",
+                      planned: Optional[dict] = None, final_status: str = J.VERIFIED) -> sauvegarde.Backup:
+        """Copie complète et vérifiée de la photo du jeton (plan § 4). Le journal suit chaque étape ;
+        en cas d'échec, rien n'est laissé dans le dossier de sauvegarde et la photo est intacte."""
+        t = self.ticket(ticket_id)
+        op = uuid.uuid4().hex
+        try:
+            root = self.check_backup_root(ticket_id, root)
+        except WriteRefused as exc:
+            self._log_refusal(kind, t.path, exc)
+            raise
+        self.journal.record(op, kind, t.path, J.PENDING, details={"backup_root": root})
+        try:
+            b = sauvegarde.create(t.state, root, op, kind, metadata_before=t.meta,
+                                  exiftool_version=t.exiftool_version, planned=planned)
+        except WriteRefused as exc:
+            self.journal.record(op, kind, t.path, J.FAILED, exc.code, exc.message)
+            raise
+        except Exception as exc:               # imprévu : journalisé, et toujours une WriteRefused
+            msg = f"La sauvegarde a échoué : {exc}"
+            self.journal.record(op, kind, t.path, J.FAILED, E.SAUVEGARDE_ECHEC, msg)
+            raise WriteRefused(E.SAUVEGARDE_ECHEC, msg) from exc
+        details = {"manifest": b.manifest, "backup": b.original, "sha256": b.sha256, "size": b.size}
+        self.journal.record(op, kind, t.path, J.BACKUP_CREATED, "", "Sauvegarde créée et vérifiée.", details)
+        if final_status != J.BACKUP_CREATED:
+            self.journal.record(op, kind, t.path, final_status, "", "Sauvegarde vérifiée (SHA-256 identique).")
+        return b
+
+    def backups_of(self, path: str) -> list[dict]:
+        """Sauvegardes connues de ce fichier (les plus récentes d'abord), avec leur disponibilité."""
+        out = []
+        for d in self.journal.history(path):
+            det = d.get("details") or {}
+            mpath = det.get("manifest")
+            if not mpath or d.get("kind") == "restore":
+                continue
+            out.append({"op": d["id"], "kind": d.get("kind"), "status": d.get("status"),
+                        "created": d.get("created"), "manifest": mpath, "backup": det.get("backup"),
+                        "sha256": det.get("sha256"), "available": os.path.isfile(mpath)})
+        return out
+
+    def plan_restore(self, manifest_path: str, ctx: autorisation.Context) -> sauvegarde.RestorePlan:
+        """Sauvegarde intacte ? état actuel du fichier ? Lecture seule (plan § 4, restauration 1 et 3)."""
+        try:
+            return sauvegarde.plan_restore(manifest_path, ctx)
+        except WriteRefused as exc:
+            self._log_refusal("restore", "", exc)
+            raise
+
+    def restore_original(self, plan: sauvegarde.RestorePlan, confirmed: bool = False) -> str:
+        """Remplace le fichier par sa sauvegarde, après confirmation de l'utilisateur. Renvoie le SHA-256
+        final (égal à celui de l'original). Journalisé ; le manifeste garde la trace de la restauration."""
+        path = plan.target.path
+        if not confirmed:
+            exc = WriteRefused(E.CONFIRMATION_ABSENTE, "La restauration demande une confirmation.")
+            self._log_refusal("restore", path, exc)
+            raise exc
+        op = uuid.uuid4().hex
+        src_op = plan.manifest.get("operation", "")
+        details = {"manifest": plan.manifest_path, "source_op": src_op, "changed_since": plan.changed_since}
+        self.journal.record(op, "restore", path, J.PENDING, details=details)
+        try:
+            final = sauvegarde.restore(plan)
+        except WriteRefused as exc:
+            self.journal.record(op, "restore", path, J.FAILED, exc.code, exc.message)
+            raise
+        except Exception as exc:
+            msg = f"La restauration a échoué : {exc}"
+            self.journal.record(op, "restore", path, J.FAILED, E.RESTAURATION_ECHEC, msg)
+            raise WriteRefused(E.RESTAURATION_ECHEC, msg) from exc
+        self.journal.record(op, "restore", path, J.RESTORED, "", "Original restauré (SHA-256 identique).",
+                            {"sha256": final})
+        try:
+            sauvegarde.update_manifest(plan.manifest_path, restoration={
+                "operation": op, "date": sauvegarde._now_iso(), "sha256": final,
+                "changed_since": plan.changed_since})
+        except (WriteRefused, OSError):
+            pass                       # le journal garde la trace ; la sauvegarde elle-même est intacte
+        if plan.manifest.get("kind") == "gps" and src_op:
+            self.journal.record(src_op, "gps", path, J.RESTORED, "", "Original restauré.")
+        with self._lock:               # le fichier a changé d'inode : les jetons de ce fichier ne valent plus
+            for k in [k for k, t in self._tickets.items() if t.path == path]:
+                del self._tickets[k]
+        return final
 
     # -- historique ---------------------------------------------------------------------------
     def get_write_history(self, path: Optional[str] = None) -> list[dict]:

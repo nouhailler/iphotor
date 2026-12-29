@@ -31,6 +31,34 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
   d'ExifTool).
 - *Aide › Diagnostic* : ExifTool annoncé comme nécessaire au mode WRITE.
 
+### Ajouté (étape 2, paquet d'essai `5.0.0~v5etape2`)
+- `iphotorlib/ecriture/sauvegarde` : sauvegarde et restauration (plan, § 4).
+  - **Un dossier de sauvegarde par disque**, demandé à la première sauvegarde puis retenu
+    (`Settings.write_backup_dirs`). Il doit être sur le même disque que la photo, hors du dossier
+    ouvert, hors des bibliothèques Apple et des sources consultées, et réservé aux sauvegardes :
+    un dossier vide, sinon iphotor y crée « Sauvegardes iphotor » après confirmation. Un marqueur
+    `.iphotor-sauvegardes` le désigne : rien de ce qu'il contient n'est jamais modifiable, même
+    si les réglages sont perdus.
+  - `<dossier>/AAAA/MM/<opération>/original.jpg` et `manifeste.json` : empreinte, taille, dates à
+    la nanoseconde, droits, métadonnées lues par ExifTool, restaurations. Copie dans un fichier
+    nouveau, `fsync`, renommage, puis relecture et comparaison du SHA-256. En cas d'échec, iphotor
+    supprime ce qu'il vient de créer, et seulement cela. Place libre vérifiée. Dossiers en 700,
+    fichiers en 600. Aucune sauvegarde n'est supprimée.
+  - Restauration :
+    - elle vérifie d'abord que la sauvegarde est intacte et compare le fichier actuel à la
+      sauvegarde (avertissement s'il a changé) ;
+    - elle demande une confirmation explicite ;
+    - elle copie la sauvegarde dans un temporaire du même dossier, avec les droits et la date
+      d'origine, puis fait `os.replace` ;
+    - elle contrôle que le SHA-256 final est égal à celui de l'original.
+
+    Elle est refusée si le fichier a changé entre la vérification et le remplacement.
+- `service` : `check_backup_root`, `adopt_backup_root`, `create_backup`, `backups_of`,
+  `plan_restore`, `restore_original` (confirmation obligatoire), tous journalisés.
+- Fenêtre « Localisation GPS » : dossier de sauvegarde du disque, sauvegardes de ce fichier, boutons
+  **« Créer une sauvegarde »** et **« Restaurer… »**. Les coordonnées ne sont pas encore modifiables
+  (étape 3).
+
 ## [Non publié] — 2026-12-28 — bilan de la série 4.1 et suite de tests complète
 
 Aucun changement du programme : documentation, tests et vérification seulement, sans nouvelle

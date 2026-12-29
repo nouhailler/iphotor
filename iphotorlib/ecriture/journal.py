@@ -32,7 +32,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS operations (
     id TEXT PRIMARY KEY,
     created REAL, updated REAL,
-    kind TEXT,                 -- inspection | gps | restore
+    kind TEXT,                 -- inspection | sauvegarde | gps | restore
     path TEXT,
     status TEXT,
     code TEXT, message TEXT,
