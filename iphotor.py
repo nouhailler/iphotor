@@ -6696,10 +6696,10 @@ class GpsLocationDialog:
             self.search_msg.configure(text=f"Aucune ville « {safe_text(text)} » dans la liste GeoNames (villes de plus "
                                            "de 1 000 habitants, souvent sous leur nom local).", style="Error.TLabel")
             return
-        for i, c in enumerate(found):
-            pop = f"{format_count(c['pop'])} hab." if c.get("pop") else ""
-            r.insert("", "end", iid=str(i), text=safe_text(c["name"]),
-                     values=(safe_text(f"{c['region']}, {c['country']}"), pop))
+        for i, city in enumerate(found):
+            pop = f"{format_count(city['pop'])} hab." if city.get("pop") else ""
+            r.insert("", "end", iid=str(i), text=safe_text(city["name"]),
+                     values=(safe_text(f"{city['region']}, {city['country']}"), pop))
         if not self.results_box.winfo_ismapped():
             self.results_box.pack(side="top", fill="x", pady=(0, SPACE_XS), before=self.map.canvas)
         more = " (les 30 premières)" if len(found) >= lieuxlib.SEARCH_LIMIT else ""
@@ -6710,12 +6710,12 @@ class GpsLocationDialog:
         sel = self.results.selection()
         if not sel:
             return "break"
-        c = self._cities[int(sel[0])]
-        self.map.center_on(c["lat"], c["lon"], max(self.map.z, 13))
-        name = safe_text(c["name"])
+        city = self._cities[int(sel[0])]
+        self.map.center_on(city["lat"], city["lon"], max(self.map.z, 13))
+        name = safe_text(city["name"])
         if take:
-            self._picked(c["lat"], c["lon"])
-            self.map.set_points(self.map.old, (c["lat"], c["lon"]))
+            self._picked(city["lat"], city["lon"])
+            self.map.set_points(self.map.old, (city["lat"], city["lon"]))
             self.map_note.configure(text=f"Centre de {name} choisi comme position : validez-le (②), ou cliquez sur "
                                          "la carte à l'endroit exact de la photo.")
             self._hide_results()

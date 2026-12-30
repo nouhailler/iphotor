@@ -19,6 +19,7 @@ from . import erreurs as E
 from .erreurs import WriteRefused
 
 JPEG_MAGIC = b"\xff\xd8\xff"
+JPEG_EXTENSIONS = (".jpg", ".jpeg", ".jpe")   # ExifTool 13.25 choisit le format d'après l'extension (30/12)
 APPLE_SUFFIXES = (".photoslibrary", ".photolibrary", ".migratedphotolibrary", ".aplibrary")
 CHUNK = 1024 * 1024
 BACKUP_MARKER = ".iphotor-sauvegardes"   # posé à la racine de chaque dossier de sauvegarde (étape 2)
@@ -180,6 +181,10 @@ def check(path: str, ctx: Context, digest: bool = True, require_jpeg: bool = Tru
         fmt = None
     if fmt != "JPEG":
         raise WriteRefused(E.FORMAT_NON_VALIDE, "Pillow ne reconnaît pas ce fichier comme un JPEG valide.")
+    ext = os.path.splitext(real)[1]
+    if ext.lower() not in JPEG_EXTENSIONS:
+        raise WriteRefused(E.FORMAT_NON_VALIDE, f"Ce fichier est un JPEG, mais son extension « {ext or '(aucune)'} » "
+                           "ne l'est pas : ExifTool refuserait de l'écrire. Renommez-le en .jpg pour le modifier.")
     return FileState(real, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns,
                      sha256_of(real) if digest else "")
 

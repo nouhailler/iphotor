@@ -234,6 +234,32 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
   « Lecture seule » décrit la seule exception, le journal et les dossiers de sauvegarde ; la
   fenêtre EXIF ne dit plus « jamais modifiées ».
 
+### Ajouté — étape 6 : tests, documentation et rapport final (paquet d'essai `5.0.0~v5etape6`)
+- **Tests du mode WRITE**, ExifTool réel, JPEG générés (aucune photo privée) :
+  - `tests/test_write_gps.py` (45 tests, sans interface) : fonctionnels, intégrité de 7 variantes de
+    JPEG (vignette, orientation, ICC, MakerNotes, XMP, IPTC, sans EXIF, gris, progressif), sécurité,
+    **coupures réelles** (`SIGKILL` à trois moments), **disque plein réel** (tmpfs de 3 Mo dans un
+    espace de noms utilisateur), disque en lecture seule, formats, séparation READ ONLY / WRITE ;
+  - `tests/test_gui_write.py` (50 contrôles) : une photo, recherche de villes hors ligne, une sélection,
+    reprise, historique, fiche, restauration ;
+  - `tests/test_gpxsync.py` (51), `tests/test_gui_gpx.py` (34), `tests/test_gui_gpx_ecriture.py` (28) :
+    géolocalisation par un parcours GPX ;
+  - ajoutés à `tests/run_tests.sh`.
+- **Documentation** (cahier, § 10 et § 12) : `docs/architecture/` (`READ_ONLY_WRITE`,
+  `WRITE_SERVICE`, `BACKUP_AND_RESTORE`, `GPS_GEOTAGGING`), `docs/security/WRITE_SECURITY.md`,
+  `docs/testing/` (`WRITE_TEST_PLAN`, `WRITE_TEST_RESULTS`), `docs/compatibility/IMAGE_FORMATS.md`,
+  `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md` (matrice à quatre états) ; README.
+
+### Corrigé — défauts trouvés par les tests de l'étape 6
+- Un JPEG nommé `.png`, `.jfif` ou sans extension était accepté par l'inspection, puis refusé par
+  ExifTool à l'écriture (original intact). La fenêtre GPX l'annonçait « À enregistrer ». Il est
+  maintenant refusé dès l'inspection, avec « Renommez-le en .jpg » (`autorisation.JPEG_EXTENSIONS`).
+- Une modification de l'original **pendant** l'écriture était bien refusée, mais signalée comme
+  « vérification en échec ». L'empreinte de l'original est maintenant contrôlée avant la
+  vérification du fichier écrit : le message dit « fichier modifié ».
+- `tests/test_design.py` échouait depuis l'étape 4 : dans la recherche de villes, une ville s'appelait
+  `c`, nom que le test réserve aux palettes de couleurs. Variable renommée `city` ; test inchangé.
+
 ### Ajouté — géolocalisation par un parcours GPX, étape C (paquet d'essai `5.0.0~v5gpxC`)
 - **Enregistrement dans les photos**, dans la fenêtre « Géolocaliser avec un parcours GPX », en
   trois temps :

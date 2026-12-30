@@ -2272,7 +2272,7 @@ Contrôles rapides (écran virtuel, JPEG et GPX générés) : 34 sur 34.
 - « Localisation GPS » (même carte) revérifiée : 4 sur 4.
 - Contrôles de l'étape A : 51 sur 51. Lint inchangé.
 
-**Étape C, 30/12** (paquet `5.0.0~v5gpxC`, pas encore commitée) :
+**Étape C, 30/12** (paquet `5.0.0~v5gpxC`, commitée le 30/12, `305be2e` ; A, B et C poussées le 30/12) :
 - `GpxGeotagWindow` :
   - `validate` (inspection et `preview_gps_change` de chaque candidate, en arrière-plan) ;
   - `save` (dossiers de sauvegarde par disque, confirmation, `write_gps_metadata` une par une,
@@ -2308,6 +2308,31 @@ Contrôles rapides (écran virtuel, JPEG et GPX générés, ExifTool 13.25 réel
   que le message y renvoyait.
 - Contrôles des étapes A et B refaits : 51 et 34 ; « Localisation GPS » 4 sur 4 ; suites
   existantes `regression_gui` 49 sur 49 et `test_gui_v4` 42 sur 42. Lint inchangé.
+
+**Étape 6, 30/12** (tests, documentation, rapport final ; paquet `5.0.0~v5etape6`, pas encore
+commitée ; la 5.0.0 attend l'accord de l'auteur) :
+- tests permanents, ExifTool réel, JPEG générés :
+  - `tests/test_write_gps.py` (45, sans interface) : fonctionnels, intégrité de 7 variantes, sécurité,
+    coupures réelles (`SIGKILL` d'un processus qui écrit, à trois moments), disque plein réel
+    (`unshare -r -m` puis tmpfs de 3 Mo), disque en lecture seule (montage par liaison remonté en
+    lecture seule), formats, séparation READ ONLY / WRITE ;
+  - `tests/test_gui_write.py` (50) : une photo, recherche de villes (base fictive), une sélection,
+    reprise, historique, fiche, restauration ; les contrôles d'interface des étapes 3 et 4 n'avaient pas été gardés ;
+  - `tests/test_gpxsync.py` (51), `tests/test_gui_gpx.py` (34), `tests/test_gui_gpx_ecriture.py`
+    (28) : contrôles rapides des étapes A, B et C rendus permanents ;
+  - tous dans `tests/run_tests.sh` ;
+- défauts trouvés et corrigés :
+  - JPEG à l'extension trompeuse (`.png`, `.jfif`, sans extension) accepté puis refusé par ExifTool :
+    refusé dès l'inspection (`autorisation.JPEG_EXTENSIONS`) ;
+  - modification concurrente signalée comme « vérification en échec » : empreinte contrôlée avant
+    la vérification du temporaire (`service.write_gps_metadata`) ;
+  - `test_design` en échec depuis l'étape 4 (`5bc25a4`) : une ville nommée `c`, pris par le test pour
+    une palette ; variable renommée `city`, test inchangé ;
+  - dans les tests eux-mêmes, deux comparaisons toujours vraies, corrigées avant le premier passage
+    complet ;
+- suite complète (`tests/run_tests.sh`, code 0) : tout réussi sauf `test_design` (corrigé, relancé : 8 sur 8) ;
+- documents du cahier (§ 10 et § 12) : `docs/architecture/`, `docs/security/`, `docs/testing/`,
+  `docs/compatibility/`, `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md` ; README.
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :

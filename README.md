@@ -91,15 +91,20 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 ## ✨ Nouveautés
 
 > [!WARNING]
-> **V5 en développement : modification des coordonnées GPS** des JPEG ouverts par *Explorer un
+> **V5 en développement (pas encore publiée) : coordonnées GPS des JPEG** ouverts par *Explorer un
 > dossier*, avec sauvegarde vérifiée et restauration exacte. Les bibliothèques iPhoto / Photos ne
-> sont jamais touchées. Étape 3 (paquet d'essai) : le bouton **« Localisation GPS… »** de la
-> fenêtre EXIF place la nouvelle position sur une carte ou dans des champs. Après une
-> **prévisualisation** et une confirmation, iphotor fait une **sauvegarde vérifiée**, écrit les
-> coordonnées, puis **vérifie** le fichier : tout le reste doit être identique, pixels compris.
-> « Restaurer… » remet l'original. iphotor propose de créer lui-même le dossier de sauvegarde du
-> disque. Plan :
-> [docs/audit/WRITE_IMPLEMENTATION_PLAN.md](docs/audit/WRITE_IMPLEMENTATION_PLAN.md).
+> sont jamais touchées, ni aucun autre format que le JPEG. Trois façons de faire :
+> - **une photo** : « Localisation GPS » dans la visionneuse ou la fenêtre EXIF (carte, recherche
+>   de villes hors ligne, saisie) ;
+> - **une sélection** : bouton « GPS » de la barre de sélection, une même position pour toutes ;
+> - **un parcours GPX** enregistré pendant la prise de vue : *Outils › Géolocaliser avec un
+>   parcours GPX…*, une position par photo d'après son heure.
+>
+> Chaque fois : prévisualisation, confirmation, **sauvegarde vérifiée**, écriture, puis
+> **vérification** du fichier (tout le reste doit être identique, pixels compris). *Outils ›
+> Historique des modifications* garde la trace de chaque opération et permet de restaurer
+> l'original. Architecture, sécurité et tests :
+> [docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md](docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md).
 
 ### 🎞️ La série 4.1 en un coup d'œil
 
@@ -449,7 +454,7 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
 | `python3-pil.imagetk` | affichage des images Pillow dans Tk |
 | `python3-gi`, `gir1.2-gdkpixbuf-2.0`, `heif-gdk-pixbuf` | *facultatifs* : photos HEIC (iPhone) |
 | `gir1.2-gtk-3.0`, ou `wl-clipboard` / `xclip` | *facultatifs* : copier une image dans le presse-papiers |
-| `libimage-exiftool-perl` | *facultatif* : informations EXIF des fichiers HEIC |
+| `libimage-exiftool-perl` | *facultatif* : informations EXIF des fichiers HEIC ; **nécessaire au mode WRITE** (coordonnées GPS des JPEG, 5.0), version 13 ou plus |
 | `python3-pillow-heif` | *facultatif* : HEIC via Pillow (affichage et EXIF) |
 | `rawpy` (pip) | *facultatif* : développement des RAW sans aperçu intégré |
 | `libreoffice-writer` | *facultatif* (V4) : export PDF des carnets et des catalogues (conversion de l'ODT) |
@@ -497,7 +502,7 @@ Pour reconstruire le paquet depuis les sources : `./packaging/build-deb.sh` (ré
 | 🎬 **Vidéo** d'un itinéraire ou d'un carnet (4.1) | `sudo apt install ffmpeg` |
 | 🔍 Recherche visuelle **DINOv2** (V4) | `sudo apt install python3-onnxruntime python3-numpy`, puis dans iphotor : *Outils › Recherche visuelle…* › *Télécharger le modèle (24 Mo)…* |
 | ▶ Lecture des vidéos | `sudo apt install vlc` (sinon le lecteur par défaut) |
-| 🏷 EXIF des fichiers HEIC | `sudo apt install libimage-exiftool-perl` |
+| 🏷 EXIF des fichiers HEIC, 📍 **coordonnées GPS des JPEG** (mode WRITE, 5.0) | `sudo apt install libimage-exiftool-perl` |
 
 Le paquet iphotor les cite en `Suggests` (LibreOffice et ffmpeg depuis la 4.1). Sans ces modules,
 iphotor fonctionne : l'entrée PDF est grisée, la vidéo explique comment installer ffmpeg et la
@@ -853,6 +858,13 @@ survolée par le pointeur dans la fenêtre principale.
 - Les copies lisent les fichiers sources et écrivent uniquement dans le dossier de destination
   choisi. Celui-ci ne peut pas se trouver dans une bibliothèque ou dans le dossier consulté.
 - Les favoris et les tags ne sont pas écrits dans les photos ni dans la bibliothèque.
+- **Seule exception, la V5 (mode WRITE)** : sur demande, photo par photo, iphotor écrit les
+  **coordonnées GPS** d'un **JPEG d'un dossier exploré**, après une prévisualisation, une
+  confirmation et une **sauvegarde vérifiée** ; il vérifie ensuite que rien d'autre n'a changé,
+  pixels compris, et l'original peut être restauré à l'octet près. Les bibliothèques iPhoto et
+  Photos (même ouvertes comme dossier), les autres formats, les liens, les albums virtuels et les
+  sauvegardes restent en lecture seule. Détail :
+  [docs/architecture/READ_ONLY_WRITE.md](docs/architecture/READ_ONLY_WRITE.md).
 - **V4** : collections, voyages, catalogues et index visuel sont des fichiers d'iphotor. Légendes,
   récits et titres ne sont jamais écrits dans les photos. Un export crée toujours un nouveau fichier
   (ou un nouveau dossier) hors des sources, avec des copies réduites sans métadonnées. Une image
@@ -1067,6 +1079,8 @@ contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
 | Recherche visuelle : pertinence, reprise, lecture seule, absence de réseau (V4) | `tests/test_visuel.py`, jeu `tests/demo_visuel.py`, mesures `tests/mesure_visuel.py` |
 | Export vidéo : plan, composition, MP4, arrêt, lecture seule, absence de réseau, tuiles nécessaires, contexte Wikipédia, zoom maximal, vignettes de parcours (4.1 à 4.1.4) — 38 tests | `tests/test_video.py`, interface `tests/test_gui_video.py`, mesures `tests/mesure_video.py` |
 | Parcours GPX, KML, KMZ : validité, contenu, nouveau fichier seul, refus d'écrire dans une source (4.1.1) | `tests/test_parcours.py` |
+| Mode WRITE (5.0) : sécurité, intégrité, sauvegardes, restauration, coupures, disque plein, formats — ExifTool réel | `tests/test_write_gps.py`, interface `tests/test_gui_write.py` ; plan [docs/testing/WRITE_TEST_PLAN.md](docs/testing/WRITE_TEST_PLAN.md) |
+| Géolocalisation par un parcours GPX (5.0) : heures, segments, changements d'heure, enregistrement | `tests/test_gpxsync.py`, interface `tests/test_gui_gpx.py`, `tests/test_gui_gpx_ecriture.py` |
 | Contrôle de cohérence sur la photothèque de démonstration | `iphotor.py --verifier` |
 
 Les tests travaillent dans un dossier temporaire, sur une photothèque de démonstration générée

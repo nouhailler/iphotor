@@ -305,8 +305,9 @@ class WriteService:
         try:
             st = os.stat(path)
             exiftool.write_gps(tool, path, tmp, point)
-            report = verification.verify(path, tmp, point, t.meta, tool)
             autorisation.unchanged(t.state, with_digest=True)            # personne n'a touché l'original
+            report = verification.verify(path, tmp, point, t.meta, tool)
+            autorisation.unchanged(t.state, with_digest=True)            # ni pendant la vérification
             os.chmod(tmp, st.st_mode & 0o7777)
             os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))           # décision de l'auteur : date conservée
             fd = os.open(tmp, os.O_RDONLY)
