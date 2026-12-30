@@ -2175,7 +2175,7 @@ fixes après les événements réels (molette, double-clic, touche) ont été re
 3 s, jusqu'à ce que la condition soit vraie ». Les mêmes vérifications passent à 22 sur 22, trois
 fois de suite ; elles échouaient au hasard avec la fenêtre agrandie.
 
-**Étape 5, 30/12** (paquet `5.0.0~v5etape5`, pas encore commitée) :
+**Étape 5, 30/12** (paquet `5.0.0~v5etape5`, commitée et poussée le 30/12, `5d240d3`) :
 - `iphotorlib/ecriture/historique.py` (sans Tk) : `entries`, `modifications_of`, libellés ;
   `mark_interrupted` (processus mort, autre démarrage, ou opération sans `pid` : d'avant
   l'étape 5) ; `diagnose` (SHA-256 du fichier comparés à la sauvegarde et à l'état écrit,
@@ -2204,6 +2204,46 @@ Contrôles rapides (JPEG générés, jamais de photo privée) :
   (SHA-256 de l'original) et fiche relue ; captures regardées ;
 - démarrage sans journal : aucune fenêtre, aucun fichier créé ; fenêtre « Lecture seule » ;
 - lint inchangé (28 sur `iphotor.py`), nouveau module propre.
+
+**Géolocalisation par un parcours GPX, 30/12** (demande de l'auteur, avant l'étape 6) :
+l'auteur enregistre un parcours GPX pendant qu'il photographie, GPS et appareil réglés à la même
+heure (heure française). iphotor doit proposer une latitude et une longitude pour chaque photo
+d'un dossier. Plan accepté :
+- **A** : calcul, sans interface et sans écriture ;
+- **B** : écran « Géolocaliser avec un parcours GPX… » (tableau, carte, décalage), en lecture seule ;
+- **C** : enregistrement par `WriteService.write_gps_metadata`, une photo après l'autre, en trois
+  temps confirmés ; historique « GPS (parcours GPX) ».
+
+Choix retenus :
+- fuseau « Europe/Paris » avec l'heure d'été, plus un décalage réglable ;
+- interpolation jusqu'à 5 min entre deux points, point le plus proche jusqu'à 2 min ;
+- altitude du GPX non écrite par défaut ;
+- photos déjà localisées laissées telles quelles ;
+- 500 photos au plus par passage ;
+- seuls les JPEG sont modifiés.
+
+**Étape A, 30/12** (paquet `5.0.0~v5gpxA`, pas encore commitée) :
+- `iphotorlib/gpxsync.py` : `read_gpx` (GPX 1.0 / 1.1, `trk` et `rte`, `DOCTYPE` / `ENTITY`
+  refusés, 200 Mo au plus), `parse_gpx_time` (Z, décalage, fractions ; sans indication : UTC),
+  `read_photo_time` (Pillow : `DateTimeOriginal`, `SubSecTimeOriginal`, `OffsetTimeOriginal`),
+  `to_utc` (zoneinfo, `fold` 0 et 1 comparés : heure en double ou inexistante → `AMBIGUE`),
+  `locate` (bisection par segment ; interpolation linéaire, antiméridien compris ; point le plus
+  proche), `propose`, `offset_hint`, `report_lines`, `photos_in` (fichiers cachés, temporaires
+  et dossiers de sauvegarde d'iphotor ignorés) ;
+- `iphotor.py` : `gpx_trial` et les options `--gpx`, `--decalage`, `--fuseau`, traitées avant
+  toute préparation du cache ou des réglages.
+
+Contrôles rapides (GPX et JPEG générés) : 51 sur 51.
+- Couverts :
+  - heure d'été et d'hiver, fractions de seconde, `OffsetTimeOriginal` prioritaire ;
+  - point exact, pause entre segments, trou dans un segment, avant le début ;
+  - nuits du changement d'heure ;
+  - appareil en retard d'une heure, avec le conseil de décalage puis la correction ;
+  - GPX 1.0 avec itinéraire, antiméridien ;
+  - fichiers piégés ou mal formés ;
+  - essai en ligne de commande sans aucun fichier créé, photos et GPX inchangés (SHA-256).
+- Parcours de 200 000 points (17 Mo) lu en 0,9 s ; 2 000 positions en 0,01 s.
+- Lint inchangé.
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :
@@ -2237,7 +2277,8 @@ sa politique d'usage), et vérification à la main des refus (bibliothèques App
   intelligents, albums partagés.
 - Lecture vidéo intégrée (aujourd'hui : lecteur système).
 - Import d'une trace GPX enregistrée (randonnée, vélo), tracée sous l'itinéraire des photos et
-  utilisable par la vidéo (4.1.1 : export seulement).
+  utilisable par la vidéo (4.1.1 : export seulement ; 5.0 : lue pour géolocaliser les photos d'un
+  dossier, § 8.12).
 - Cartes figées des carnets et catalogues avec les tuiles agrandies de la 4.1.1 (`upscale=True`).
 - Critères des albums intelligents d'iPhoto (bases `Database/`).
 - ~~Géocodage hors ligne des coordonnées GPS~~ : fait en 2.12 (GeoNames, villes de plus de

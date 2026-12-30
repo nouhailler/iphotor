@@ -24,6 +24,8 @@ Utilisation :
     ./iphotor.py --bibliotheque CHEMIN interface graphique sur une autre bibliothèque
     ./iphotor.py --reindexer           force la reconstruction de l'index
     ./iphotor.py --verifier            contrôle de cohérence (sans interface)
+    ./iphotor.py --gpx PARCOURS.gpx DOSSIER
+                                       positions proposées par un parcours GPX (lecture seule)
 """
 
 from __future__ import annotations
@@ -145,6 +147,7 @@ try:
     from iphotorlib import documents as doclib, cartefixe  # noqa: E402   V4 : documents, carte figée
     from iphotorlib import video as videolib  # noqa: E402   4.1 : export vidéo d'un itinéraire (ffmpeg facultatif)
     from iphotorlib import parcours as parcourslib  # noqa: E402   4.1.1 : parcours en GPX, KML, KMZ
+    from iphotorlib import gpxsync  # noqa: E402   5.0 : géolocalisation des photos par un parcours GPX
     from iphotorlib.documents import carnet as _carnet, catalogue as _catalogue, docx as _docx, html as _html, \
         images as _images, odt as _odt, pdf as _pdf  # noqa: E402,F401   (sous-modules : doclib.html, doclib.odt…)
     from iphotorlib import nuages as nuageslib  # noqa: E402
@@ -24620,6 +24623,33 @@ def verify(library: LibraryManager, cache: CacheManager, sample: int = 300) -> i
 # Point d'entrée
 # ---------------------------------------------------------------------------
 
+def gpx_trial(gpx_path: str, folder: str, offset_text: str, zone_name: str) -> int:
+    """5.0, étape A : essai de la géolocalisation par un parcours GPX, sans interface. Lecture seule : le GPX et
+    l'en-tête des photos sont lus, rien n'est écrit (ni photo, ni cache, ni réglage)."""
+    try:
+        offset = gpxsync.parse_offset(offset_text)
+        gpxsync.get_zone(zone_name)
+    except ValueError as exc:
+        print(f"Erreur : {exc}", file=sys.stderr)
+        return 2
+    if not os.path.isdir(folder):
+        print(f"Erreur : dossier introuvable : {folder}", file=sys.stderr)
+        return 2
+    try:
+        track = gpxsync.read_gpx(gpx_path)
+    except gpxsync.GpxError as exc:
+        print(f"Erreur : {exc}", file=sys.stderr)
+        return 2
+    paths = gpxsync.photos_in(folder)
+    if not paths:
+        print("Aucune photo dans ce dossier.")
+        return 0
+    props = gpxsync.propose(track, paths, zone_name, offset)
+    for line in gpxsync.report_lines(track, props, zone_name, offset):
+        print(line)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Explorateur en lecture seule d'une bibliothèque iPhoto.")
     ap.add_argument("--bibliotheque", "-b", default=None,
@@ -24630,7 +24660,18 @@ def main() -> int:
                     help="dépendances facultatives et emplacements des données (sans interface graphique)")
     ap.add_argument("--verifier", action="store_true",
                     help="vérifier la cohérence de l'index (sans interface graphique)")
+    ap.add_argument("--gpx", nargs=2, metavar=("PARCOURS.gpx", "DOSSIER"),
+                    help="5.0 : position proposée pour chaque photo du dossier d'après l'heure de prise de vue "
+                         "et le parcours GPX ; lecture seule, rien n'est écrit")
+    ap.add_argument("--decalage", default="0",
+                    help="avec --gpx : correction de l'horloge de l'appareil, ajoutée à l'heure des photos "
+                         "(secondes, min:s ou h:min:s ; exemple : -1:00:00)")
+    ap.add_argument("--fuseau", default=gpxsync.DEFAULT_ZONE,
+                    help=f"avec --gpx : fuseau de l'horloge de l'appareil (défaut : {gpxsync.DEFAULT_ZONE})")
     args = ap.parse_args()
+
+    if args.gpx:
+        return gpx_trial(args.gpx[0], args.gpx[1], args.decalage, args.fuseau)
 
     migrate_legacy_cache()
     settings = Settings()

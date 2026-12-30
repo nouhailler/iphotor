@@ -234,6 +234,27 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
   « Lecture seule » décrit la seule exception, le journal et les dossiers de sauvegarde ; la
   fenêtre EXIF ne dit plus « jamais modifiées ».
 
+### Ajouté — géolocalisation par un parcours GPX, étape A (paquet d'essai `5.0.0~v5gpxA`)
+- Demande de l'auteur du 30/12 : donner une latitude et une longitude à chaque photo d'un dossier
+  d'après un parcours GPX enregistré pendant la prise de vue. Plan en trois étapes : A (calcul,
+  lecture seule), B (écran avec tableau et carte, lecture seule), C (enregistrement par le service
+  d'écriture de la V5).
+- `iphotorlib/gpxsync.py` (sans Tk, **lecture seule**) :
+  - lecture du GPX 1.0 / 1.1 (traces `trk/trkseg/trkpt` et itinéraires `rte/rtept`) ; points sans
+    heure ignorés et comptés ; fichiers avec `DOCTYPE` ou `ENTITY`, de plus de 200 Mo, ou qui ne sont
+    pas un GPX refusés ;
+  - heure des photos : `DateTimeOriginal` (sinon `DateTimeDigitized`) et ses fractions de seconde ;
+    décalage noté par l'appareil (`OffsetTimeOriginal`) en priorité, sinon fuseau
+    « Europe/Paris » avec l'heure d'été ; **décalage de l'appareil** réglable ; heure en double ou
+    inexistante (changements d'heure) signalée, pas tranchée ;
+  - position : interpolée entre deux points d'un même segment séparés de 5 min au plus ; sinon
+    point le plus proche à 2 min au plus ; sinon « hors parcours ». Jamais d'interpolation d'un
+    segment à l'autre ;
+  - conseil quand un décalage d'une ou deux heures localise nettement plus de photos (appareil resté
+    à l'heure d'hiver, par exemple).
+- Essai en ligne de commande, sans interface et sans rien écrire (ni photo, ni cache, ni réglage) :
+  `iphotor --gpx PARCOURS.gpx DOSSIER [--decalage -1:00:00] [--fuseau Europe/Paris]`.
+
 ### Ajouté — commentaire des photos dans la vidéo (paquet d'essai `5.0.0~v5etape4.1`)
 - Demande de l'auteur du 29/12 : dans « Photos de la vidéo », une **zone de texte libre sous
   chaque photo** pour la commenter. Le commentaire s'écrit **en bas de la photo** dans la vidéo :

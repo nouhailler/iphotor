@@ -581,6 +581,7 @@ Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip
 | `--reindexer` | force la reconstruction de l'index au démarrage |
 | `--verifier` | contrôle de cohérence albums/dossiers/événements/photos, sans interface |
 | `--diagnostic` | dépendances facultatives et emplacements des données, sans interface |
+| `--gpx PARCOURS.gpx DOSSIER` | position proposée pour chaque photo du dossier d'après un parcours GPX, sans interface et sans rien écrire (5.0, en cours) ; avec `--decalage` (horloge de l'appareil, par exemple `-1:00:00`) et `--fuseau` (défaut `Europe/Paris`) |
 
 La variable d'environnement `IPHOTOR_LIBRARY` peut aussi indiquer le chemin.
 
