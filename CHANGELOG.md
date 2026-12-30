@@ -6,7 +6,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## [5.0.0] — 2026-12-30 — mode WRITE : coordonnées GPS des JPEG
 
-Préparée le 30/12/2026, **pas encore publiée** (étiquette et release sur accord de l'auteur).
+Publiée le 30/12/2026 : étiquette `v5.0.0`, release avec `iphotor_5.0.0_all.deb` seul
+(SHA-256 `a86d4d032ede04570d3647c8d0e9184bef308aca731e5a4491263cb05dd73033`) ; pas d'archive Windows.
 
 En bref :
 - **coordonnées GPS** (latitude, longitude, altitude sur demande) écrites dans les **JPEG d'un dossier

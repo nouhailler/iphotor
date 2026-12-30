@@ -2,7 +2,7 @@
 
 > Cahier des charges : [`reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md`](../../reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md), § 12.
 > Audit et plan (phase 0, 29/12/2026) : [`docs/audit/`](../audit/).
-> État au **30/12/2026** : version **5.0.0** préparée, pas encore publiée (étiquette et release sur accord de l'auteur).
+> État au **30/12/2026** : version **5.0.0** publiée (étiquette `v5.0.0`, release avec le paquet Debian seul).
 
 ## 1. Architecture finale
 

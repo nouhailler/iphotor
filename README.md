@@ -62,9 +62,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
 > [!NOTE]
-> Version actuelle : **5.0.0**, préparée le 30/12/2026, pas encore publiée (coordonnées GPS des JPEG,
-> sur la série 4.1 « vidéo d'un voyage » et la V4 « espaces photographiques »). Dernière version publiée :
-> **4.1.5**. Les nouveautés en détail sont dans le
+> Version actuelle : **5.0.0**, publiée le 30/12/2026 (coordonnées GPS des JPEG, sur la série 4.1
+> « vidéo d'un voyage » et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -99,7 +98,7 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 ### 📍 Version 5.0 — coordonnées GPS des JPEG (mode WRITE)
 
 > [!NOTE]
-> **5.0.0 préparée le 30/12/2026, pas encore publiée.** La lecture seule reste le mode normal. Sur
+> **5.0.0 publiée le 30/12/2026** ([release v5.0.0](../../releases/tag/v5.0.0), paquet Debian seul). La lecture seule reste le mode normal. Sur
 > demande, iphotor écrit les **coordonnées GPS** des **JPEG d'un dossier exploré**, et rien d'autre.
 > Les bibliothèques iPhoto / Photos (même ouvertes comme dossier), les autres formats, les liens et
 > les sauvegardes restent en lecture seule. Nécessite ExifTool : `sudo apt install libimage-exiftool-perl`.
@@ -1140,7 +1139,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 4.1.5 publié dans la [release v4.1.5](../../releases) ; 5.0.0 préparé le 30/12, **pas encore publié** |
+| 🐧 Paquet Debian | ✅ 5.0.0 publié le 30/12 dans la [release v5.0.0](../../releases/tag/v5.0.0) (paquet Debian seul) |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |

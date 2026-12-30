@@ -139,7 +139,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 4.1.3 | 27/12/2026 | `33b9871` | Contexte Wikipédia sur la première diapo, zoom maximal des cartes et préchargement allégé (§ 8.11) ; étiquette `v4.1.3`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.4 | 28/12/2026 | `7383e5b` | Vignette de parcours sur les photos en mode carte (§ 8.11) ; étiquette `v4.1.4`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.5 | 28/12/2026 | `2d2b353` | Sablier pendant la création de la vidéo (§ 8.11) ; étiquette `v4.1.5`, release avec le `.deb` seul (pas d'archive Windows) |
-| 5.0.0 | 30/12/2026 (préparée) | `5a7c85a` à `e2f3036`, puis la préparation | Mode WRITE : coordonnées GPS des JPEG du mode dossier (une photo, une sélection, un parcours GPX), sauvegardes, historique, reprise (§ 8.12) ; **pas encore publiée** : étiquette et release sur accord de l'auteur |
+| 5.0.0 | 30/12/2026 | `5a7c85a` à `e2f3036`, préparation `736dc3b` | Mode WRITE : coordonnées GPS des JPEG du mode dossier (une photo, une sélection, un parcours GPX), sauvegardes, historique, reprise (§ 8.12) ; étiquette `v5.0.0`, release avec le `.deb` seul (pas d'archive Windows) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -622,7 +622,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 30 décembre 2026 : 4.1.5 publiée, 5.0.0 préparée)
+## 8. Reste à faire (état au 30 décembre 2026 : 5.0.0 publiée)
 
 > **📅 V5 en cours (29/12/2026)** : phase 0 faite (audit et plan dans `docs/audit/`, aucune
 > modification du code) ; questions tranchées ; **étape 1 faite et commitée** (`5a7c85a`,
@@ -642,9 +642,8 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > implémentation. Questions à poser d'abord à l'auteur : § 8.12. Rien n'a été commencé le 28/12.
 >
 > **Pour reprendre (30/12/2026, V5)** :
-> - **5.0.0 préparée le 30/12** (numéro dans le code, CHANGELOG, Nouveautés du README, description du
->   paquet, `dist/iphotor_5.0.0_all.deb`) ; **pas encore publiée** : l'étiquette `v5.0.0` et la release
->   attendent l'accord de l'auteur. Suivi complet de la V5 : § 8.12 ; rapport final :
+> - **5.0.0 publiée le 30/12** à la demande de l'auteur : étiquette `v5.0.0` sur `736dc3b`, release avec
+>   `iphotor_5.0.0_all.deb` seul (SHA-256 `a86d4d03…3033`, vérifié après téléchargement). Suivi complet de la V5 : § 8.12 ; rapport final :
 >   `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md`.
 > - Encore à essayer par l'auteur : la géolocalisation par un parcours GPX sur son propre GPX et ses
 >   photos (sur une copie d'un petit dossier d'abord).
@@ -2343,10 +2342,11 @@ le 30/12, `e2f3036`) :
 - documents du cahier (§ 10 et § 12) : `docs/architecture/`, `docs/security/`, `docs/testing/`,
   `docs/compatibility/`, `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md` ; README.
 
-**Version 5.0.0, préparée le 30/12** (à la demande de l'auteur ; pas encore publiée) :
+**Version 5.0.0, préparée et publiée le 30/12** (à la demande de l'auteur) :
 `APP_VERSION = "5.0.0"`, CHANGELOG `[5.0.0]`, Nouveautés et état du projet dans le README, guide sans
-« en développement », description du paquet, `dist/iphotor_5.0.0_all.deb`. Étiquette `v5.0.0` et release
-(`.deb` seul, comme les 4.1.x : pas d'archive Windows) seulement sur accord de l'auteur.
+« en développement », description du paquet, `dist/iphotor_5.0.0_all.deb`. Étiquette annotée `v5.0.0` sur
+`736dc3b`, release « iphotor 5.0.0 » avec le `.deb` seul (SHA-256 `a86d4d032ede04570d3647c8d0e9184bef308aca731e5a4491263cb05dd73033`, identique après
+téléchargement ; pas d'archive Windows) ; diagnostic du paquet : « iphotor 5.0.0 ».
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :
