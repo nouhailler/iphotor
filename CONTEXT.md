@@ -2222,7 +2222,7 @@ Choix retenus :
 - 500 photos au plus par passage ;
 - seuls les JPEG sont modifiés.
 
-**Étape A, 30/12** (paquet `5.0.0~v5gpxA`, pas encore commitée) :
+**Étape A, 30/12** (paquet `5.0.0~v5gpxA`, commitée le 30/12, `bd31aaf`) :
 - `iphotorlib/gpxsync.py` : `read_gpx` (GPX 1.0 / 1.1, `trk` et `rte`, `DOCTYPE` / `ENTITY`
   refusés, 200 Mo au plus), `parse_gpx_time` (Z, décalage, fractions ; sans indication : UTC),
   `read_photo_time` (Pillow : `DateTimeOriginal`, `SubSecTimeOriginal`, `OffsetTimeOriginal`),
@@ -2244,6 +2244,33 @@ Contrôles rapides (GPX et JPEG générés) : 51 sur 51.
   - essai en ligne de commande sans aucun fichier créé, photos et GPX inchangés (SHA-256).
 - Parcours de 200 000 points (17 Mo) lu en 0,9 s ; 2 000 positions en 0,01 s.
 - Lint inchangé.
+
+**Étape B, 30/12** (paquet `5.0.0~v5gpxB`, pas encore commitée) :
+- `GpxGeotagWindow` (StudioWindow « gpx_geotag ») et `MainWindow.gpx_geotag(selection)` : menu
+  Outils et bouton « GPX » de la barre de sélection (mode dossier) ; une seule fenêtre à la fois ;
+- en-têtes des photos lus une fois en arrière-plan (`gpxsync.read_photo`), GPX lu en arrière-plan ;
+  recalcul 250 ms après chaque réglage ;
+- `GpxTrackMap(PinMap)` : `PinMap._overlay` (crochet de dessin, vide par défaut) et
+  `PinMap.no_tiles_text` ajoutés ; un clic choisit le rond le plus proche (10 px), il ne place
+  rien ;
+- `Settings.gpx_last`, `Settings.gpx_opts` (lus avec bornes) ; style `Warn.TLabel` (palette
+  existante, couleur « warning »).
+
+Contrôles rapides (écran virtuel, JPEG et GPX générés) : 34 sur 34.
+- Couverts :
+  - refus hors mode dossier ;
+  - 12 propositions et leurs méthodes, position interpolée exacte, remarque « déjà localisée » ;
+  - ronds et parcours sur la carte ; bilan ;
+  - ligne → marqueur, clic réel sur un rond → ligne ;
+  - décalage −2 h puis conseil et « Appliquer ce décalage » ;
+  - décalage illisible signalé, tolérance 0, fuseau UTC ;
+  - bouton « GPX » de la sélection, une seule fenêtre ;
+  - réglages enregistrés ;
+  - photos et GPX inchangés (SHA-256) ; aucune erreur Tk.
+- Défaut trouvé sur les captures et corrigé : le conseil de décalage était caché derrière son
+  cadre.
+- « Localisation GPS » (même carte) revérifiée : 4 sur 4.
+- Contrôles de l'étape A : 51 sur 51. Lint inchangé.
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :

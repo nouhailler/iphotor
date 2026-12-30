@@ -454,22 +454,31 @@ class Proposal:
         return STATUS_LABELS.get(self.status, self.status)
 
 
+def read_photo(path: str) -> tuple:
+    """Tout ce qu'il faut lire dans une photo, une seule fois : (heure locale, décalage noté, champ, erreur,
+    JPEG ?, position actuelle). Lecture seule."""
+    local, exoff, fld, err = read_photo_time(path)
+    jpeg = is_jpeg(path)
+    current = _gps_of(path) if jpeg or local is not None else None
+    return local, exoff, fld, err, jpeg, current
+
+
 def propose(track: Track, paths: Iterable[str], zone_name: str = DEFAULT_ZONE, offset_s: int = 0,
             max_gap: float = DEFAULT_MAX_GAP, nearest: float = DEFAULT_NEAREST,
-            use_exif_offset: bool = True, times: Optional[dict] = None) -> list[Proposal]:
+            use_exif_offset: bool = True, cache: Optional[dict] = None) -> list[Proposal]:
     """Une proposition par photo, dans l'ordre de prise de vue. Lecture seule.
-    ``times`` : cache {chemin: read_photo_time(chemin)} pour recalculer vite après un changement de réglage."""
+    ``cache`` : {chemin: read_photo(chemin)}, rempli au besoin, pour recalculer sans relire les fichiers
+    après un changement de réglage."""
     zone = get_zone(zone_name)
     out = []
     for path in paths:
-        if times is not None and path in times:
-            local, exoff, _field, err = times[path]
-        else:
-            local, exoff, _field, err = read_photo_time(path)
-            if times is not None:
-                times[path] = (local, exoff, _field, err)
-        pr = Proposal(path, local=local, jpeg=is_jpeg(path))
-        pr.current = _gps_of(path) if pr.jpeg or local is not None else None
+        info = cache.get(path) if cache is not None else None
+        if info is None:
+            info = read_photo(path)
+            if cache is not None:
+                cache[path] = info
+        local, exoff, _field, err, jpeg, current = info
+        pr = Proposal(path, local=local, jpeg=jpeg, current=current)
         if local is None:
             pr.status, pr.reason = SANS_DATE, err
             out.append(pr)
@@ -489,6 +498,23 @@ def propose(track: Track, paths: Iterable[str], zone_name: str = DEFAULT_ZONE, o
             pr.reason = (f"à {format_duration(m.gap)} du point le plus proche" if m.gap is not None else "")
         out.append(pr)
     out.sort(key=lambda p: (p.utc is None, p.utc or 0, p.local or _dt.datetime.min, p.name))
+    return out
+
+
+ZONE_CHOICES = ("Europe/Paris", "UTC", "Europe/London", "Europe/Lisbon", "Atlantic/Canary", "Europe/Athens",
+                "America/New_York", "America/Montreal", "America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney")
+
+
+def outline(track: Track, max_points: int = 20000) -> list[list[tuple[float, float]]]:
+    """Le parcours allégé pour l'affichage (un point sur n), segment par segment, extrémités gardées."""
+    step = max(1, math.ceil(track.count / max(2, max_points)))
+    out = []
+    for seg in track.segments:
+        pts = [(p.lat, p.lon) for p in seg[::step]]
+        last = seg[-1]
+        if pts[-1] != (last.lat, last.lon):
+            pts.append((last.lat, last.lon))
+        out.append(pts)
     return out
 
 

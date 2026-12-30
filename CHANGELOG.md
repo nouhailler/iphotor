@@ -234,6 +234,23 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
   « Lecture seule » décrit la seule exception, le journal et les dossiers de sauvegarde ; la
   fenêtre EXIF ne dit plus « jamais modifiées ».
 
+### Ajouté — géolocalisation par un parcours GPX, étape B (paquet d'essai `5.0.0~v5gpxB`)
+- Fenêtre **« Géolocaliser avec un parcours GPX »** (`GpxGeotagWindow`), en mode dossier :
+  *Outils › Géolocaliser avec un parcours GPX…* (photos du dossier) et bouton « GPX » de la barre
+  de sélection (photos sélectionnées). **Aperçu en lecture seule** : rien n'est écrit.
+  - Parcours : nom, nombre de points et de segments, heures de début et de fin ; le dernier GPX
+    est repris (`Settings.gpx_last`).
+  - Réglages recalculés aussitôt : fuseau, décalage de l'appareil, décalage noté par l'appareil,
+    tolérances ; retenus à la fermeture (`Settings.gpx_opts`). Conseil de décalage, avec
+    « Appliquer ce décalage ».
+  - Tableau : fichier, prise de vue, méthode, position proposée (avec l'altitude du GPX), écart,
+    remarque (déjà localisée, pas un JPEG, décalage noté par l'appareil).
+  - Carte (`GpxTrackMap`, tirée de la carte de « Localisation GPS ») : parcours en vert, ronds bleus
+    (interpolée) et orange (point le plus proche) ; un clic sur une ligne ou sur un rond relie les
+    deux, sans placer de point.
+- `gpxsync` : `read_photo` et cache des en-têtes (recalcul sans relire les fichiers), `outline`
+  (parcours allégé pour l'affichage), `ZONE_CHOICES`.
+
 ### Ajouté — géolocalisation par un parcours GPX, étape A (paquet d'essai `5.0.0~v5gpxA`)
 - Demande de l'auteur du 30/12 : donner une latitude et une longitude à chaque photo d'un dossier
   d'après un parcours GPX enregistré pendant la prise de vue. Plan en trois étapes : A (calcul,

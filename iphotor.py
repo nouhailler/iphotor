@@ -1276,6 +1276,8 @@ class Settings:
         self.write_backup_dirs: list[str] = []  # V5 : dossiers de sauvegarde du mode WRITE (un par disque)
         self.gps_map_view: list = []         # V5 : dernière vue de la carte « Localisation GPS » [lat, lon, zoom]
         self.gps_last: dict = {}             # V5 : dernière position enregistrée {lat, lon, alt, name}
+        self.gpx_last: str = ""              # 5.0 : dernier parcours GPX choisi pour géolocaliser des photos
+        self.gpx_opts: dict = {}             # 5.0 : fuseau, décalage de l'appareil, tolérances (gpxsync)
         self.load()
 
     def load(self) -> None:
@@ -1333,6 +1335,18 @@ class Settings:
                 la, lo, z = (_as_float(v) for v in mv)
                 if -90 <= la <= 90 and -180 <= lo <= 180:
                     self.gps_map_view = [la, lo, int(z)]
+            self.gpx_last = _as_str(data.get("gpx_last", "") or "")
+            go = data.get("gpx_opts")
+            self.gpx_opts = {}
+            if isinstance(go, dict):
+                if isinstance(go.get("zone"), str) and len(go["zone"]) < 64:
+                    self.gpx_opts["zone"] = go["zone"]
+                for k, lim in (("offset", 48 * 3600), ("max_gap_min", 1440), ("nearest_min", 1440)):
+                    v = _as_float(go.get(k))
+                    if v is not None and abs(v) <= lim:
+                        self.gpx_opts[k] = int(v) if k == "offset" else v
+                if isinstance(go.get("exif_offset"), bool):
+                    self.gpx_opts["exif_offset"] = go["exif_offset"]
             gl = data.get("gps_last")
             gla, glo = (_as_float(gl.get("lat")), _as_float(gl.get("lon"))) if isinstance(gl, dict) else (None, None)
             if gla is not None and glo is not None and -90 <= gla <= 90 and -180 <= glo <= 180:
@@ -1377,6 +1391,7 @@ class Settings:
                            "video_opts": self.video_opts, "video_dir": self.video_dir, "route_dir": self.route_dir,
                            "write_backup_dirs": self.write_backup_dirs,
                            "gps_map_view": self.gps_map_view, "gps_last": self.gps_last,
+                           "gpx_last": self.gpx_last, "gpx_opts": self.gpx_opts,
                            "window_sizes": {k: list(v) for k, v in getattr(self, "window_sizes", {}).items()}},
                           fh, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
@@ -3970,6 +3985,7 @@ class Theme:
             "Footer.TLabel": ("footer", "muted", "small"), "Field.TLabel": ("field", "muted", "base"),
             "Error.TLabel": ("panel", "missing", "base"), "Strong.TLabel": ("panel", "text", "bold"),
             "Success.TLabel": ("panel", "success", "base"),           # V5 : étape validée
+            "Warn.TLabel": ("panel", "warning", "base"),              # 5.0 : conseil (décalage de l'appareil)
             "Chip.TLabel": ("accent_soft", "accent_soft_text", "small"),
             "FavChip.TLabel": ("panel", "favorite", "bold"),
             # V3 : indicateur de source (barre supérieure) et barre d'état
@@ -6073,6 +6089,7 @@ class PinMap:
         self._drag_marker = False
         self._moved = False
         self._job = None
+        self.no_tiles_text = "Fond de carte désactivé (Réglages) : cliquez pour placer le point."
         self.canvas = c = tk.Canvas(parent, bg=COLORS["well"], highlightthickness=1,
                                     highlightbackground=COLORS["card_border"], cursor="crosshair")
         c.bind("<Configure>", lambda e: self.redraw())
@@ -6247,6 +6264,7 @@ class PinMap:
                         c.create_image(sx, sy, image=img, anchor="nw")
                     else:
                         c.create_rectangle(sx, sy, sx + ts, sy + ts, fill=COLORS["well"], outline=COLORS["card_border"])
+        self._overlay(w, h)
         r = px(4)
         for lat, lon in self.others:
             x, y = self._screen(lat, lon)
@@ -6268,12 +6286,14 @@ class PinMap:
                 c.create_text(px(8), px(8), anchor="nw", fill=COLORS["missing"], font=font,
                               text="Fond de carte indisponible : seules les zones déjà vues s'affichent.")
         else:
-            c.create_text(px(8), px(8), anchor="nw", fill=COLORS["muted"], font=font,
-                          text="Fond de carte désactivé (Réglages) : cliquez pour placer le point.")
+            c.create_text(px(8), px(8), anchor="nw", fill=COLORS["muted"], font=font, text=self.no_tiles_text)
         try:
             self.zoom_label.configure(text=f"z {z}")
         except tk.TclError:
             pass
+
+    def _overlay(self, w: int, h: int) -> None:
+        """Dessin supplémentaire au-dessus du fond de carte, sous les marqueurs (sous-classes)."""
 
     def _poll(self) -> None:
         try:
@@ -7416,6 +7436,447 @@ class GpsBatchDialog(GpsLocationDialog):
         self.stop = True
         self.stop_btn.state(["disabled"])
         self.save_label.configure(text="Arrêt après la photo en cours…")
+
+
+class GpxTrackMap(PinMap):
+    """5.0 : carte de « Géolocaliser avec un parcours GPX ». Le parcours (trait), les positions proposées (ronds :
+    couleur d'accent si interpolée, orange si point le plus proche) et la photo choisie (marqueur). Lecture seule :
+    un clic choisit la photo dont le rond est sous la souris ; il ne place aucun point."""
+
+    def __init__(self, app: "MainWindow", parent, on_select: Callable[[int], None]):
+        self.on_select = on_select
+        self.lines: list = []          # segments du parcours, coordonnées du monde au zoom 0
+        self.dots: list = []           # (x0, y0, couleur, index de la photo)
+        super().__init__(app, parent, lambda lat, lon: None)
+        self.no_tiles_text = "Fond de carte désactivé (Réglages) : le parcours et les photos restent affichés."
+        self.canvas.configure(cursor="arrow")
+
+    def set_track(self, segments: list) -> None:
+        self.lines = [[tilelib.to_world(la, lo, 0) for la, lo in seg] for seg in segments]
+        self.redraw()
+
+    def set_dots(self, dots: list) -> None:
+        self.dots = [(*tilelib.to_world(la, lo, 0), col, i) for la, lo, col, i in dots]
+        self.redraw()
+
+    def _xy0(self, x0: float, y0: float) -> tuple[float, float]:
+        c = self.canvas
+        f = (2 ** self.z) * self.k
+        return x0 * f - self.cx + c.winfo_width() / 2, y0 * f - self.cy + c.winfo_height() / 2
+
+    def _overlay(self, w: int, h: int) -> None:
+        c = self.canvas
+        lw = max(2, px(3))
+        for seg in self.lines:
+            flat: list = []
+            lx = ly = None
+            for x0, y0 in seg:
+                x, y = self._xy0(x0, y0)
+                if lx is not None and abs(x - lx) + abs(y - ly) < 2:
+                    continue
+                flat += (x, y)
+                lx, ly = x, y
+            if len(flat) >= 4:
+                c.create_line(*flat, fill=COLORS["map_outline"], width=lw + max(2, px(2)), capstyle="round",
+                              joinstyle="round")
+                c.create_line(*flat, fill=COLORS["success"], width=lw, capstyle="round", joinstyle="round")
+            elif len(flat) == 2:
+                c.create_oval(flat[0] - lw, flat[1] - lw, flat[0] + lw, flat[1] + lw, fill=COLORS["success"],
+                              outline="")
+        r = px(5)
+        for x0, y0, col, _i in self.dots:
+            x, y = self._xy0(x0, y0)
+            if -r <= x <= w + r and -r <= y <= h + r:
+                c.create_oval(x - r, y - r, x + r, y + r, fill=col, outline=COLORS["map_outline"], width=max(1, px(2)))
+
+    def _on_press(self, e) -> None:
+        self.canvas.focus_set()
+        self._press = (e.x, e.y, self.cx, self.cy)
+        self._moved = False
+        self._drag_marker = False
+
+    def _on_release(self, e) -> None:
+        if self._press is not None and not self._moved and self.dots:
+            def dist(d):
+                x, y = self._xy0(d[0], d[1])
+                return (x - e.x) ** 2 + (y - e.y) ** 2
+            best = min(self.dots, key=dist)
+            if dist(best) <= px(10) ** 2:
+                self.on_select(best[3])
+        self._press = None
+
+
+class GpxGeotagWindow:
+    """5.0 : « Géolocaliser avec un parcours GPX ». Pour chaque photo, iphotor lit l'heure de prise de vue et la
+    cherche dans le parcours (``gpxsync``) : position interpolée, point le plus proche, ou hors parcours. Réglages :
+    fuseau et décalage de l'horloge de l'appareil, tolérances ; tout est recalculé aussitôt.
+
+    Étape B : aperçu en lecture seule. Le GPX et l'en-tête des photos sont lus ; rien n'est écrit."""
+
+    COLS = (("taken", "Prise de vue", 150), ("status", "Méthode", 150), ("pos", "Position proposée", 200),
+            ("gap", "Écart", 100), ("note", "Remarque", 300))
+
+    def __init__(self, app: "MainWindow", paths: list, what: str, parent=None):
+        self.app, self.paths = app, list(paths)
+        self.track = None
+        self.cache: dict = {}
+        self.props: list = []
+        self.ready = False                    # en-têtes des photos lus
+        self._job = None
+        self._hint = None
+        opts = dict(app.settings.gpx_opts or {})
+        self.zone_var = tk.StringVar(value=str(opts.get("zone") or gpxsync.DEFAULT_ZONE))
+        self.offset_var = tk.StringVar(value=gpxsync.format_offset(int(opts.get("offset") or 0)))
+        self.exif_var = tk.BooleanVar(value=bool(opts.get("exif_offset", True)))
+        self.gap_var = tk.StringVar(value=self._num_text(opts.get("max_gap_min", gpxsync.DEFAULT_MAX_GAP / 60)))
+        self.near_var = tk.StringVar(value=self._num_text(opts.get("nearest_min", gpxsync.DEFAULT_NEAREST / 60)))
+        n = len(self.paths)
+        st = self.st = StudioWindow(app, "gpx_geotag", "Géolocaliser avec un parcours GPX",
+                                    "Géolocaliser avec un parcours GPX", "route", size=(1280, 800), minsize=(960, 620),
+                                    subtitle=f"{plural(n, 'photo')} {what}. Lecture des photos…", parent=parent)
+        self.win = st.win
+        st.action("Choisir le fichier GPX…", self.choose, icon="folder_open", primary=True,
+                  tip="Le parcours enregistré pendant la prise de vue (GPX). Il est seulement lu.")
+        st.footer("Aperçu en lecture seule : aucune photo n'est modifiée. Clic sur une ligne ou sur un rond de la "
+                  "carte : la photo sur la carte.")
+        body = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L))
+        body.pack(fill="both", expand=True)
+        body.columnconfigure(1, weight=1)
+        body.rowconfigure(0, weight=1)
+        wrap = px(290)
+        left = ttk.Frame(body, style="Panel.TFrame")
+        left.grid(row=0, column=0, sticky="nsw", padx=(0, SPACE_L))
+        right = ttk.Frame(body, style="Panel.TFrame")
+        right.grid(row=0, column=1, sticky="nsew")
+        # -- parcours
+        ttk.Label(left, text="PARCOURS", style="Section.TLabel").pack(anchor="w")
+        self.gpx_label = ttk.Label(left, text="Aucun fichier GPX choisi.", style="Panel.TLabel", font=app.font_bold,
+                                   wraplength=wrap, justify="left")
+        self.gpx_label.pack(anchor="w", fill="x", pady=(2, 0))
+        self.gpx_info = ttk.Label(left, text="", style="Muted.TLabel", wraplength=wrap, justify="left")
+        self.gpx_info.pack(anchor="w", fill="x", pady=(2, SPACE_M))
+        # -- heure de l'appareil
+        ttk.Label(left, text="HEURE DE L'APPAREIL", style="Section.TLabel").pack(anchor="w")
+        row = ttk.Frame(left, style="Panel.TFrame")
+        row.pack(anchor="w", fill="x", pady=(2, 0))
+        ttk.Label(row, text="Fuseau", style="Panel.TLabel", width=10).pack(side="left")
+        zb = ttk.Combobox(row, textvariable=self.zone_var, values=gpxsync.ZONE_CHOICES, width=20)
+        zb.pack(side="left")
+        Tooltip(zb, "Fuseau horaire de l'horloge de l'appareil. « Europe/Paris » suit l'heure d'été et l'heure "
+                    "d'hiver de la France.")
+        row = ttk.Frame(left, style="Panel.TFrame")
+        row.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+        ttk.Label(row, text="Décalage", style="Panel.TLabel", width=10).pack(side="left")
+        self.offset_entry = ttk.Entry(row, textvariable=self.offset_var, width=12)
+        self.offset_entry.pack(side="left")
+        ttk.Label(row, text="h:min:s", style="Small.TLabel").pack(side="left", padx=(SPACE_XS, 0))
+        ttk.Label(left, text="Ajouté à l'heure des photos : +1:00:00 si l'appareil retardait d'une heure, "
+                  "-0:00:30 s'il avançait de 30 secondes.", style="Small.TLabel", wraplength=wrap,
+                  justify="left").pack(anchor="w", fill="x", pady=(2, 0))
+        ttk.Checkbutton(left, text="Utiliser le décalage horaire noté par\nl'appareil quand il existe",
+                        variable=self.exif_var, command=self._schedule).pack(anchor="w", pady=(SPACE_XS, 0))
+        self.hint_anchor = ttk.Frame(left, style="Panel.TFrame")
+        self.hint_anchor.pack(anchor="w", fill="x", pady=(0, SPACE_M))
+        self.hint_label = ttk.Label(self.hint_anchor, text="", style="Warn.TLabel", wraplength=wrap, justify="left")
+        self.hint_btn = ttk.Button(self.hint_anchor, text="Appliquer ce décalage", command=self.apply_hint)
+        # -- tolérances
+        ttk.Label(left, text="TOLÉRANCES", style="Section.TLabel").pack(anchor="w")
+        for var, text, tip in ((self.gap_var, "Interpolation jusqu'à",
+                                "Entre deux points du parcours plus éloignés que cela (pause, perte du signal), "
+                                "la position n'est pas calculée entre eux."),
+                               (self.near_var, "Point le plus proche à",
+                                "Hors interpolation : écart admis avec le point le plus proche (avant le départ, "
+                                "après l'arrivée, autour d'une pause).")):
+            row = ttk.Frame(left, style="Panel.TFrame")
+            row.pack(anchor="w", fill="x", pady=(2, 0))
+            ttk.Label(row, text=text, style="Panel.TLabel", width=20).pack(side="left")
+            sp = ttk.Spinbox(row, textvariable=var, from_=0, to=120, increment=1, width=5, command=self._schedule)
+            sp.pack(side="left")
+            ttk.Label(row, text="min", style="Panel.TLabel").pack(side="left", padx=(SPACE_XS, 0))
+            Tooltip(sp, tip)
+        # -- bilan
+        ttk.Label(left, text="BILAN", style="Section.TLabel").pack(anchor="w", pady=(SPACE_M, 0))
+        self.sum_label = ttk.Label(left, text="—", style="Panel.TLabel", wraplength=wrap, justify="left")
+        self.sum_label.pack(anchor="w", fill="x", pady=(2, 0))
+        self.err_label = ttk.Label(left, text="", style="Error.TLabel", wraplength=wrap, justify="left")
+        self.err_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+        ttk.Label(left, text="Étape B : aperçu seulement. L'enregistrement dans les photos viendra ensuite, avec "
+                  "sauvegarde et vérification de chaque fichier.", style="Small.TLabel", wraplength=wrap,
+                  justify="left").pack(anchor="w", fill="x", pady=(SPACE_L, 0))
+        # -- carte et liste
+        self.map = GpxTrackMap(app, right, self._dot_clicked)
+        self.map.canvas.configure(height=px(360))
+        self.map.canvas.pack(fill="both", expand=True)
+        ttk.Label(right, text="Trait vert : le parcours. Ronds : positions proposées (bleu : interpolée ; orange : point le "
+                  "plus proche). Glisser : déplacer ; molette, double-clic, + et − : zoom.", style="Small.TLabel",
+                  wraplength=px(760), justify="left").pack(anchor="w", pady=(SPACE_XS, 0))
+        tf = ttk.Frame(right, style="Panel.TFrame")
+        tf.pack(fill="both", expand=True, pady=(SPACE_S, 0))
+        self.tree = ttk.Treeview(tf, columns=[c[0] for c in self.COLS], show="tree headings", selectmode="browse",
+                                 style="Item.Treeview", height=9)
+        self.tree.heading("#0", text="Fichier", anchor="w")
+        self.tree.column("#0", width=px(190), stretch=False)
+        for key, text, w in self.COLS:
+            self.tree.heading(key, text=text, anchor="w")
+            self.tree.column(key, width=px(w), stretch=key == "note", anchor="w")
+        sb = ttk.Scrollbar(tf, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.tag_configure("near", foreground=COLORS["warning"])
+        self.tree.tag_configure("off", foreground=COLORS["muted"])
+        self.tree.tag_configure("bad", foreground=COLORS["missing"])
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._row_selected())
+        for var in (self.zone_var, self.offset_var, self.gap_var, self.near_var):
+            var.trace_add("write", lambda *_a: self._schedule())
+        self.win.bind("<Destroy>", self._on_destroy, add="+")
+        self._read_photos()
+        last = app.settings.gpx_last
+        if last and os.path.isfile(last):
+            self.win.after(60, lambda: self.load(last))
+        else:
+            self.win.after(150, self.choose)
+        self.win.focus_force()
+
+    # -- outils -------------------------------------------------------------------------------
+    @staticmethod
+    def _num_text(v) -> str:
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return "0"
+        return str(int(f)) if f == int(f) else f"{f:g}".replace(".", ",")
+
+    @staticmethod
+    def _minutes(text: str, what: str) -> float:
+        try:
+            v = float(str(text).strip().replace(",", "."))
+        except ValueError:
+            raise ValueError(f"{what} : ce n'est pas un nombre de minutes.") from None
+        if not 0 <= v <= 24 * 60:
+            raise ValueError(f"{what} : entre 0 et 1440 minutes.")
+        return v
+
+    def _alive(self) -> bool:
+        try:
+            return bool(self.win.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def _settings(self) -> tuple:
+        """(fuseau, décalage, interpolation, point proche) lus dans les champs ; ValueError si l'un est illisible."""
+        zone = self.zone_var.get().strip() or gpxsync.DEFAULT_ZONE
+        gpxsync.get_zone(zone)
+        offset = gpxsync.parse_offset(self.offset_var.get())
+        gap = self._minutes(self.gap_var.get(), "Interpolation") * 60
+        near = self._minutes(self.near_var.get(), "Point le plus proche") * 60
+        return zone, offset, gap, near
+
+    def _on_destroy(self, e) -> None:
+        if e.widget is not self.win:
+            return
+        try:
+            zone, offset, gap, near = self._settings()
+        except ValueError:
+            return
+        st = self.app.settings
+        st.gpx_opts = {"zone": zone, "offset": offset, "exif_offset": bool(self.exif_var.get()),
+                       "max_gap_min": gap / 60, "nearest_min": near / 60}
+        st.save()
+
+    # -- lecture (seule) ----------------------------------------------------------------------
+    def _read_photos(self) -> None:
+        paths = list(self.paths)
+
+        def work():
+            return {p: gpxsync.read_photo(p) for p in paths}
+
+        def done(res, error):
+            if not self._alive():
+                return
+            if error is not None:
+                self.err_label.configure(text=f"Lecture des photos impossible : {error}")
+                return
+            self.cache.update(res)
+            self.ready = True
+            self.compute()
+
+        self.app._run_background(work, done)
+
+    def choose(self) -> None:
+        st = self.app.settings
+        start = os.path.dirname(st.gpx_last) if st.gpx_last and os.path.isdir(os.path.dirname(st.gpx_last)) else \
+            (os.path.dirname(self.paths[0]) if self.paths else os.path.expanduser("~"))
+        path = filedialog.askopenfilename(parent=self.win, title="Parcours GPX enregistré pendant la prise de vue",
+                                          initialdir=start, filetypes=[("Parcours GPX", "*.gpx *.GPX"),
+                                                                       ("Tous les fichiers", "*")])
+        if path:
+            self.load(path)
+
+    def load(self, path: str) -> None:
+        self.gpx_label.configure(text=safe_text(os.path.basename(path)))
+        self.gpx_info.configure(text="Lecture du parcours…", style="Muted.TLabel")
+
+        def done(track, error):
+            if not self._alive():
+                return
+            if error is not None:
+                msg = str(error) if isinstance(error, gpxsync.GpxError) else f"Lecture impossible : {error}"
+                self.gpx_info.configure(text=msg, style="Error.TLabel")
+                return
+            self.track = track
+            self.app.settings.gpx_last = track.path
+            self.map.set_track(gpxsync.outline(track))
+            self.map.set_points(None, None)
+            pts = [p for seg in gpxsync.outline(track, 2000) for p in seg]
+            self.win.after(50, lambda: self.map.fit(pts, max_zoom=16))
+            self._describe()
+            self.compute()
+
+        self.app._run_background(lambda: gpxsync.read_gpx(path), done)
+
+    def _describe(self) -> None:
+        t = self.track
+        if t is None:
+            return
+        try:
+            zone = gpxsync.get_zone(self.zone_var.get().strip() or gpxsync.DEFAULT_ZONE)
+        except ValueError:
+            zone = gpxsync.get_zone(gpxsync.DEFAULT_ZONE)
+        a = _dt.datetime.fromtimestamp(t.start, zone)
+        b = _dt.datetime.fromtimestamp(t.end, zone)
+        span = f"le {a:%d/%m/%Y}, de {a:%H:%M:%S} à {b:%H:%M:%S}" if a.date() == b.date() else \
+            f"du {a:%d/%m/%Y %H:%M} au {b:%d/%m/%Y %H:%M}"
+        text = (f"« {safe_text(t.name)} » : {format_count(t.count)} points, {plural(len(t.segments), 'segment')} ; "
+                f"{span} (heure de {getattr(zone, 'key', '')})")
+        if t.skipped:
+            text += f" ; {plural(t.skipped, 'point ignoré', 'points ignorés')} (sans heure ou invalides)"
+        self.gpx_info.configure(text=text + ".", style="Muted.TLabel")
+
+    # -- calcul -------------------------------------------------------------------------------
+    def _schedule(self) -> None:
+        if self._job is not None:
+            try:
+                self.win.after_cancel(self._job)
+            except tk.TclError:
+                pass
+        try:
+            self._job = self.win.after(250, self.compute)
+        except tk.TclError:
+            self._job = None
+
+    def compute(self) -> None:
+        self._job = None
+        if not self._alive():
+            return
+        n = len(self.paths)
+        if not self.ready:
+            return
+        if self.track is None:
+            self.sum_label.configure(text="Choisissez le fichier GPX du parcours (en haut à droite).")
+            self.st.set_subtitle(f"{plural(n, 'photo')} à géolocaliser : choisissez le parcours GPX.")
+            return
+        try:
+            zone, offset, gap, near = self._settings()
+        except ValueError as exc:
+            self.err_label.configure(text=str(exc))
+            return
+        self.err_label.configure(text="")
+        self._describe()
+        self.props = gpxsync.propose(self.track, self.paths, zone, offset, gap, near,
+                                     use_exif_offset=bool(self.exif_var.get()), cache=self.cache)
+        self._fill()
+        s = gpxsync.summary(self.props)
+        located = s[gpxsync.INTERPOLEE] + s[gpxsync.PROCHE]
+        lines = [f"{plural(located, 'photo localisée', 'photos localisées')} sur {n}"]
+        for key in (gpxsync.INTERPOLEE, gpxsync.PROCHE, gpxsync.HORS, gpxsync.SANS_DATE, gpxsync.AMBIGUE):
+            if s[key]:
+                lines.append(f"  · {gpxsync.STATUS_LABELS[key].lower()} : {s[key]}")
+        already = sum(1 for p in self.props if p.located and p.current)
+        if already:
+            lines.append(f"{plural(already, 'photo localisée a', 'photos localisées ont')} déjà des coordonnées.")
+        others = sum(1 for p in self.props if p.located and not p.jpeg)
+        if others:
+            lines.append("1 photo localisée n'est pas un JPEG (elle restera en lecture seule)." if others == 1 else
+                         f"{others} photos localisées ne sont pas des JPEG (elles resteront en lecture seule).")
+        self.sum_label.configure(text="\n".join(lines))
+        self.st.set_subtitle(f"{plural(located, 'photo localisée', 'photos localisées')} sur {n} d'après le parcours. "
+                             "Aperçu en lecture seule.")
+        hint = gpxsync.offset_hint(self.track, self.props, gap, near)
+        self._hint = None if hint is None else offset + hint
+        for w in (self.hint_label, self.hint_btn):
+            w.pack_forget()
+        if self._hint is not None:
+            k = sum(1 for p in self.props if p.utc is not None and gpxsync.locate(self.track, p.utc + hint, gap, near)
+                    .status in gpxsync.LOCATED)
+            self.hint_label.configure(text=f"Avec un décalage de {gpxsync.format_offset(self._hint)}, "
+                                      f"{plural(k, 'photo tombe', 'photos tombent')} sur le parcours au lieu de "
+                                      f"{located}. L'horloge de l'appareil était peut-être décalée (restée à "
+                                      "l'heure d'hiver, ou réglée sur l'heure d'un autre pays).")
+            self.hint_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+            self.hint_btn.pack(anchor="w", pady=(SPACE_XS, 0))
+
+    def apply_hint(self) -> None:
+        if self._hint is not None:
+            self.offset_var.set(gpxsync.format_offset(self._hint))
+
+    def _fill(self) -> None:
+        sel = self.tree.selection()
+        keep = self.props[int(sel[0])].path if sel and sel[0].isdigit() and int(sel[0]) < len(self.props) else None
+        self.tree.delete(*self.tree.get_children())
+        dots = []
+        keep_iid = None
+        for i, p in enumerate(self.props):
+            taken = p.local.strftime("%d/%m/%Y %H:%M:%S") if p.local else "—"
+            pos = f"{p.lat:.6f} ; {p.lon:.6f}".replace(".", ",") if p.located else "—"
+            if p.located and p.ele is not None:
+                pos += f" ({p.ele:.0f} m)"
+            gap = gpxsync.format_duration(p.gap) if p.gap is not None else "—"
+            notes = []
+            if p.reason:
+                notes.append(p.reason)
+            if p.current:
+                notes.append(f"déjà localisée ({p.current[0]:.5f} ; {p.current[1]:.5f})".replace(".", ","))
+            if not p.jpeg:
+                notes.append("pas un JPEG : lecture seule")
+            if p.located and p.source.startswith("décalage noté"):
+                notes.append(p.source)
+            tag = () if p.status == gpxsync.INTERPOLEE else ("near",) if p.status == gpxsync.PROCHE else \
+                ("bad",) if p.status == gpxsync.AMBIGUE else ("off",)
+            self.tree.insert("", "end", iid=str(i), text=safe_text(p.name), tags=tag,
+                             values=(taken, p.status_label, pos, gap, " ; ".join(notes)))
+            if p.located:
+                dots.append((p.lat, p.lon, COLORS["accent"] if p.status == gpxsync.INTERPOLEE else COLORS["warning"], i))
+            if p.path == keep:
+                keep_iid = str(i)
+        self.map.set_dots(dots)
+        if keep_iid is not None:
+            self.tree.selection_set(keep_iid)
+            self.tree.see(keep_iid)
+        else:
+            self.map.set_points(None, None)
+
+    # -- sélection ----------------------------------------------------------------------------
+    def _row_selected(self) -> None:
+        sel = self.tree.selection()
+        if not sel or not sel[0].isdigit() or int(sel[0]) >= len(self.props):
+            return
+        p = self.props[int(sel[0])]
+        if p.located:
+            self.map.set_points(p.current[:2] if p.current else None, (p.lat, p.lon))
+            sx, sy = self.map._screen(p.lat, p.lon)
+            cw, ch = self.map.canvas.winfo_width(), self.map.canvas.winfo_height()
+            if not (px(20) <= sx <= cw - px(20) and px(20) <= sy <= ch - px(20)):
+                self.map.center_on(p.lat, p.lon, max(self.map.z, 14))
+        else:
+            self.map.set_points(p.current[:2] if p.current else None, None)
+
+    def _dot_clicked(self, i: int) -> None:
+        iid = str(i)
+        if self.tree.exists(iid):
+            self.tree.selection_set(iid)
+            self.tree.focus(iid)
+            self.tree.see(iid)
 
 
 class WriteHistoryWindow:
@@ -16795,6 +17256,7 @@ class MainWindow:
         m_tools.add_command(label="Exporter les métadonnées (CSV, JSON)…", command=lambda: ExportDialog(self, self.root))
         m_tools.add_command(label="Nouvel album virtuel…", command=self.new_valbum)
         m_tools.add_separator()
+        m_tools.add_command(label="Géolocaliser avec un parcours GPX…", command=lambda: self.gpx_geotag())
         m_tools.add_command(label="Historique des modifications…", command=lambda: self.open_write_history())
         m_tools.add_separator()
         m_tools.add_command(label="Analyser les métadonnées (EXIF, GPS)…", command=self.analyze_metadata)
@@ -17175,6 +17637,9 @@ class MainWindow:
                                 "Localisation GPS de la sélection : une même position pour toutes les photos "
                                 "(JPEG du mode dossier), la dernière enregistrée étant proposée ; sauvegarde "
                                 "vérifiée de chaque original")
+        self.btn_sel_gpx = sbtn("GPX", "route", lambda: self.gpx_geotag(selection=True),
+                                "Géolocaliser la sélection avec un parcours GPX : position de chaque photo d'après "
+                                "son heure de prise de vue (mode dossier)")
         self.btn_sel_up = ttk.Button(sb_inner, image=ic.get("chev_left", 16), style="Icon.TButton",
                                      command=lambda: self.valbum_move_selection(-1))
         Tooltip(self.btn_sel_up, "Avancer dans l'album virtuel")
@@ -20526,6 +20991,37 @@ class MainWindow:
         photos.sort(key=lambda p: (p.date or 0, p.filename or ""))
         GpsBatchDialog(self, parent, photos)
 
+    def gpx_geotag(self, selection: bool = False, parent=None) -> None:
+        """5.0 : « Géolocaliser avec un parcours GPX » : photos du dossier ouvert, ou de la sélection."""
+        parent = parent or self.root
+        title = "Géolocaliser avec un parcours GPX"
+        if self.mode != MODE_FOLDER:
+            messagebox.showinfo(title, "La géolocalisation par un parcours GPX s'applique aux photos d'un dossier : "
+                                "ouvrez-le par « Explorer un dossier ». Les bibliothèques iPhoto et Photos restent en "
+                                "lecture seule.", parent=parent)
+            return
+        photos = self.selected_photos() if selection else list(getattr(self.folder, "photos", []) or [])
+        paths, seen = [], set()
+        for p in photos:
+            if p.is_video:
+                continue
+            path = self.source_file(p, original=True)
+            if path and path not in seen:
+                seen.add(path)
+                paths.append(path)
+        if not paths:
+            messagebox.showinfo(title, "La sélection ne contient aucune photo." if selection else
+                                "Ce dossier ne contient aucune photo.", parent=parent)
+            return
+        name = safe_text(os.path.basename(os.path.normpath(getattr(self.folder, "root", "") or ""))) or "ouvert"
+        what = "sélectionnée(s)" if selection else f"dans le dossier « {name} »"
+        if selection:
+            what = "sélectionnée" if len(paths) == 1 else "sélectionnées"
+        old = getattr(self, "_gpx_geotag_win", None)
+        if old is not None and old._alive():
+            old.st.close()
+        self._gpx_geotag_win = GpxGeotagWindow(self, paths, what, parent)
+
     def gps_location(self, p: Photo, path: str, parent=None, note: str = "") -> None:
         """V5 : inspecte le fichier (lecture seule) et montre s'il pourra être modifié, ou pourquoi non ;
         la fenêtre propose ensuite la saisie des coordonnées, leur écriture et la restauration."""
@@ -21077,8 +21573,10 @@ class MainWindow:
             self.btn_sel_compare.state(["!disabled"] if n == 2 else ["disabled"])
             if self.mode == MODE_FOLDER:
                 self.btn_sel_gps.pack(side="left", padx=(2, 0), after=self.btn_sel_show)
+                self.btn_sel_gpx.pack(side="left", padx=(2, 0), after=self.btn_sel_gps)
             else:
                 self.btn_sel_gps.pack_forget()
+                self.btn_sel_gpx.pack_forget()
             in_valbum = self.mode == MODE_COLLECTIONS and self.view.kind == "valbum"
             for b in (self.btn_sel_up, self.btn_sel_down, self.btn_sel_remove):
                 (b.pack if in_valbum else b.pack_forget)(**({"side": "left", "padx": (2, 0)} if in_valbum else {}))
