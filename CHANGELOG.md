@@ -4,7 +4,24 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié] — V5 en développement — mode WRITE : coordonnées GPS des JPEG
+## [5.0.0] — 2026-12-30 — mode WRITE : coordonnées GPS des JPEG
+
+Préparée le 30/12/2026, **pas encore publiée** (étiquette et release sur accord de l'auteur).
+
+En bref :
+- **coordonnées GPS** (latitude, longitude, altitude sur demande) écrites dans les **JPEG d'un dossier
+  exploré**, sur demande : une photo (« Localisation GPS »), une sélection (bouton « GPS ») ou un
+  **parcours GPX** enregistré pendant la prise de vue (*Outils › Géolocaliser avec un parcours GPX…*) ;
+- chaque fois : prévisualisation, confirmation, **sauvegarde vérifiée** (SHA-256), écriture dans un
+  nouveau fichier, **vérification complète** (rien d'autre ne change, pixels compris), date conservée,
+  **restauration exacte** ;
+- *Outils › Historique des modifications* ; reprise des opérations interrompues ;
+- les bibliothèques iPhoto / Photos, les autres formats, les liens et les sauvegardes restent en
+  lecture seule ; ExifTool 13 ou plus (`libimage-exiftool-perl`) est nécessaire au seul mode WRITE ;
+- tests et documents : `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md`.
+
+Le détail, étape par étape :
+
 
 Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit et plan (phase 0, le
 29/12/2026) : `docs/audit/`. Décisions de l'auteur :

@@ -139,6 +139,7 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 4.1.3 | 27/12/2026 | `33b9871` | Contexte Wikipédia sur la première diapo, zoom maximal des cartes et préchargement allégé (§ 8.11) ; étiquette `v4.1.3`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.4 | 28/12/2026 | `7383e5b` | Vignette de parcours sur les photos en mode carte (§ 8.11) ; étiquette `v4.1.4`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.5 | 28/12/2026 | `2d2b353` | Sablier pendant la création de la vidéo (§ 8.11) ; étiquette `v4.1.5`, release avec le `.deb` seul (pas d'archive Windows) |
+| 5.0.0 | 30/12/2026 (préparée) | `5a7c85a` à `e2f3036`, puis la préparation | Mode WRITE : coordonnées GPS des JPEG du mode dossier (une photo, une sélection, un parcours GPX), sauvegardes, historique, reprise (§ 8.12) ; **pas encore publiée** : étiquette et release sur accord de l'auteur |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -621,7 +622,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 28 décembre 2026 : 4.1.5 publiée)
+## 8. Reste à faire (état au 30 décembre 2026 : 4.1.5 publiée, 5.0.0 préparée)
 
 > **📅 V5 en cours (29/12/2026)** : phase 0 faite (audit et plan dans `docs/audit/`, aucune
 > modification du code) ; questions tranchées ; **étape 1 faite et commitée** (`5a7c85a`,
@@ -639,6 +640,14 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > **On commence par la phase 0 seulement : audit du dépôt, sans aucune modification du code**, trois
 > rapports dans `docs/audit/`, puis présentation des conclusions et du plan avant toute
 > implémentation. Questions à poser d'abord à l'auteur : § 8.12. Rien n'a été commencé le 28/12.
+>
+> **Pour reprendre (30/12/2026, V5)** :
+> - **5.0.0 préparée le 30/12** (numéro dans le code, CHANGELOG, Nouveautés du README, description du
+>   paquet, `dist/iphotor_5.0.0_all.deb`) ; **pas encore publiée** : l'étiquette `v5.0.0` et la release
+>   attendent l'accord de l'auteur. Suivi complet de la V5 : § 8.12 ; rapport final :
+>   `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md`.
+> - Encore à essayer par l'auteur : la géolocalisation par un parcours GPX sur son propre GPX et ses
+>   photos (sur une copie d'un petit dossier d'abord).
 >
 > **Pour reprendre (28/12/2026, après la 4.1.5)** :
 > - **Dépôt local à jour** avec GitHub le 28/12 (`main` = `origin/main`, étiquettes jusqu'à `v4.1.5`).
@@ -2309,8 +2318,8 @@ Contrôles rapides (écran virtuel, JPEG et GPX générés, ExifTool 13.25 réel
 - Contrôles des étapes A et B refaits : 51 et 34 ; « Localisation GPS » 4 sur 4 ; suites
   existantes `regression_gui` 49 sur 49 et `test_gui_v4` 42 sur 42. Lint inchangé.
 
-**Étape 6, 30/12** (tests, documentation, rapport final ; paquet `5.0.0~v5etape6`, pas encore
-commitée ; la 5.0.0 attend l'accord de l'auteur) :
+**Étape 6, 30/12** (tests, documentation, rapport final ; paquet `5.0.0~v5etape6`, commitée et poussée
+le 30/12, `e2f3036`) :
 - tests permanents, ExifTool réel, JPEG générés :
   - `tests/test_write_gps.py` (45, sans interface) : fonctionnels, intégrité de 7 variantes, sécurité,
     coupures réelles (`SIGKILL` d'un processus qui écrit, à trois moments), disque plein réel
@@ -2333,6 +2342,11 @@ commitée ; la 5.0.0 attend l'accord de l'auteur) :
 - suite complète (`tests/run_tests.sh`, code 0) : tout réussi sauf `test_design` (corrigé, relancé : 8 sur 8) ;
 - documents du cahier (§ 10 et § 12) : `docs/architecture/`, `docs/security/`, `docs/testing/`,
   `docs/compatibility/`, `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md` ; README.
+
+**Version 5.0.0, préparée le 30/12** (à la demande de l'auteur ; pas encore publiée) :
+`APP_VERSION = "5.0.0"`, CHANGELOG `[5.0.0]`, Nouveautés et état du projet dans le README, guide sans
+« en développement », description du paquet, `dist/iphotor_5.0.0_all.deb`. Étiquette `v5.0.0` et release
+(`.deb` seul, comme les 4.1.x : pas d'archive Windows) seulement sur accord de l'auteur.
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :

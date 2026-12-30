@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img alt="Version 4.1.5" src="https://img.shields.io/badge/version-4.1.5-3978D5"></a>
+  <a href="../../releases"><img alt="Version 5.0.0" src="https://img.shields.io/badge/version-5.0.0-3978D5"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-2E7D32"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white">
   <img alt="Windows : archive indisponible" src="https://img.shields.io/badge/Windows-archive%20indisponible-lightgrey?logo=windows&logoColor=white">
@@ -55,12 +55,16 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
   GPS de la photo, sans téléchargement pendant l’export.
 - ⏳ **Sablier pendant la création de la vidéo** *(4.1.5)* : le bouton « Créer la vidéo… » signale
   le traitement et se désactive jusqu’à la fin, à l’annulation ou en cas d’erreur.
+- 📍 **Coordonnées GPS des JPEG** *(5.0)* : sur demande, pour une photo, une sélection ou d'après un
+  parcours GPX, avec sauvegarde vérifiée, vérification complète et restauration exacte ; les
+  bibliothèques restent en lecture seule.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
 > [!NOTE]
-> Version actuelle : **4.1.5** (sablier pendant la création de la vidéo, sur la 4.1 « vidéo d'un voyage »
-> et la V4 « espaces photographiques »). Les nouveautés en détail sont dans le
+> Version actuelle : **5.0.0**, préparée le 30/12/2026, pas encore publiée (coordonnées GPS des JPEG,
+> sur la série 4.1 « vidéo d'un voyage » et la V4 « espaces photographiques »). Dernière version publiée :
+> **4.1.5**. Les nouveautés en détail sont dans le
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
@@ -90,21 +94,29 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 
 ## ✨ Nouveautés
 
-> [!WARNING]
-> **V5 en développement (pas encore publiée) : coordonnées GPS des JPEG** ouverts par *Explorer un
-> dossier*, avec sauvegarde vérifiée et restauration exacte. Les bibliothèques iPhoto / Photos ne
-> sont jamais touchées, ni aucun autre format que le JPEG. Trois façons de faire :
-> - **une photo** : « Localisation GPS » dans la visionneuse ou la fenêtre EXIF (carte, recherche
->   de villes hors ligne, saisie) ;
-> - **une sélection** : bouton « GPS » de la barre de sélection, une même position pour toutes ;
-> - **un parcours GPX** enregistré pendant la prise de vue : *Outils › Géolocaliser avec un
->   parcours GPX…*, une position par photo d'après son heure.
->
-> Chaque fois : prévisualisation, confirmation, **sauvegarde vérifiée**, écriture, puis
-> **vérification** du fichier (tout le reste doit être identique, pixels compris). *Outils ›
-> Historique des modifications* garde la trace de chaque opération et permet de restaurer
-> l'original. Architecture, sécurité et tests :
-> [docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md](docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md).
+<a id="v50"></a>
+
+### 📍 Version 5.0 — coordonnées GPS des JPEG (mode WRITE)
+
+> [!NOTE]
+> **5.0.0 préparée le 30/12/2026, pas encore publiée.** La lecture seule reste le mode normal. Sur
+> demande, iphotor écrit les **coordonnées GPS** des **JPEG d'un dossier exploré**, et rien d'autre.
+> Les bibliothèques iPhoto / Photos (même ouvertes comme dossier), les autres formats, les liens et
+> les sauvegardes restent en lecture seule. Nécessite ExifTool : `sudo apt install libimage-exiftool-perl`.
+
+| | Nouveauté | Où |
+|---|---|---|
+| 📍 | **Une photo** : carte (clic, glisser, zoom), recherche de villes **hors ligne**, saisie décimale ou en degrés, dernière position | visionneuse ou fenêtre EXIF › « Localisation GPS » |
+| 🗂 | **Une sélection** : une même position pour toutes, photos déjà localisées laissées | barre de sélection › « GPS » |
+| 🥾 | **Un parcours GPX** : une position par photo d'après son heure (interpolée, point le plus proche), fuseau, décalage de l'appareil et conseil de décalage | *Outils › Géolocaliser avec un parcours GPX…*, ou « GPX » de la sélection |
+| 🛡 | Prévisualisation, confirmation, **sauvegarde vérifiée** (SHA-256), écriture dans un nouveau fichier, **vérification complète** (pixels compris), date conservée | à chaque écriture |
+| 🕘 | **Historique des modifications** et **restauration exacte** ; reprise des opérations interrompues | *Outils › Historique des modifications*, fiche de la visionneuse |
+
+> [!TIP]
+> **Tests** : 5 nouvelles suites (mode WRITE sans interface : 45 tests ; interface : 50 ; GPX : 51, 34
+> et 28), ExifTool réel, coupures et disque plein réels. Suite complète du 30/12/2026 : un seul échec (`test_design`,
+> ancien), corrigé et relancé avec succès. Architecture, sécurité,
+> formats et résultats : [rapport final](docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md).
 
 ### 🎞️ La série 4.1 en un coup d'œil
 
@@ -1128,7 +1140,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 4.1.5 publié dans la [release v4.1.5](../../releases) |
+| 🐧 Paquet Debian | ✅ 4.1.5 publié dans la [release v4.1.5](../../releases) ; 5.0.0 préparé le 30/12, **pas encore publié** |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -1167,6 +1179,9 @@ python3 video/capture/capturer.py
 | 📍 4.1.4 : vignette de parcours sur les photos | ✅ repère GPS, photos sans GPS, diaporama et MP4 hors ligne vérifiés ; **publiée le 28/12** (paquet Debian seul) |
 | ⏳ 4.1.5 : sablier pendant la création de la vidéo | ✅ réglages, tâche, annulation, erreur et carte réouverte vérifiés par essai graphique ciblé ; **publiée le 28/12** (paquet Debian seul) |
 | 🧪 Série 4.1 : suite complète | ✅ tous les tests réussis le 28/12 sur la 4.1.5 (aucune nouvelle version) |
+| 📍 V5 étapes 1 à 5 : mode WRITE, coordonnées GPS d'une photo et d'une sélection, sauvegardes, historique, reprise | ✅ chaque étape livrée en paquet d'essai, puis commitée à la demande de l'auteur ; écriture essayée par l'auteur sur ses JPEG Nikon |
+| 🥾 V5 : géolocalisation par un parcours GPX | ✅ trois étapes (calcul, aperçu, enregistrement) ; ⚠ pas encore essayée par l'auteur sur son propre parcours |
+| 🧪 V5 étape 6 : tests, documents, rapport final | ✅ faite le 30/12 : [rapport final](docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md) ; suite complète réussie après correction de `test_design` |
 
 ### 🔜 Prochaines étapes, en bref
 
