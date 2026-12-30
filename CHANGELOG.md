@@ -206,6 +206,34 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
 - Refus revérifiés à l'écran : PNG, PNG nommé `.jpg` (contenu examiné), faux JPEG, lien
   symbolique, JPEG dans une bibliothèque Apple ouverte comme dossier, photo hors mode dossier.
 
+### Ajouté (étape 5, paquet d'essai `5.0.0~v5etape5`)
+- **Historique des modifications** (*Outils › Historique des modifications…*, `WriteHistoryWindow`) :
+  date, opération, fichier, statut, valeurs avant et après, sauvegarde ; détail (champs, message,
+  sauvegarde, étapes au double-clic) ; « Restaurer l'original… » de l'opération choisie ; refus
+  montrés sur demande. Historique d'un fichier depuis la visionneuse et depuis « Localisation
+  GPS… » (bouton « Historique… »).
+- **Fiche de la photo** (panneau d'informations de la visionneuse) : date de modification,
+  opération, champs, avant, après, statut de vérification, sauvegarde, restauration possible ;
+  bouton « Historique des modifications… ».
+- **Reprise au démarrage** (`iphotorlib/ecriture/historique.py`) : une opération restée
+  `PENDING`, `BACKUP_CREATED` ou `WRITING` alors que son programme n'existe plus (le journal note
+  désormais le processus et l'identifiant du démarrage) passe en `RECOVERY_REQUIRED`. Chaque
+  fichier est relu (SHA-256 comparés à la sauvegarde et à l'état écrit) :
+  - état prouvé → classée seule (original intact → `FAILED` ; écriture déjà vérifiée →
+    `VERIFIED` ; restauration faite → `RESTORED`), et dit dans la fenêtre ;
+  - sinon, fenêtre **« Opérations à vérifier »** : « Vérifier et valider »
+    (`WriteService.validate_interrupted`, même vérification qu'après une écriture),
+    « Restaurer l'original… », « Ranger le fichier temporaire » (déplacé à côté de la
+    sauvegarde, rien n'est supprimé), « Plus tard » ;
+  - barre d'état : « N opérations à vérifier », cliquable.
+- Restauration possible depuis l'historique ou la reprise **sans ouvrir le dossier** de la photo
+  (`WriteService.recovery_context`) ; bibliothèques consultées, bibliothèques Apple et
+  sauvegardes restent refusées.
+- **Barre d'état** : « Lecture seule · sauf GPS sur demande » en mode dossier sur un disque
+  inscriptible (inchangé ailleurs) ; elle se met à jour dès que le dossier est chargé. La fenêtre
+  « Lecture seule » décrit la seule exception, le journal et les dossiers de sauvegarde ; la
+  fenêtre EXIF ne dit plus « jamais modifiées ».
+
 ### Ajouté — commentaire des photos dans la vidéo (paquet d'essai `5.0.0~v5etape4.1`)
 - Demande de l'auteur du 29/12 : dans « Photos de la vidéo », une **zone de texte libre sous
   chaque photo** pour la commenter. Le commentaire s'écrit **en bas de la photo** dans la vidéo :

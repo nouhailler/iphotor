@@ -202,7 +202,7 @@ avant le commit ; **les tests à la fin**. Aucune fonction n'est annoncée termi
 | 2 | Sauvegardes et restauration (§ 4) | sauvegarde et restauration d'un JPEG sans changement de GPS |
 | 3 | Écriture GPS (§ 5) et dialogue : saisie, carte, marqueur, prévisualisation | écriture réelle sur des JPEG de l'auteur, **choisis par lui, et non privés** |
 | 4 | ~~Recherche d'adresse en ligne~~ → recherche de villes **hors ligne** (GeoNames), décision de l'auteur du 29/12 ; refus des bibliothèques Apple et des formats non validés, vérifiés à la main | |
-| 5 | Historique (fiche et vue globale), reprise `RECOVERY_REQUIRED`, documentation | |
+| 5 | Historique (fiche et vue globale), reprise `RECOVERY_REQUIRED`, documentation ; fait le 30/12 | `5.0.0~v5etape5` |
 | 6 | **Tests** et rapport final | **5.0.0** sur accord |
 
 **Tests à écrire à l'étape 6**, sur des JPEG **générés** (jamais les photos privées de l'auteur) :

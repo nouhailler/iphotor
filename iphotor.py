@@ -152,7 +152,7 @@ try:
     from iphotorlib import lieux as lieuxlib  # noqa: E402
     from iphotorlib import wikipedia as wikipedialib  # noqa: E402
     from iphotorlib.ecriture import autorisation as writeauth, gps as writegps, sauvegarde as writesave, \
-    service as writelib  # noqa: E402   V5 : mode WRITE
+    service as writelib, journal as writejournal, historique as writehist  # noqa: E402   V5 : mode WRITE
     from iphotorlib.ecriture.erreurs import WriteRefused  # noqa: E402
     from iphotorlib import design as ds  # noqa: E402   V3 : Photo Library Studio Design System
     from iphotorlib.photos5 import Photos5Parser  # noqa: E402
@@ -4696,6 +4696,13 @@ class PhotoViewer:
                                         image=ic("shield", 16), compound="left", command=self._gps)
         Tooltip(self.btn_panel_gps, "Ajoute ou modifie les coordonnées GPS de ce fichier, avec une sauvegarde "
                                     "vérifiée de l'original ; la dernière position enregistrée est proposée.")
+        self.btn_panel_hist = ttk.Button(pf, text="Historique des modifications…", style="VPanel.TButton",
+                                         image=ic("shield", 16), compound="left",
+                                         command=lambda: self.app.open_write_history(
+                                             self.app.source_file(self.photo, original=True) or "", self.win)
+                                         if self.photo is not None else None)
+        Tooltip(self.btn_panel_hist, "Toutes les opérations d'iphotor sur ce fichier : dates, valeurs avant et "
+                                     "après, statuts, sauvegardes, restauration.")
         self.btn_all_exif = ttk.Button(pf, text="Toutes les informations EXIF…", style="VPanel.TButton",
                                        image=ic("info", 16), compound="left",
                                        command=lambda: self.photo is not None and self.app.show_exif(self.photo, self.win))
@@ -4959,6 +4966,8 @@ class PhotoViewer:
         if not self.panel_visible:
             return
         self._update_gps_button()
+        if self.btn_panel_hist.winfo_ismapped():
+            self.btn_panel_hist.pack_forget()
         p = self.photo
         if p is None:
             self._panel_rows([], "Photo introuvable dans l'index." if self.ids else "")
@@ -5017,9 +5026,52 @@ class PhotoViewer:
             rows.append(("GPS", f"{gps[0]:.5f}, {gps[1]:.5f}"))
         if place:
             rows.append(("Lieu", f"{place[0]} ({place[1]}, {place[2]})"))
+        n_exif = len(rows)
+        mods = self._write_rows(path)
+        rows += mods
         rows.append(("Emplacement", safe_text(path)))
-        note = data.get("error") or ("" if len(rows) > len(base) + 1 else "Aucune information EXIF dans ce fichier.")
+        note = data.get("error") or ("" if n_exif > len(base) or mods else "Aucune information EXIF dans ce fichier.")
         self._panel_rows(rows, note, gps=bool(gps))
+        b = self.btn_panel_hist
+        if mods and not b.winfo_ismapped():
+            b.pack(side="top", fill="x", pady=(0, SPACE_S), before=self.btn_all_exif)
+        elif not mods and b.winfo_ismapped():
+            b.pack_forget()
+
+    def _write_rows(self, path: str) -> list:
+        """V5, étape 5 : ce qu'iphotor a fait à ce fichier (fiche de la photo) : date, opération, champs,
+        valeurs avant et après, statut de vérification, sauvegarde, restauration."""
+        mods = self.app.write_modifications(path)
+        if not mods:
+            return []
+
+        def when(e):
+            return time.strftime("%d/%m/%Y à %H:%M", time.localtime(e.created))
+
+        rows = []
+        last = mods[0]
+        if last.kind == "restore":
+            rows.append(("Restaurée", f"{when(last)} · {last.status_label}"))
+        g = next((m for m in mods if m.kind == "gps"), None)
+        if g is not None:
+            if g.status == writejournal.RESTORED:
+                rest = "faite : le fichier est de nouveau l'original"
+            elif g.restorable:
+                rest = "possible : Localisation GPS… › Restaurer…"
+            elif g.status in (writejournal.VERIFIED, writejournal.RECOVERY_REQUIRED):
+                rest = "indisponible tant que la sauvegarde manque"
+            else:
+                rest = "sans objet : le fichier n'a pas été modifié"
+            rows += [("Modifiée", f"{when(g)} · coordonnées GPS, par iphotor"),
+                     ("Champs", g.fields_text),
+                     ("Avant", writehist.format_point(g.before)),
+                     ("Après", writehist.format_point(g.after)),
+                     ("Vérification", f"{g.status_label} ({g.status})"),
+                     ("Sauvegarde", g.backup_text),
+                     ("Restauration", rest)]
+        if len(mods) > 1:
+            rows.append(("Historique", plural(len(mods), "opération") + " sur ce fichier"))
+        return rows
 
     # -- actions sur la photo affichée ---------------------------------------------
     def _act(self, action: str) -> None:
@@ -5889,7 +5941,8 @@ class ExifDialog:
         self.sw = st = StudioWindow(app, "exif", f"Informations — {name}", name, "info", (680, 640), (440, 320),
                                     subtitle=f"{safe_text(path)}   ·   {size}", parent=parent)
         self.win = st.win
-        st.footer("Lecture seule : ces informations sont lues dans le fichier, jamais modifiées.", close=False)
+        st.footer("Lecture seule : ces informations sont lues dans le fichier. Seules les coordonnées GPS d'un JPEG "
+                  "de dossier peuvent être modifiées, par « Localisation GPS… ».", close=False)
         st.foot_action("Fermer", st.close, primary=True)
         st.foot_action("Copier le texte", self.copy_text, icon="copy")
         if not photo.is_video:
@@ -6493,6 +6546,8 @@ class GpsLocationDialog:
             rb.state(["disabled"])
         st.foot_action("Dossier de sauvegarde…", self.choose_backup_root, icon="folder",
                        tip="Choisit ou crée le dossier de sauvegarde de ce disque.")
+        st.foot_action("Historique…", lambda: app.open_write_history(ticket.path, self.win), icon="shield",
+                       tip="Toutes les opérations d'iphotor sur ce fichier (Outils › Historique des modifications).")
         self.win.focus_force()
 
     def _choice_form(self, left, wrap: int, lat=None, lon=None, alt=None) -> None:
@@ -7358,6 +7413,362 @@ class GpsBatchDialog(GpsLocationDialog):
         self.stop = True
         self.stop_btn.state(["disabled"])
         self.save_label.configure(text="Arrêt après la photo en cours…")
+
+
+class WriteHistoryWindow:
+    """V5, étape 5 : *Outils › Historique des modifications*. Toutes les opérations du mode WRITE (ou celles
+    d'un fichier) : date, opération, fichier, champs, valeurs avant / après, statut, sauvegarde ; restauration
+    de l'original et reprise des opérations à vérifier. La fenêtre ne modifie rien par elle-même."""
+
+    COLS = (("when", "Date", 130), ("kind", "Opération", 150), ("name", "Fichier", 170), ("status", "Statut", 150),
+            ("before", "Avant", 170), ("after", "Après", 170), ("backup", "Sauvegarde", 120))
+
+    def __init__(self, app: "MainWindow", parent=None, path: str = ""):
+        self.app, self.path = app, path or ""
+        self.svc = app._write_service()
+        self.entries: list = []
+        st = self.st = StudioWindow(app, "write_history", "Historique des modifications",
+                                    "Historique des modifications", "shield", size=(1180, 660), minsize=(820, 480),
+                                    parent=parent)
+        self.win = st.win
+        self.refused = tk.BooleanVar(value=False)
+        st.action("Actualiser", self.reload, icon="refresh")
+        ttk.Checkbutton(st.actions, text="Afficher aussi les refus", variable=self.refused,
+                        command=self.reload).pack(side="right", padx=(SPACE_L, 0))
+        self.all_btn = st.action("Tout l'historique", self.show_all,
+                                 tip="Montre les opérations de tous les fichiers, pas seulement de celui-ci.")
+        st.footer("Les sauvegardes ne sont jamais effacées. Double-clic : étapes de l'opération.")
+        self.restore_btn = st.foot_action("Restaurer l'original…", self.restore, icon="refresh",
+                                          tip="Remplace le fichier par sa sauvegarde d'avant l'opération choisie, "
+                                              "après vérification et confirmation.")
+        self.check_btn = st.foot_action("Opérations à vérifier…", lambda: app.open_write_recovery(self.win),
+                                        icon="warning", tip="Opérations interrompues ou à contrôler.")
+        self.folder_btn = st.foot_action("Ouvrir le dossier de la sauvegarde", self.open_backup, icon="folder")
+        body = ttk.Frame(st.body, style="Bg.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_L))
+        body.pack(fill="both", expand=True)
+        wrap = ttk.Frame(body, style="Bg.TFrame")
+        wrap.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(wrap, columns=[c[0] for c in self.COLS], show="headings", selectmode="browse",
+                                 style="Item.Treeview", height=12)
+        for key, text, w in self.COLS:
+            self.tree.heading(key, text=text, anchor="w")
+            self.tree.column(key, width=px(w), stretch=key in ("name", "before", "after"), anchor="w")
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.tag_configure("bad", foreground=COLORS["missing"])
+        self.tree.tag_configure("muted", foreground=COLORS["muted"])
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._selected())
+        self.tree.bind("<Double-1>", lambda e: self._selected(scroll=True))
+        self.detail = ttk.Label(body, text="", style="Small.TLabel", justify="left", anchor="nw")
+        self.detail.pack(fill="x", pady=(SPACE_M, 0))
+        body.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(px(300), e.width - px(10))))
+        self.reload()
+        self.win.focus_force()
+
+    def show_all(self) -> None:
+        self.path = ""
+        self.reload()
+
+    def set_path(self, path: str) -> None:
+        self.path = path or ""
+        self.reload()
+        try:
+            self.win.deiconify()
+            self.win.lift()
+            self.win.focus_force()
+        except tk.TclError:
+            pass
+
+    def reload(self) -> None:
+        try:
+            self.entries = writehist.entries(self.svc.journal, self.path or None, include_refused=self.refused.get())
+        except (sqlite3.Error, OSError) as exc:
+            self.entries = []
+            self.detail.configure(text=f"Journal illisible : {exc}", style="Error.TLabel")
+        self.tree.delete(*self.tree.get_children())
+        for e in self.entries:
+            tag = ("bad",) if e.status == writejournal.RECOVERY_REQUIRED else \
+                ("muted",) if e.status in (writejournal.REFUSED, writejournal.FAILED) else ()
+            self.tree.insert("", "end", iid=e.op_id, tags=tag, values=(
+                time.strftime("%d/%m/%Y %H:%M", time.localtime(e.created)), e.kind_label,
+                safe_text(os.path.basename(e.path)) or "—", e.status_label,
+                writehist.format_point(e.before) if e.kind == "gps" else "",
+                writehist.format_point(e.after) if e.kind == "gps" else "", e.backup_text))
+        n = len(self.entries)
+        what = (f"de « {safe_text(os.path.basename(self.path))} »" if self.path else "de tous les fichiers")
+        self.st.set_subtitle(f"{plural(n, 'opération')} {what}, les plus récentes d'abord. Journal : "
+                             f"{safe_text(self.svc.journal.path)}")
+        if self.path:
+            self.all_btn.pack(side="right", padx=(SPACE_S, 0))
+        else:
+            self.all_btn.pack_forget()
+        todo = len(writehist.to_check(self.svc.journal))
+        self.check_btn.configure(text=f"Opérations à vérifier ({todo})…" if todo else "Opérations à vérifier…")
+        self.check_btn.state(["!disabled"] if todo else ["disabled"])
+        if self.entries:
+            self.tree.selection_set(self.entries[0].op_id)
+            self.tree.focus(self.entries[0].op_id)
+        else:
+            self.detail.configure(text="Aucune opération enregistrée : aucune photo n'a été modifiée par iphotor."
+                                  if not self.path else "Aucune opération pour ce fichier : iphotor ne l'a jamais "
+                                  "modifié.", style="Small.TLabel")
+        self._selected()
+
+    def current(self):
+        sel = self.tree.selection()
+        return next((e for e in self.entries if sel and e.op_id == sel[0]), None)
+
+    def _selected(self, scroll: bool = False) -> None:
+        e = self.current()
+        self.restore_btn.state(["!disabled"] if e is not None and e.restorable else ["disabled"])
+        self.folder_btn.state(["!disabled"] if e is not None and e.manifest and os.path.isdir(
+            os.path.dirname(e.manifest)) else ["disabled"])
+        if e is None:
+            return
+        lines = [f"{e.kind_label} · {e.status_label} ({e.status}) · {time.strftime('%d/%m/%Y à %H:%M:%S', time.localtime(e.created))}",
+                 f"Fichier : {safe_text(e.path) or '—'}"]
+        if e.kind == "gps":
+            lines.append(f"Champs écrits : {e.fields_text}")
+            lines.append(f"Avant : {writehist.format_point(e.before)}   →   après : {writehist.format_point(e.after)}")
+        if e.message:
+            lines.append(f"Message : {e.message}" + (f" [{e.code}]" if e.code else ""))
+        if e.has_backup:
+            lines.append(f"Sauvegarde : {e.backup_text} — {safe_text(e.backup or e.manifest)}")
+        if e.kind == "gps":
+            lines.append("Restauration : " + ("possible (bouton « Restaurer l'original… »)" if e.restorable else
+                                              "déjà faite" if e.status == writejournal.RESTORED else
+                                              "impossible tant que la sauvegarde ou le fichier manque"
+                                              if e.status in (writejournal.VERIFIED, writejournal.RECOVERY_REQUIRED)
+                                              else "sans objet (le fichier n'a pas été modifié)"))
+        if scroll:
+            try:
+                steps = self.svc.journal.events(e.op_id)
+            except (sqlite3.Error, OSError):
+                steps = []
+            if steps:
+                lines.append("Étapes : " + " → ".join(
+                    f"{time.strftime('%H:%M:%S', time.localtime(s['ts']))} {writehist.status_label(s['status'])}"
+                    for s in steps))
+        self.detail.configure(text="\n".join(lines), style="Small.TLabel")
+
+    def open_backup(self) -> None:
+        e = self.current()
+        if e is not None and e.manifest and os.path.isdir(os.path.dirname(e.manifest)):
+            osutil.open_external(os.path.dirname(e.manifest))
+
+    def restore(self) -> None:
+        e = self.current()
+        if e is None or not e.restorable:
+            return
+        self.app.restore_write_backup(e, self.win, on_done=lambda _ok: self.reload() if self._alive() else None)
+
+    def _alive(self) -> bool:
+        try:
+            return bool(self.win.winfo_exists())
+        except tk.TclError:
+            return False
+
+
+class WriteRecoveryWindow:
+    """V5, étape 5 : opérations à vérifier (RECOVERY_REQUIRED), au démarrage ou depuis l'historique. Pour
+    chacune, l'état réel du fichier (SHA-256 comparés à la sauvegarde et à l'état écrit) et ce qui peut être
+    fait : vérifier et valider, restaurer l'original, ranger le fichier temporaire d'iphotor."""
+
+    def __init__(self, app: "MainWindow", parent=None, diags: Optional[list] = None, settled: Optional[list] = None):
+        self.app = app
+        self.svc = app._write_service()
+        self.diags: list = list(diags or [])
+        st = self.st = StudioWindow(app, "write_recovery", "Opérations à vérifier", "Opérations à vérifier", "warning",
+                                    size=(1000, 600), minsize=(760, 440), parent=parent)
+        self.win = st.win
+        st.footer("Rien n'est supposé intact : chaque fichier est relu et comparé à sa sauvegarde.", close=False)
+        self.later_btn = st.foot_action("Plus tard", self.st.close,
+                                        tip="Ferme la fenêtre ; elle sera proposée de nouveau au prochain démarrage.")
+        self.validate_btn = st.foot_action("Vérifier et valider", self.validate, primary=True,
+                                           tip="Compare le fichier à sa sauvegarde (coordonnées, autres métadonnées, "
+                                               "pixels) ; s'il la passe, l'opération est validée.")
+        self.restore_btn = st.foot_action("Restaurer l'original…", self.restore, icon="refresh")
+        self.stash_btn = st.foot_action("Ranger le fichier temporaire", self.stash, icon="folder",
+                                        tip="Déplace le fichier temporaire d'iphotor laissé par la coupure à côté de la "
+                                            "sauvegarde de l'opération (rien n'est supprimé).")
+        st.action("Historique…", lambda: app.open_write_history(parent=self.win), icon="shield")
+        body = ttk.Frame(st.body, style="Bg.TFrame", padding=(SPACE_XL, SPACE_L, SPACE_XL, SPACE_L))
+        body.pack(fill="both", expand=True)
+        if settled:
+            ttk.Label(body, text="Classées automatiquement, d'après les empreintes SHA-256 :\n" + "\n".join(
+                f"• {safe_text(os.path.basename(e.path))} — {msg}" for e, msg in settled),
+                style="Success.TLabel", justify="left").pack(fill="x", pady=(0, SPACE_M))
+        wrap = ttk.Frame(body, style="Bg.TFrame")
+        wrap.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(wrap, columns=("when", "kind", "name", "state"), show="headings",
+                                 selectmode="browse", style="Item.Treeview", height=7)
+        for key, text, w in (("when", "Date", 130), ("kind", "Opération", 160), ("name", "Fichier", 220),
+                             ("state", "État constaté", 320)):
+            self.tree.heading(key, text=text, anchor="w")
+            self.tree.column(key, width=px(w), stretch=key in ("name", "state"), anchor="w")
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._selected())
+        self.detail = ttk.Label(body, text="", style="Small.TLabel", justify="left", anchor="nw")
+        self.detail.pack(fill="x", pady=(SPACE_M, 0))
+        body.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(px(300), e.width - px(10))))
+        self.fill()
+        self.win.focus_force()
+
+    STATE_TEXT = {"absent": "fichier introuvable", "intact": "original intact", "ecrit": "écrit et vérifié",
+                  "restaure": "original restauré", "modifie": "fichier différent de l'original",
+                  "inconnu": "état inconnu"}
+
+    def fill(self, select: str = "") -> None:
+        self.tree.delete(*self.tree.get_children())
+        for dg in self.diags:
+            e = dg.entry
+            self.tree.insert("", "end", iid=e.op_id, values=(
+                time.strftime("%d/%m/%Y %H:%M", time.localtime(e.created)), e.kind_label,
+                safe_text(os.path.basename(e.path)) or "—",
+                self.STATE_TEXT.get(dg.state, dg.state) + (" · fichier temporaire laissé" if dg.temps else "")))
+        if self.diags:
+            iid = select if select and self.tree.exists(select) else self.diags[0].entry.op_id
+            self.tree.selection_set(iid)
+            self.tree.focus(iid)
+            self.st.set_subtitle(f"{plural(len(self.diags), 'opération interrompue', 'opérations interrompues')} "
+                                 "ou à contrôler. Choisissez-en une pour voir l'état de son fichier.")
+        else:
+            self.st.set_subtitle("Plus aucune opération à vérifier.")
+            self.detail.configure(text="Tout est en ordre : chaque opération interrompue a été vérifiée et classée.",
+                                  style="Success.TLabel")
+            self.later_btn.configure(text="Fermer")
+        self._selected()
+
+    def current(self):
+        sel = self.tree.selection()
+        return next((d for d in self.diags if sel and d.entry.op_id == sel[0]), None)
+
+    def _selected(self) -> None:
+        dg = self.current()
+        for b, ok in ((self.validate_btn, dg is not None and dg.can_validate),
+                      (self.restore_btn, dg is not None and dg.can_restore and dg.manifest is not None),
+                      (self.stash_btn, dg is not None and bool(dg.temps) and dg.manifest is not None)):
+            b.state(["!disabled"] if ok else ["disabled"])
+        if dg is None:
+            return
+        e = dg.entry
+        lines = [f"{e.kind_label} du {time.strftime('%d/%m/%Y à %H:%M:%S', time.localtime(e.created))} — "
+                 f"{safe_text(e.path)}", e.message or "", "", f"Constat : {dg.text}"]
+        if e.kind == "gps":
+            lines.append(f"Coordonnées prévues : {writehist.format_point(e.before)} → {writehist.format_point(e.after)}")
+        if dg.manifest is not None:
+            lines.append(f"Sauvegarde : vérifiée (SHA-256 {dg.original_sha[:16]}…) — {safe_text(os.path.dirname(e.manifest))}")
+        elif e.manifest:
+            lines.append(f"Sauvegarde : indisponible — {dg.manifest_error or 'manifeste introuvable'}")
+        for t in dg.temps:
+            lines.append(f"Fichier temporaire d'iphotor laissé par la coupure : {safe_text(t)} "
+                         "(l'original n'en dépend pas)")
+        self.detail.configure(text="\n".join(x for x in lines if x is not None), style="Small.TLabel")
+
+    def _redo(self, op_id: str) -> None:
+        """Rediagnostique l'opération ; la classe si les empreintes le prouvent et qu'aucun temporaire ne reste."""
+        app = self.app
+
+        def work():
+            d = self.svc.journal.get(op_id)
+            if d is None or d.get("status") != writejournal.RECOVERY_REQUIRED:
+                return None
+            dg = writehist.diagnose(writehist._entry(d))
+            if dg.settle is not None and not dg.temps:
+                writehist.settle(self.svc.journal, dg)
+                return None
+            return dg
+
+        def done(dg, error):
+            if not self._alive():
+                return
+            self.diags = [x for x in self.diags if x.entry.op_id != op_id]
+            if error is None and dg is not None:
+                self.diags.append(dg)
+                self.diags.sort(key=lambda x: x.entry.created)
+            self.fill(op_id)
+            app.update_write_recovery_label()
+
+        app._run_background(work, done)
+
+    def validate(self) -> None:
+        dg = self.current()
+        if dg is None or not dg.can_validate:
+            return
+        op = dg.entry.op_id
+        self.app._set_status("Vérification du fichier, comparé à sa sauvegarde…")
+
+        def done(_res, error):
+            self.app._set_status("")
+            if not self._alive():
+                return
+            if error is not None:
+                msg = error.message if isinstance(error, WriteRefused) else str(error)
+                messagebox.showwarning("Vérifier et valider", f"Le fichier ne passe pas la vérification :\n\n{msg}\n\n"
+                                       "L'opération reste à vérifier ; vous pouvez restaurer l'original.",
+                                       parent=self.win)
+            else:
+                messagebox.showinfo("Vérifier et valider", "Le fichier est l'original avec les coordonnées prévues, "
+                                    "et rien d'autre : l'opération est validée.", parent=self.win)
+                self.app.gps_files_changed([dg.entry.path])
+            self._redo(op)
+
+        self.app._run_background(lambda: self.svc.validate_interrupted(op), done)
+
+    def restore(self) -> None:
+        dg = self.current()
+        if dg is None or not dg.can_restore:
+            return
+        e = dg.entry
+        if e.kind == "restore":           # refaire la restauration : la sauvegarde de l'écriture d'origine
+            d = self.svc.journal.get((dg.manifest or {}).get("operation") or e.source_op)
+            if d is None:
+                messagebox.showwarning("Restaurer", "L'écriture d'origine est introuvable dans le journal.",
+                                       parent=self.win)
+                return
+            target = writehist._entry(d)
+        else:
+            target = e
+        op = e.op_id
+
+        def after(ok):
+            if ok and e.kind == "restore" and self._alive():
+                self._redo(op)
+            elif self._alive():
+                self._redo(op)
+
+        self.app.restore_write_backup(target, self.win, on_done=after)
+
+    def stash(self) -> None:
+        dg = self.current()
+        if dg is None or not dg.temps:
+            return
+        lines = "\n".join(safe_text(t) for t in dg.temps)
+        if not messagebox.askyesno("Ranger le fichier temporaire",
+                                   f"Déplacer le fichier temporaire d'iphotor\n{lines}\n\nà côté de la sauvegarde de "
+                                   f"l'opération ?\n{safe_text(os.path.dirname(dg.entry.manifest))}\n\nRien n'est "
+                                   "supprimé ; l'original n'en dépend pas.", parent=self.win):
+            return
+        moved, errors = [], []
+        for t in list(dg.temps):
+            try:
+                moved.append(writehist.stash_temp(dg, t))
+            except (WriteRefused, OSError) as exc:
+                errors.append(exc.message if isinstance(exc, WriteRefused) else str(exc))
+        if errors:
+            messagebox.showwarning("Ranger le fichier temporaire", "\n".join(errors), parent=self.win)
+        self._redo(dg.entry.op_id)
+
+    def _alive(self) -> bool:
+        try:
+            return bool(self.win.winfo_exists())
+        except tk.TclError:
+            return False
 
 
 class CopyDialog(_Dialog):
@@ -15979,6 +16390,7 @@ class MainWindow:
         self.root.after(30, self._poll_thumbnails)
         self.root.after(100, lambda: self.start(force_reindex))
         self.root.after(5000, self._watch_tick)
+        self.root.after(1500, self.check_write_recovery)     # V5, étape 5 : opérations interrompues
 
     # -- style ---------------------------------------------------------------
     def _setup_style(self) -> None:
@@ -16380,6 +16792,8 @@ class MainWindow:
         m_tools.add_command(label="Exporter les métadonnées (CSV, JSON)…", command=lambda: ExportDialog(self, self.root))
         m_tools.add_command(label="Nouvel album virtuel…", command=self.new_valbum)
         m_tools.add_separator()
+        m_tools.add_command(label="Historique des modifications…", command=lambda: self.open_write_history())
+        m_tools.add_separator()
         m_tools.add_command(label="Analyser les métadonnées (EXIF, GPS)…", command=self.analyze_metadata)
         m_tools.add_command(label="Importer mots-clés, personnes et lieux Apple…", command=self.import_apple_terms)
         menubar.add_cascade(label="Outils", menu=m_tools)
@@ -16518,8 +16932,13 @@ class MainWindow:
         ro.pack(side="right")
         ro.bind("<Button-1>", lambda e: self.explain_read_only())
         self.ro_label = ro
-        self.ro_tip = Tooltip(ro, "Les bibliothèques et les dossiers consultés ne sont jamais modifiés — "
-                              "cliquez pour le détail.")
+        self.ro_tip = Tooltip(ro, "Les bibliothèques et les dossiers consultés ne sont jamais modifiés, sauf, sur "
+                              "demande, les coordonnées GPS d'une photo JPEG d'un dossier — cliquez pour le détail.")
+        self.recovery_label = ttk.Label(status_bar, text="", image=ic.get("warning", 12, "warning"), compound="left",
+                                        style="StatusWarn.TLabel", padding=(SPACE_S, 4), cursor="hand2")
+        self.recovery_label.bind("<Button-1>", lambda e: self.open_write_recovery())
+        Tooltip(self.recovery_label, "Opérations de modification interrompues : cliquez pour vérifier l'état "
+                                     "des fichiers.")
         self._thumb_job = None
         self.thumb_label = ttk.Label(status_bar, text=f"{self.thumb} px", style="Status.TLabel", width=6)
         self.thumb_label.pack(side="right", padx=(0, SPACE_M))
@@ -18008,6 +18427,7 @@ class MainWindow:
             self.photos = self.folder
             self.set_view(self._folder_view())
             self._set_status(summary)
+            self._update_ro_label()           # V5 : « sauf GPS sur demande » dès que le dossier est connu
         else:
             view = self._folder_view()
             self._mode_states[MODE_FOLDER].update(
@@ -20127,6 +20547,169 @@ class MainWindow:
 
         self._run_background(work, done)
 
+    # -- V5, étape 5 : historique des modifications et reprise ------------------------------
+    def write_modifications(self, path: str) -> list:
+        """Écritures et restaurations de ce fichier (fiche de la photo) ; [] sans journal."""
+        svc = self._write_service()
+        if not path or not os.path.isfile(svc.journal.path):
+            return []
+        try:
+            return writehist.modifications_of(svc.journal, path)
+        except (sqlite3.Error, OSError) as exc:
+            sys.stderr.write(f"[mode WRITE] journal illisible : {exc}\n")
+            return []
+
+    def open_write_history(self, path: str = "", parent=None) -> None:
+        """Outils › Historique des modifications (tous les fichiers), ou l'historique d'un fichier."""
+        w = getattr(self, "_write_history_win", None)
+        if w is not None and w._alive():
+            w.set_path(path)
+            return
+        self._write_history_win = WriteHistoryWindow(self, parent, path)
+
+    def _photo_by_path(self, path: str):
+        if not path:
+            return None
+        photos = getattr(self.folder, "photos", None)       # mode dossier : photos du dossier ouvert
+        if not isinstance(photos, list):
+            return None
+        return next((p for p in photos if p.image_path == path and p.source == "folder"), None)
+
+    def _recovery_context(self, path: str):
+        """Contexte d'une restauration lancée depuis l'historique ou la reprise, dossier ouvert ou non. Les
+        dossiers explorés qui contiennent la photo ne la protègent pas (c'est elle qu'iphotor a écrite) ; les
+        bibliothèques consultées, les bibliothèques Apple et les sauvegardes restent refusées."""
+        st = self.settings
+        folders = {os.path.abspath(r) for r in [self.folder.root, st.last_folder, *st.recent_folders] if r}
+        cands = list(self._protected_roots()) + [r for r in [st.last_library, *st.recent] if r]
+        protected = [r for r in cands if not (os.path.abspath(r) in folders and osutil.is_inside(path, r))]
+        return writelib.WriteService.recovery_context(path, writeauth.roots(protected),
+                                                      writeauth.roots(st.write_backup_dirs))
+
+    def restore_write_backup(self, e, parent, on_done=None) -> None:
+        """Restaure le fichier d'une opération de l'historique depuis sa sauvegarde : vérification, état actuel
+        du fichier, confirmation, restauration, relecture. on_done(True | False) dans le thread Tk."""
+        svc = self._write_service()
+        finish = on_done or (lambda _ok: None)
+        name = safe_text(os.path.basename(e.path))
+        when = time.strftime("%d/%m/%Y à %H:%M", time.localtime(e.created))
+        try:
+            ctx = self._recovery_context(e.path)
+        except (OSError, ValueError) as exc:
+            messagebox.showwarning("Restaurer l'original", str(exc), parent=parent)
+            finish(False)
+            return
+        self._set_status("Vérification de la sauvegarde…")
+
+        def planned(plan, error):
+            self._set_status("")
+            if error is not None:
+                msg = error.message if isinstance(error, WriteRefused) else str(error)
+                messagebox.showwarning("Restaurer l'original", f"La restauration n'est pas possible :\n\n{msg}",
+                                       parent=parent)
+                finish(False)
+                return
+            if plan.identical:
+                state = "Le fichier actuel est déjà identique à cette sauvegarde : la restauration ne changera aucun octet."
+            elif plan.changed_since:
+                state = ("Attention : le fichier a changé depuis cette opération (autre écriture, ou modification "
+                         "hors d'iphotor). Ces changements seront perdus : ils ne sont pas sauvegardés.")
+            else:
+                state = "Le fichier actuel est celui qu'iphotor a écrit ; il sera remplacé par l'original."
+            if not messagebox.askyesno(
+                    "Restaurer l'original",
+                    f"Remplacer « {name} » par sa sauvegarde d'avant l'opération du {when} ?\n\n"
+                    f"{safe_text(e.backup or e.manifest)}\n\n{state}\n\n"
+                    "La sauvegarde a été vérifiée (SHA-256) ; elle est conservée après la restauration.",
+                    icon="warning", parent=parent):
+                finish(False)
+                return
+            self._set_status("Restauration en cours…")
+
+            def run():
+                final = svc.restore_original(plan, confirmed=True)
+                p = self._photo_by_path(e.path)
+                if p is not None:
+                    self.refresh_written_photo(p)
+                return final
+
+            def restored(final, error2):
+                self._set_status("")
+                if error2 is not None:
+                    msg = error2.message if isinstance(error2, WriteRefused) else str(error2)
+                    messagebox.showerror("Restaurer l'original", msg, parent=parent)
+                    finish(False)
+                    return
+                self.gps_files_changed([e.path])
+                messagebox.showinfo("Restaurer l'original", "Original restauré : son empreinte SHA-256 est identique "
+                                    f"à celle de l'original ({final[:16]}…).", parent=parent)
+                self.update_write_recovery_label()
+                finish(True)
+
+            self._run_background(run, restored)
+
+        self._run_background(lambda: svc.plan_restore(e.manifest, ctx), planned)
+
+    def _scan_write_recovery(self, mark: bool):
+        """Fil : (opérations encore à vérifier [Diagnosis], classées automatiquement [(Entry, message)]).
+        mark : au démarrage, les opérations interrompues passent d'abord en RECOVERY_REQUIRED."""
+        svc = self._write_service()
+        if not os.path.isfile(svc.journal.path):
+            return [], []
+        if mark:
+            writehist.mark_interrupted(svc.journal)
+        remaining, settled = [], []
+        for e in writehist.to_check(svc.journal):
+            dg = writehist.diagnose(e)
+            if dg.settle is not None and not dg.temps and writehist.settle(svc.journal, dg):
+                settled.append((e, dg.settle[1]))
+            else:
+                remaining.append(dg)
+        return remaining, settled
+
+    def check_write_recovery(self) -> None:
+        """Au démarrage : opérations interrompues signalées ; celles dont l'état est prouvé par les empreintes
+        sont classées, les autres sont montrées dans « Opérations à vérifier »."""
+        def done(res, error):
+            if error is not None:
+                sys.stderr.write(f"[mode WRITE] reprise impossible : {error}\n")
+                return
+            remaining, settled = res
+            self.update_write_recovery_label(len(remaining))
+            if remaining or settled:
+                WriteRecoveryWindow(self, self.root, remaining, settled)
+
+        self._run_background(lambda: self._scan_write_recovery(True), done)
+
+    def open_write_recovery(self, parent=None) -> None:
+        def done(res, error):
+            if error is not None:
+                messagebox.showerror("Opérations à vérifier", str(error), parent=parent or self.root)
+                return
+            remaining, settled = res
+            self.update_write_recovery_label(len(remaining))
+            WriteRecoveryWindow(self, parent or self.root, remaining, settled)
+
+        self._run_background(lambda: self._scan_write_recovery(False), done)
+
+    def update_write_recovery_label(self, n: Optional[int] = None) -> None:
+        """Barre d'état : « N opérations à vérifier », cliquable ; caché quand il n'y en a pas."""
+        lab = getattr(self, "recovery_label", None)
+        if lab is None:
+            return
+        if n is None:
+            svc = self._write_service()
+            try:
+                n = len(writehist.to_check(svc.journal)) if os.path.isfile(svc.journal.path) else 0
+            except (sqlite3.Error, OSError):
+                n = 0
+        if n:
+            lab.configure(text=f"{plural(n, 'opération')} à vérifier")
+            if not lab.winfo_ismapped():
+                lab.pack(side="right", after=self.ro_label)
+        elif lab.winfo_ismapped():
+            lab.pack_forget()
+
     # -- copie vers un dossier -------------------------------------------------------------
     def _protected_roots(self) -> list[str]:
         roots = {self.library.root}
@@ -21313,6 +21896,9 @@ class MainWindow:
             pass
         if not os.access(root, os.W_OK):
             return "sans droit d'écriture", "votre compte n'a pas le droit d'y écrire"
+        if self.mode == MODE_FOLDER:          # V5 : seule exception, sur demande
+            return ("sauf GPS sur demande", "le disque est accessible en écriture ; iphotor n'y écrit que les "
+                    "coordonnées GPS d'une photo JPEG, quand vous le demandez, après une sauvegarde vérifiée")
         return "par conception", "le disque est accessible en écriture, mais iphotor n'y écrit jamais"
 
     def _update_ro_label(self) -> None:
@@ -21331,9 +21917,13 @@ class MainWindow:
         else:
             what, root = "Collections", ""
         rows = [("#", "Pourquoi"),
-                ("Principe", "iphotor est un explorateur : il ne modifie, ne déplace et ne supprime jamais vos "
-                             "photos ni vos bibliothèques. C'est voulu, pour qu'aucune fausse manœuvre ne puisse "
-                             "abîmer une photothèque ou une sauvegarde."),
+                ("Principe", "iphotor est un explorateur : il ne déplace, ne renomme et ne supprime jamais vos "
+                             "photos, et ne modifie jamais vos bibliothèques. C'est voulu, pour qu'aucune fausse "
+                             "manœuvre ne puisse abîmer une photothèque ou une sauvegarde."),
+                ("Seule exception (5.0)", "sur votre demande, les coordonnées GPS d'une photo JPEG ouverte par "
+                                          "« Explorer un dossier » (Localisation GPS…). Une copie vérifiée (SHA-256) "
+                                          "de l'original est faite d'abord, le fichier écrit est vérifié, et "
+                                          "l'original peut toujours être restauré."),
                 ("#", "Source actuelle")]
         if root:
             rows += [(what, safe_text(root)), ("État", why or short)]
@@ -21342,12 +21932,19 @@ class MainWindow:
                  ("Favoris, tags, notes", ANNOTATIONS_PATH),
                  ("Réglages", CONFIG_PATH),
                  ("Copies et exports", "uniquement dans le dossier de destination que vous choisissez"),
-                 ("#", "Interrupteur"),
-                 ("Mode écriture", "aucun : iphotor n'a pas de mode écriture. Pour corriger une bibliothèque "
-                                   "(supprimer, déplacer, renommer), utilisez iPhoto ou Photos ; iphotor peut vous "
-                                   "aider à préparer la liste (fichiers introuvables, doublons, panier).")]
+                 ("Journal des modifications", self._write_service().journal.path),
+                 ("Sauvegardes des originaux", "\n".join(safe_text(d) for d in self.settings.write_backup_dirs)
+                  or "aucune pour l'instant (dossier choisi au premier enregistrement, un par disque)"),
+                 ("#", "Modification des photos"),
+                 ("Coordonnées GPS", "seulement les JPEG du mode dossier, sur demande, une photo ou une sélection ; "
+                                     "jamais les bibliothèques iPhoto / Photos, même ouvertes comme dossier. "
+                                     "Historique et restauration : Outils › Historique des modifications."),
+                 ("Le reste", "aucune autre modification. Pour corriger une bibliothèque (supprimer, déplacer, "
+                              "renommer), utilisez iPhoto ou Photos ; iphotor peut vous aider à préparer la liste "
+                              "(fichiers introuvables, doublons, panier).")]
         InfoDialog(self, self.root, "Lecture seule", f"Lecture seule · {short}",
                    "Ce qu'iphotor modifie, et ce qu'il ne modifie jamais.", rows, icon="lock")
+        self.update_write_recovery_label()
 
     def _copy_missing_list(self) -> None:
         lines = []

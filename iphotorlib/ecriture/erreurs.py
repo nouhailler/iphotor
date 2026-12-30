@@ -34,6 +34,9 @@ CONFIRMATION_ABSENTE = "CONFIRMATION_ABSENTE"
 # Étape 3 : écriture GPS
 VERIFICATION_ECHEC = "VERIFICATION_ECHEC"        # le fichier écrit ne passe pas la vérification
 ECRITURE_ECHEC = "ECRITURE_ECHEC"
+# Étape 5 : historique et reprise
+INTERROMPUE = "INTERROMPUE"                      # opération coupée (arrêt d'iphotor ou de l'ordinateur)
+TEMPORAIRE = "TEMPORAIRE"                        # fichier temporaire d'iphotor laissé par une coupure
 
 
 class WriteRefused(Exception):

@@ -46,6 +46,16 @@ CREATE INDEX IF NOT EXISTS idx_events_op ON events(op_id);
 """
 
 
+def boot_id() -> str:
+    """Identifiant du démarrage de l'ordinateur (Linux) : une opération d'un démarrage précédent est forcément
+    interrompue."""
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 def default_path() -> str:
     return os.path.join(storage.data_root(), "ecriture", "journal.sqlite3")
 
@@ -74,6 +84,8 @@ class Journal:
                 with con:
                     row = con.execute("SELECT details FROM operations WHERE id = ?", (op_id,)).fetchone()
                     merged = json.loads(row["details"] or "{}") if row else {}
+                    if row is None:              # étape 5 : qui mène l'opération (reprise au démarrage)
+                        merged["pid"], merged["boot"] = os.getpid(), boot_id()
                     merged.update(details or {})
                     con.execute("INSERT INTO operations(id, created, updated, kind, path, status, code, message, details)"
                                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET"
@@ -109,6 +121,37 @@ class Journal:
                 d["details"] = {}
             out.append(d)
         return out
+
+    def get(self, op_id: str) -> Optional[dict]:
+        if not os.path.exists(self.path):
+            return None
+        with self._lock:
+            con = self._connect()
+            try:
+                r = con.execute("SELECT * FROM operations WHERE id = ?", (op_id,)).fetchone()
+            finally:
+                con.close()
+        if r is None:
+            return None
+        d = dict(r)
+        try:
+            d["details"] = json.loads(d.get("details") or "{}")
+        except ValueError:
+            d["details"] = {}
+        return d
+
+    def events(self, op_id: str) -> list[dict]:
+        """Étapes successives d'une opération (statut, message), dans l'ordre."""
+        if not os.path.exists(self.path):
+            return []
+        with self._lock:
+            con = self._connect()
+            try:
+                rows = con.execute("SELECT ts, status, message FROM events WHERE op_id = ? ORDER BY ts, rowid",
+                                   (op_id,)).fetchall()
+            finally:
+                con.close()
+        return [dict(r) for r in rows]
 
     def unfinished(self) -> list[dict]:
         """Opérations commencées mais jamais terminées (coupure, plantage) : à traiter, rien n'est supposé intact."""

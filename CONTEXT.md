@@ -713,7 +713,7 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
-| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape4.1` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape5` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -2054,7 +2054,7 @@ usage, et l'écriture sur un JPEG réel d'appareil photo, avec ses MakerNotes. C
 l'auteur, sur des JPEG **choisis par lui et non privés** (plan, § 7).
 
 Points relevés pour la suite :
-- la barre d'état affiche toujours « Lecture seule · par conception » (à reformuler à l'étape 5) ;
+- la barre d'état affichait toujours « Lecture seule · par conception » : reformulée à l'étape 5 ;
 - l'icône d'un bouton inactif apparaît en damier (style existant) ;
 - les sauvegardes d'écritures refusées par la vérification sont gardées, comme toutes les autres.
 
@@ -2174,6 +2174,36 @@ Contrôles précédents refaits : 13, 20 et 12 sur autant. Dans celui de l'étap
 fixes après les événements réels (molette, double-clic, touche) ont été remplacées par « au plus
 3 s, jusqu'à ce que la condition soit vraie ». Les mêmes vérifications passent à 22 sur 22, trois
 fois de suite ; elles échouaient au hasard avec la fenêtre agrandie.
+
+**Étape 5, 30/12** (paquet `5.0.0~v5etape5`, pas encore commitée) :
+- `iphotorlib/ecriture/historique.py` (sans Tk) : `entries`, `modifications_of`, libellés ;
+  `mark_interrupted` (processus mort, autre démarrage, ou opération sans `pid` : d'avant
+  l'étape 5) ; `diagnose` (SHA-256 du fichier comparés à la sauvegarde et à l'état écrit,
+  temporaires `.iphotor-ecriture-<op>.jpg` / `.iphotor-restauration-<op>.jpg`) ; `settle` (état
+  prouvé seulement) ; `stash_temp` (renommage vers le dossier de l'opération, même disque) ;
+- `journal` : `pid` et `boot` à la création d'une opération, `get`, `events` ;
+- `service` : `validate_interrupted` (vérification complète contre la sauvegarde, date comprise ;
+  échec → reste `RECOVERY_REQUIRED`), `recovery_context` (racine = dossier du fichier) ;
+- interface : `WriteHistoryWindow`, `WriteRecoveryWindow`, `MainWindow.check_write_recovery`
+  (1,5 s après le démarrage, en arrière-plan ; rien n'est créé sans journal),
+  `restore_write_backup`, `_recovery_context` (les dossiers explorés qui contiennent la photo ne
+  la protègent pas ; les bibliothèques, si), `update_write_recovery_label` ;
+  `PhotoViewer._write_rows` et `btn_panel_hist` ; `_ro_reason` « sauf GPS sur demande » en mode
+  dossier ; `_update_ro_label` appelé à la fin du chargement d'un dossier (il ne l'était pas :
+  le texte restait celui du mode d'avant).
+
+Contrôles rapides (JPEG générés, jamais de photo privée) :
+- 23 scénarios sans fenêtre : programme vivant laissé, programme mort ou opération ancienne
+  marqués ; fichier écrit validé, fichier altéré refusé puis restauré exactement ; original intact
+  prouvé, temporaire rangé ; restauration interrompue mais faite ; fichier introuvable laissé à
+  vérifier ; bibliothèque Apple et sauvegarde refusées par le contexte de reprise ; aucune
+  sauvegarde effacée ;
+- 23 contrôles dans l'écran virtuel : fenêtre ouverte au démarrage (une opération classée seule,
+  deux à décider), validation, rangement du temporaire, barre d'état, historique global et
+  détail, fiche de la visionneuse, historique d'un fichier, restauration depuis l'historique
+  (SHA-256 de l'original) et fiche relue ; captures regardées ;
+- démarrage sans journal : aucune fenêtre, aucun fichier créé ; fenêtre « Lecture seule » ;
+- lint inchangé (28 sur `iphotor.py`), nouveau module propre.
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :

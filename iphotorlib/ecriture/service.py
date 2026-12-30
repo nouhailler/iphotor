@@ -345,9 +345,57 @@ class WriteService:
                 del self._tickets[k]
         return WriteResult(op, path, t.current, point, fields, b.original, b.manifest, b.sha256, sha_after, final)
 
-    # -- historique ---------------------------------------------------------------------------
+    # -- historique et reprise (étape 5) -----------------------------------------------------
     def get_write_history(self, path: Optional[str] = None) -> list[dict]:
         return self.journal.history(path)
+
+    def validate_interrupted(self, op_id: str) -> dict:
+        """Opération GPS interrompue dont le fichier diffère de l'original : il est comparé à la sauvegarde
+        (même vérification qu'après une écriture : coordonnées, autres métadonnées, pixels, flux, date). S'il
+        la passe, l'opération devient VERIFIED ; sinon elle reste RECOVERY_REQUIRED. Rien n'est écrit dans
+        la photo."""
+        d = self.journal.get(op_id)
+        if d is None or d.get("kind") != "gps" or d.get("status") != J.RECOVERY_REQUIRED:
+            raise WriteRefused(E.INTERROMPUE, "Cette opération n'est pas une écriture GPS à vérifier.")
+        det = d.get("details") or {}
+        path = d.get("path") or ""
+        m = sauvegarde.verify(det.get("manifest") or "")
+        copy = os.path.join(os.path.dirname(det["manifest"]), (m.get("backup") or {}).get("file") or sauvegarde.ORIGINAL)
+        after = det.get("after") or (m.get("planned") or {}).get("after") or []
+        try:
+            point = gps.validate(after[0], after[1], after[2] if len(after) > 2 else None)
+        except (IndexError, TypeError) as exc:
+            raise WriteRefused(E.INTERROMPUE, "Les coordonnées prévues sont inconnues : restaurez l'original.") from exc
+        tool, _ver = exiftool.check()
+        try:
+            report = verification.verify(copy, path, point, m.get("metadata_before") or None, tool)
+            st = os.stat(path)
+            if st.st_mtime_ns != int((m.get("photo") or {}).get("mtime_ns") or -1):
+                raise WriteRefused(E.VERIFICATION_ECHEC, "La date de modification du fichier n'est pas celle "
+                                   "de l'original.")
+        except WriteRefused as exc:
+            self.journal.record(op_id, "gps", path, J.RECOVERY_REQUIRED, exc.code,
+                                f"Vérification après l'interruption : échec — {exc.message} Restaurez l'original.")
+            raise
+        sha_after = autorisation.sha256_of(path)
+        try:
+            sauvegarde.update_manifest(det["manifest"], after={
+                "sha256": sha_after, "size": st.st_size, "mtime_ns": st.st_mtime_ns,
+                "gps": [point.lat, point.lon, point.alt], "fields": list(det.get("fields") or ()),
+                "verification": report, "date": sauvegarde._now_iso(), "after_interruption": True})
+        except (WriteRefused, OSError):
+            pass
+        self.journal.record(op_id, "gps", path, J.VERIFIED, "",
+                            "Écriture terminée avant l'interruption ; vérifiée ensuite (coordonnées, métadonnées, "
+                            "pixels).", {"sha_after": sha_after, "verification": report})
+        return report
+
+    @staticmethod
+    def recovery_context(path: str, protected, backup_dirs) -> autorisation.Context:
+        """Contexte d'une restauration lancée depuis l'historique ou la reprise, sans que le dossier de la
+        photo soit ouvert : la racine est le dossier du fichier ; bibliothèques consultées, bibliothèques
+        Apple et dossiers de sauvegarde restent refusés par ``autorisation.check``."""
+        return autorisation.Context(True, os.path.dirname(os.path.abspath(path)), tuple(protected), tuple(backup_dirs))
 
     def _log_refusal(self, kind: str, path: str, exc: WriteRefused) -> None:
         try:
