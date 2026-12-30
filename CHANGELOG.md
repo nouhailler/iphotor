@@ -234,6 +234,25 @@ Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; audit
   « Lecture seule » décrit la seule exception, le journal et les dossiers de sauvegarde ; la
   fenêtre EXIF ne dit plus « jamais modifiées ».
 
+### Ajouté — géolocalisation par un parcours GPX, étape C (paquet d'essai `5.0.0~v5gpxC`)
+- **Enregistrement dans les photos**, dans la fenêtre « Géolocaliser avec un parcours GPX », en
+  trois temps :
+  - ① réglages ;
+  - ② « Valider ces positions » : chaque fichier est inspecté par le service d'écriture, sans rien
+    écrire ; les refus sont motivés ligne par ligne ;
+  - ③ « Enregistrer dans les originaux… » : après confirmation, une photo après l'autre, avec
+    `WriteService.write_gps_metadata` (sauvegarde vérifiée, écriture de sa propre position,
+    vérification complète, date conservée). « Arrêter » s'arrête après la photo en cours ;
+    500 photos au plus par passage.
+  - Les photos déjà géolocalisées sont laissées telles quelles par défaut. L'altitude du parcours
+    est écrite seulement sur demande. Seuls les JPEG du dossier sont modifiés.
+  - Tout changement de réglage après la validation l'annule.
+- `WriteService.write_gps_metadata(origin=…)` : origine de la position notée au journal et au
+  manifeste (parcours, méthode, écart, fuseau, décalage). L'historique affiche
+  « Coordonnées GPS (parcours GPX) » et une ligne « Origine », comme la fiche de la visionneuse.
+- `pump_generator` : avancement d'une suite d'écritures en arrière-plan, commun avec la
+  localisation d'une sélection.
+
 ### Ajouté — géolocalisation par un parcours GPX, étape B (paquet d'essai `5.0.0~v5gpxB`)
 - Fenêtre **« Géolocaliser avec un parcours GPX »** (`GpxGeotagWindow`), en mode dossier :
   *Outils › Géolocaliser avec un parcours GPX…* (photos du dossier) et bouton « GPX » de la barre

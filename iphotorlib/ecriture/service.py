@@ -261,12 +261,15 @@ class WriteService:
         return verification.verify(before, after, point, meta_before)
 
     def write_gps_metadata(self, ticket_id: str, lat, lon, alt=None, backup_root: str = "",
-                           confirmed: bool = False) -> WriteResult:
+                           confirmed: bool = False, origin: Optional[dict] = None) -> WriteResult:
         """Écrit les coordonnées dans l'original (plan § 5). Ordre : recontrôles, sauvegarde vérifiée,
         écriture d'un temporaire par ExifTool, vérification du temporaire, recontrôle de l'empreinte,
         droits et date d'origine, ``os.replace``, vérification finale. Toute anomalie avant le
-        remplacement laisse l'original intact ; après, le statut devient RECOVERY_REQUIRED."""
+        remplacement laisse l'original intact ; après, le statut devient RECOVERY_REQUIRED.
+        ``origin`` : d'où vient la position (5.0 : parcours GPX, méthode, écart), noté au journal et au
+        manifeste ; seules des valeurs simples sont gardées."""
         t = self.ticket(ticket_id)
+        origin = _clean_origin(origin)
         path = t.path
         if not confirmed:
             exc = WriteRefused(E.CONFIRMATION_ABSENTE, "L'écriture dans l'original demande une confirmation.")
@@ -287,10 +290,14 @@ class WriteService:
         if not t.has_gps_block:
             fields += verification.CREATED_IF_ABSENT[:1]
         planned = {"before": list(t.current), "after": [point.lat, point.lon, point.alt], "fields": list(fields)}
+        if origin:
+            planned["origin"] = origin
         b = self.create_backup(ticket_id, backup_root, kind="gps", planned=planned, final_status=J.BACKUP_CREATED)
         op = b.op_id
         details = {"before": list(t.current), "after": [point.lat, point.lon, point.alt], "fields": list(fields),
                    "manifest": b.manifest, "backup": b.original, "sha256": b.sha256, "size": b.size}
+        if origin:
+            details["origin"] = origin
         self.journal.record(op, "gps", path, J.WRITING, "", "Écriture dans un fichier temporaire.", details)
         folder = os.path.dirname(path)
         tmp = os.path.join(folder, f".iphotor-ecriture-{op}.jpg")
@@ -402,3 +409,22 @@ class WriteService:
             self.journal.record(uuid.uuid4().hex, kind, str(path or ""), J.REFUSED, exc.code, exc.message)
         except Exception:
             pass            # le journal ne doit jamais empêcher d'informer l'utilisateur
+
+
+def _clean_origin(origin) -> dict:
+    """Origine d'une position (``{"source": "gpx", "gpx": "rando.gpx", "method": "interpolee", "gap": 5.0}``) :
+    clés et valeurs simples seulement (texte court, nombres finis, booléens)."""
+    import math
+    if not isinstance(origin, dict):
+        return {}
+    out = {}
+    for k, v in list(origin.items())[:12]:
+        if not isinstance(k, str) or len(k) > 32:
+            continue
+        if isinstance(v, bool) or v is None:
+            out[k] = v
+        elif isinstance(v, (int, float)) and math.isfinite(v):
+            out[k] = v
+        elif isinstance(v, str):
+            out[k] = v[:300]
+    return out

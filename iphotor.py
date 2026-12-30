@@ -5081,8 +5081,10 @@ class PhotoViewer:
                 rest = "indisponible tant que la sauvegarde manque"
             else:
                 rest = "sans objet : le fichier n'a pas été modifié"
-            rows += [("Modifiée", f"{when(g)} · coordonnées GPS, par iphotor"),
-                     ("Champs", g.fields_text),
+            rows += [("Modifiée", f"{when(g)} · coordonnées GPS, par iphotor")]
+            if g.origin_text:
+                rows.append(("Origine", g.origin_text))
+            rows += [("Champs", g.fields_text),
                      ("Avant", writehist.format_point(g.before)),
                      ("Après", writehist.format_point(g.after)),
                      ("Vérification", f"{g.status_label} ({g.status})"),
@@ -7046,6 +7048,37 @@ class GpsLocationDialog:
         self.app._run_background(lambda: self.svc.plan_restore(b["manifest"], t.ctx), planned)
 
 
+def pump_generator(app: "MainWindow", work, on_item, on_end) -> None:
+    """``work()`` (générateur) dans un thread ; ``on_item`` pour chaque élément produit, puis ``on_end(erreur)``,
+    dans le thread Tk (V5 : écritures une par une, avec leur avancement)."""
+    q: queue.Queue = queue.Queue()
+
+    def runner():
+        try:
+            for x in work():
+                q.put(("item", x))
+            q.put(("end", None))
+        except Exception as exc:
+            q.put(("end", exc))
+
+    threading.Thread(target=runner, daemon=True).start()
+
+    def poll():
+        try:
+            while True:
+                kind, val = q.get_nowait()
+                if kind == "item":
+                    on_item(val)
+                else:
+                    on_end(val)
+                    return
+        except queue.Empty:
+            pass
+        app.root.after(80, poll)
+
+    app.root.after(80, poll)
+
+
 class GpsBatchDialog(GpsLocationDialog):
     """V5 : même position GPS pour plusieurs photos sélectionnées (JPEG du mode dossier).
 
@@ -7155,34 +7188,7 @@ class GpsBatchDialog(GpsLocationDialog):
 
     # -- outils -------------------------------------------------------------------------------
     def _pump(self, work, on_item, on_end) -> None:
-        """``work()`` (générateur) dans un thread ; ``on_item`` pour chaque élément produit, puis
-        ``on_end(erreur)``, dans le thread Tk."""
-        q: queue.Queue = queue.Queue()
-
-        def runner():
-            try:
-                for x in work():
-                    q.put(("item", x))
-                q.put(("end", None))
-            except Exception as exc:
-                q.put(("end", exc))
-
-        threading.Thread(target=runner, daemon=True).start()
-
-        def poll():
-            try:
-                while True:
-                    kind, val = q.get_nowait()
-                    if kind == "item":
-                        on_item(val)
-                    else:
-                        on_end(val)
-                        return
-            except queue.Empty:
-                pass
-            self.app.root.after(80, poll)
-
-        self.app.root.after(80, poll)
+        pump_generator(self.app, work, on_item, on_end)
 
     def _set_row(self, it: dict, state: str, pos: Optional[str] = None) -> None:
         if not self._alive():
@@ -7511,13 +7517,23 @@ class GpxGeotagWindow:
     cherche dans le parcours (``gpxsync``) : position interpolée, point le plus proche, ou hors parcours. Réglages :
     fuseau et décalage de l'horloge de l'appareil, tolérances ; tout est recalculé aussitôt.
 
-    Étape B : aperçu en lecture seule. Le GPX et l'en-tête des photos sont lus ; rien n'est écrit."""
+    Le calcul est en lecture seule. L'enregistrement suit les trois temps de « Localisation GPS » : ① régler,
+    ② valider (chaque fichier est inspecté par le service d'écriture), ③ enregistrer après confirmation, un
+    fichier après l'autre (``WriteService.write_gps_metadata`` : sauvegarde vérifiée, écriture, vérification).
+    Tout changement de réglage après ② annule la validation."""
 
-    COLS = (("taken", "Prise de vue", 150), ("status", "Méthode", 150), ("pos", "Position proposée", 200),
-            ("gap", "Écart", 100), ("note", "Remarque", 300))
+    COLS = (("taken", "Prise de vue", 125), ("status", "Méthode", 125), ("pos", "Position proposée", 170),
+            ("gap", "Écart", 65), ("note", "Remarque", 170), ("state", "Enregistrement", 180))
+    MAX = 500
 
-    def __init__(self, app: "MainWindow", paths: list, what: str, parent=None):
-        self.app, self.paths = app, list(paths)
+    def __init__(self, app: "MainWindow", items: list, what: str, parent=None):
+        self.app = app
+        self.paths = [path for path, _p in items]
+        self.photo_of = dict(items)
+        self.svc = app._write_service()
+        self.validated = None                 # (clé des réglages, [(chemin, ticket, lat, lon, alt, prop)])
+        self.row_state: dict = {}             # chemin → état d'enregistrement affiché
+        self.running = self.stop = False
         self.track = None
         self.cache: dict = {}
         self.props: list = []
@@ -7530,15 +7546,18 @@ class GpxGeotagWindow:
         self.exif_var = tk.BooleanVar(value=bool(opts.get("exif_offset", True)))
         self.gap_var = tk.StringVar(value=self._num_text(opts.get("max_gap_min", gpxsync.DEFAULT_MAX_GAP / 60)))
         self.near_var = tk.StringVar(value=self._num_text(opts.get("nearest_min", gpxsync.DEFAULT_NEAREST / 60)))
+        self.skip_var = tk.BooleanVar(value=True)
+        self.alt_var = tk.BooleanVar(value=False)
         n = len(self.paths)
         st = self.st = StudioWindow(app, "gpx_geotag", "Géolocaliser avec un parcours GPX",
-                                    "Géolocaliser avec un parcours GPX", "route", size=(1280, 800), minsize=(960, 620),
+                                    "Géolocaliser avec un parcours GPX", "route", size=(1320, 880), minsize=(980, 700),
                                     subtitle=f"{plural(n, 'photo')} {what}. Lecture des photos…", parent=parent)
         self.win = st.win
         st.action("Choisir le fichier GPX…", self.choose, icon="folder_open", primary=True,
                   tip="Le parcours enregistré pendant la prise de vue (GPX). Il est seulement lu.")
-        st.footer("Aperçu en lecture seule : aucune photo n'est modifiée. Clic sur une ligne ou sur un rond de la "
-                  "carte : la photo sur la carte.")
+        st.footer("① Réglez l'heure de l'appareil, ② validez les positions, ③ enregistrez : chaque fichier est "
+                  "sauvegardé et vérifié avant d'être remplacé, un par un. Clic sur une ligne ou un rond : la photo sur "
+                  "la carte.")
         body = ttk.Frame(st.body, style="Panel.TFrame", padding=(SPACE_XL, SPACE_L))
         body.pack(fill="both", expand=True)
         body.columnconfigure(1, weight=1)
@@ -7556,7 +7575,7 @@ class GpxGeotagWindow:
         self.gpx_info = ttk.Label(left, text="", style="Muted.TLabel", wraplength=wrap, justify="left")
         self.gpx_info.pack(anchor="w", fill="x", pady=(2, SPACE_M))
         # -- heure de l'appareil
-        ttk.Label(left, text="HEURE DE L'APPAREIL", style="Section.TLabel").pack(anchor="w")
+        ttk.Label(left, text="① HEURE DE L'APPAREIL", style="Section.TLabel").pack(anchor="w")
         row = ttk.Frame(left, style="Panel.TFrame")
         row.pack(anchor="w", fill="x", pady=(2, 0))
         ttk.Label(row, text="Fuseau", style="Panel.TLabel", width=10).pack(side="left")
@@ -7576,7 +7595,7 @@ class GpxGeotagWindow:
         ttk.Checkbutton(left, text="Utiliser le décalage horaire noté par\nl'appareil quand il existe",
                         variable=self.exif_var, command=self._schedule).pack(anchor="w", pady=(SPACE_XS, 0))
         self.hint_anchor = ttk.Frame(left, style="Panel.TFrame")
-        self.hint_anchor.pack(anchor="w", fill="x", pady=(0, SPACE_M))
+        self.hint_anchor.pack(anchor="w", fill="x", pady=(0, SPACE_S))
         self.hint_label = ttk.Label(self.hint_anchor, text="", style="Warn.TLabel", wraplength=wrap, justify="left")
         self.hint_btn = ttk.Button(self.hint_anchor, text="Appliquer ce décalage", command=self.apply_hint)
         # -- tolérances
@@ -7595,17 +7614,42 @@ class GpxGeotagWindow:
             ttk.Label(row, text="min", style="Panel.TLabel").pack(side="left", padx=(SPACE_XS, 0))
             Tooltip(sp, tip)
         # -- bilan
-        ttk.Label(left, text="BILAN", style="Section.TLabel").pack(anchor="w", pady=(SPACE_M, 0))
+        ttk.Label(left, text="BILAN", style="Section.TLabel").pack(anchor="w", pady=(SPACE_S, 0))
         self.sum_label = ttk.Label(left, text="—", style="Panel.TLabel", wraplength=wrap, justify="left")
         self.sum_label.pack(anchor="w", fill="x", pady=(2, 0))
         self.err_label = ttk.Label(left, text="", style="Error.TLabel", wraplength=wrap, justify="left")
         self.err_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
-        ttk.Label(left, text="Étape B : aperçu seulement. L'enregistrement dans les photos viendra ensuite, avec "
-                  "sauvegarde et vérification de chaque fichier.", style="Small.TLabel", wraplength=wrap,
-                  justify="left").pack(anchor="w", fill="x", pady=(SPACE_L, 0))
+        # -- ② valider, ③ enregistrer
+        ttk.Label(left, text="② VALIDER LES POSITIONS", style="Section.TLabel").pack(anchor="w", pady=(SPACE_S, 0))
+        ttk.Checkbutton(left, text="Ne pas modifier les photos qui ont déjà\ndes coordonnées GPS",
+                        variable=self.skip_var, command=self._schedule).pack(anchor="w", pady=(2, 0))
+        ttk.Checkbutton(left, text="Écrire aussi l'altitude du parcours", variable=self.alt_var,
+                        command=self._schedule).pack(anchor="w", pady=(2, 0))
+        self.validate_btn = ttk.Button(left, text="Valider ces positions", image=app.icons.get("check", 16),
+                                       compound="left", command=self.validate)
+        self.validate_btn.pack(anchor="w", pady=(SPACE_XS, 0))
+        Tooltip(self.validate_btn, "Vérifie chaque fichier (JPEG du dossier, droits, ExifTool) sans rien écrire, et "
+                                   "fige les positions à enregistrer.")
+        self.prev_label = ttk.Label(left, text="", style="Muted.TLabel", wraplength=wrap, justify="left")
+        self.prev_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+        ttk.Label(left, text="③ ENREGISTRER DANS LES FICHIERS", style="Section.TLabel").pack(anchor="w",
+                                                                                         pady=(SPACE_S, 0))
+        row = ttk.Frame(left, style="Panel.TFrame")
+        row.pack(anchor="w", fill="x", pady=(2, 0))
+        self.save_btn = ttk.Button(row, text="Enregistrer dans les originaux…", style="Accent.TButton",
+                                   command=self.save)
+        self.save_btn.pack(side="left")
+        Tooltip(self.save_btn, "Après confirmation, pour chaque photo : sauvegarde vérifiée, écriture de sa position "
+                               "et vérification complète du fichier écrit.")
+        self.stop_btn = ttk.Button(row, text="Arrêter", command=self._ask_stop)
+        Tooltip(self.stop_btn, "Arrête après la photo en cours ; les photos déjà écrites le restent.")
+        self.save_label = ttk.Label(left, text="Validez d'abord les positions (②).", style="Muted.TLabel",
+                                    wraplength=wrap, justify="left")
+        self.save_label.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+        self.save_btn.state(["disabled"])
         # -- carte et liste
         self.map = GpxTrackMap(app, right, self._dot_clicked)
-        self.map.canvas.configure(height=px(360))
+        self.map.canvas.configure(height=px(340))
         self.map.canvas.pack(fill="both", expand=True)
         ttk.Label(right, text="Trait vert : le parcours. Ronds : positions proposées (bleu : interpolée ; orange : point le "
                   "plus proche). Glisser : déplacer ; molette, double-clic, + et − : zoom.", style="Small.TLabel",
@@ -7615,7 +7659,7 @@ class GpxGeotagWindow:
         self.tree = ttk.Treeview(tf, columns=[c[0] for c in self.COLS], show="tree headings", selectmode="browse",
                                  style="Item.Treeview", height=9)
         self.tree.heading("#0", text="Fichier", anchor="w")
-        self.tree.column("#0", width=px(190), stretch=False)
+        self.tree.column("#0", width=px(160), stretch=False)
         for key, text, w in self.COLS:
             self.tree.heading(key, text=text, anchor="w")
             self.tree.column(key, width=px(w), stretch=key == "note", anchor="w")
@@ -7627,9 +7671,13 @@ class GpxGeotagWindow:
         self.tree.tag_configure("off", foreground=COLORS["muted"])
         self.tree.tag_configure("bad", foreground=COLORS["missing"])
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._row_selected())
+        self.detail = ttk.Label(right, text="", style="Small.TLabel", justify="left", anchor="w")
+        self.detail.pack(anchor="w", fill="x", pady=(SPACE_XS, 0))
+        right.bind("<Configure>", lambda e: self.detail.configure(wraplength=max(px(300), e.width - px(10))), add="+")
         for var in (self.zone_var, self.offset_var, self.gap_var, self.near_var):
             var.trace_add("write", lambda *_a: self._schedule())
         self.win.bind("<Destroy>", self._on_destroy, add="+")
+        self._buttons()
         self._read_photos()
         last = app.settings.gpx_last
         if last and os.path.isfile(last):
@@ -7675,6 +7723,7 @@ class GpxGeotagWindow:
     def _on_destroy(self, e) -> None:
         if e.widget is not self.win:
             return
+        self.stop = True                  # une écriture en cours s'arrête après la photo en cours
         try:
             zone, offset, gap, near = self._settings()
         except ValueError:
@@ -7770,6 +7819,7 @@ class GpxGeotagWindow:
         if not self._alive():
             return
         n = len(self.paths)
+        self._buttons()
         if not self.ready:
             return
         if self.track is None:
@@ -7780,12 +7830,18 @@ class GpxGeotagWindow:
             zone, offset, gap, near = self._settings()
         except ValueError as exc:
             self.err_label.configure(text=str(exc))
+            if self.validated is not None and not self.running:
+                self._invalidate("Les réglages ont changé : validez de nouveau les positions (②).")
+                self._buttons()
             return
         self.err_label.configure(text="")
         self._describe()
         self.props = gpxsync.propose(self.track, self.paths, zone, offset, gap, near,
                                      use_exif_offset=bool(self.exif_var.get()), cache=self.cache)
+        if self.validated is not None and not self.running and self.validated[0] != self._key():
+            self._invalidate("Les réglages ont changé : validez de nouveau les positions (②).")
         self._fill()
+        self._buttons()
         s = gpxsync.summary(self.props)
         located = s[gpxsync.INTERPOLEE] + s[gpxsync.PROCHE]
         lines = [f"{plural(located, 'photo localisée', 'photos localisées')} sur {n}"]
@@ -7801,7 +7857,7 @@ class GpxGeotagWindow:
                          f"{others} photos localisées ne sont pas des JPEG (elles resteront en lecture seule).")
         self.sum_label.configure(text="\n".join(lines))
         self.st.set_subtitle(f"{plural(located, 'photo localisée', 'photos localisées')} sur {n} d'après le parcours. "
-                             "Aperçu en lecture seule.")
+                             "Rien n'est écrit avant « Enregistrer dans les originaux… » (③).")
         hint = gpxsync.offset_hint(self.track, self.props, gap, near)
         self._hint = None if hint is None else offset + hint
         for w in (self.hint_label, self.hint_btn):
@@ -7844,7 +7900,8 @@ class GpxGeotagWindow:
             tag = () if p.status == gpxsync.INTERPOLEE else ("near",) if p.status == gpxsync.PROCHE else \
                 ("bad",) if p.status == gpxsync.AMBIGUE else ("off",)
             self.tree.insert("", "end", iid=str(i), text=safe_text(p.name), tags=tag,
-                             values=(taken, p.status_label, pos, gap, " ; ".join(notes)))
+                             values=(taken, p.status_label, pos, gap, " ; ".join(notes),
+                                     self.row_state.get(p.path, "")))
             if p.located:
                 dots.append((p.lat, p.lon, COLORS["accent"] if p.status == gpxsync.INTERPOLEE else COLORS["warning"], i))
             if p.path == keep:
@@ -7856,12 +7913,260 @@ class GpxGeotagWindow:
         else:
             self.map.set_points(None, None)
 
+    # -- ② validation (lecture seule) --------------------------------------------------------
+    def _key(self) -> tuple:
+        try:
+            settings = self._settings()
+        except ValueError:
+            settings = None
+        return (self.track.path if self.track else "", settings, bool(self.exif_var.get()),
+                bool(self.skip_var.get()), bool(self.alt_var.get()))
+
+    def _buttons(self) -> None:
+        busy = self.running or not self.ready or self.track is None
+        self.validate_btn.state(["disabled"] if busy else ["!disabled"])
+        self.save_btn.state(["!disabled"] if self.validated is not None and self.validated[1] and not self.running
+                            else ["disabled"])
+
+    def _invalidate(self, text: str, keep_rows: bool = False) -> None:
+        """Annule la validation ; ``keep_rows`` garde les motifs de refus qui viennent d'être affichés."""
+        self.validated = None
+        if not keep_rows:
+            self.row_state = {k: v for k, v in self.row_state.items() if v.startswith(("✓", "✗"))}
+        self.prev_label.configure(text=text, style="Muted.TLabel")
+        self.save_label.configure(text="Validez d'abord les positions (②).", style="Muted.TLabel")
+
+    def _candidates(self) -> tuple[list, dict]:
+        """(propositions à écrire, nombre de laissées par motif) d'après les réglages actuels."""
+        out, left = [], {}
+
+        def leave(why):
+            left[why] = left.get(why, 0) + 1
+        for p in self.props:
+            if not p.located:
+                continue
+            if not p.jpeg:
+                leave("pas des JPEG")
+            elif p.current and self.skip_var.get():
+                leave("déjà localisées")
+            elif self.row_state.get(p.path, "").startswith("✓"):
+                leave("déjà écrites dans cette fenêtre")
+            else:
+                out.append(p)
+        return out, left
+
+    def validate(self) -> None:
+        if self.running or self.track is None or not self.ready:
+            return
+        self.compute()
+        if self.err_label.cget("text"):
+            return
+        todo, left = self._candidates()
+        if not todo:
+            self._invalidate("Aucune photo à enregistrer avec ces réglages." + (
+                " Laissées : " + ", ".join(f"{v} {k}" for k, v in left.items()) + "." if left else ""))
+            self._fill()
+            self._buttons()
+            return
+        if len(todo) > self.MAX:
+            self._invalidate(f"{format_count(len(todo))} photos à enregistrer : au plus {self.MAX} par passage. "
+                             "Sélectionnez-en une partie dans la grille, puis bouton « GPX » de la barre de sélection.")
+            self._buttons()
+            return
+        key = self._key()
+        use_alt = bool(self.alt_var.get())
+        self.running = True
+        self.validated = None
+        self.row_state = {k: v for k, v in self.row_state.items() if v.startswith(("✓", "✗"))}
+        self._buttons()
+        self.prev_label.configure(text=f"Vérification des fichiers : 0 sur {len(todo)}…", style="Muted.TLabel")
+        app, svc = self.app, self.svc
+        ready: list = []
+        seen: list = []
+
+        def work():
+            ok, why = svc.available()
+            for p in todo:
+                if not ok:
+                    yield p, None, why
+                    continue
+                photo = self.photo_of.get(p.path)
+                if photo is None:
+                    yield p, None, "photo inconnue"
+                    continue
+                try:
+                    t = svc.inspect_writable_file(p.path, app._write_context(photo))
+                    alt = p.ele if use_alt and p.ele is not None else None
+                    svc.preview_gps_change(t.id, p.lat, p.lon, alt)
+                except WriteRefused as exc:
+                    yield p, None, exc.message
+                    continue
+                yield p, t, ""
+
+        def item(x):
+            p, t, msg = x
+            seen.append(x)
+            if t is not None:
+                ready.append((p.path, t, p.lat, p.lon, p.ele if use_alt and p.ele is not None else None, p))
+                self.row_state[p.path] = "À enregistrer"
+            else:
+                self.row_state[p.path] = "Refusée : " + msg
+            if self._alive():
+                self.prev_label.configure(text=f"Vérification des fichiers : {len(seen)} sur {len(todo)}…")
+
+        def end(error):
+            self.running = False
+            if not self._alive():
+                return
+            refused = len(todo) - len(ready)
+            if error is not None:
+                self._invalidate(f"Vérification interrompue : {error}", keep_rows=True)
+            elif not ready:
+                self._invalidate(f"Aucun fichier ne peut être modifié ({plural(refused, 'refus', 'refus')} : motif dans "
+                                 "la colonne « Enregistrement »).", keep_rows=True)
+            else:
+                self.validated = (key, ready)
+                text = f"✓ Positions validées : {plural(len(ready), 'photo sera modifiée', 'photos seront modifiées')}"
+                text += ", chacune avec sa position" + (" et l'altitude du parcours" if use_alt else "") + "."
+                if refused:
+                    text += f"\n{plural(refused, 'photo refusée', 'photos refusées')} (lecture seule ; motif dans la liste)."
+                if left:
+                    text += "\nLaissées telles quelles : " + ", ".join(f"{v} {k}" for k, v in left.items()) + "."
+                self.prev_label.configure(text=text, style="Success.TLabel")
+                n = len(ready)
+                self.save_btn.configure(text=f"Enregistrer dans {plural(n, 'original', 'originaux')}…")
+                self.save_label.configure(style="Panel.TLabel", text=(
+                    f"Prêt. {plural(n, 'fichier original sera modifié', 'fichiers originaux seront modifiés')}, un par "
+                    "un ; une copie de sauvegarde de chacun est créée avant, dans le dossier de sauvegarde de son disque."))
+            self._fill()
+            self._buttons()
+
+        pump_generator(app, work, item, end)
+
+    # -- ③ enregistrement -------------------------------------------------------------------
+    def _roots(self, ready: list) -> Optional[dict]:
+        """Dossier de sauvegarde de chaque photo ; choisi ou créé pour chaque disque qui n'en a pas."""
+        roots: dict = {}
+        for path, t, *_rest in ready:
+            root = self.svc.backup_root_for(path, self.app.settings.write_backup_dirs)
+            if not root:
+                root = BackupRootDialog(self.app, self.win, self.svc, t, "").result
+                if not root:
+                    return None
+                self.app.remember_backup_root(root)
+            roots[path] = root
+        return roots
+
+    def save(self) -> None:
+        if self.validated is None or self.running:
+            return
+        key, ready = self.validated
+        if key != self._key():
+            self._invalidate("Les réglages ont changé : validez de nouveau les positions (②).")
+            self._fill()
+            self._buttons()
+            return
+        roots = self._roots(ready)
+        if roots is None:
+            return
+        n = len(ready)
+        shown = "\n".join(f"– {safe_text(os.path.basename(path))} : {lat:.5f}, {lon:.5f}".replace(".", ",")
+                          for path, _t, lat, lon, _a, _p in ready[:8])
+        if n > 8:
+            shown += f"\n– … et {n - 8} autre(s)"
+        where = "\n".join(sorted(set(roots.values())))
+        gpx_name = os.path.basename(self.track.path)
+        if not messagebox.askyesno(
+                "Enregistrer dans les originaux",
+                f"{plural(n, 'fichier original sera modifié', 'fichiers originaux seront modifiés')}, chacun avec la "
+                f"position calculée d'après le parcours « {safe_text(gpx_name)} » :\n{shown}\n\n"
+                f"Une copie de sauvegarde de chacun sera créée dans :\n{where}\n\n"
+                "Seules les coordonnées GPS changent ; la date des fichiers est conservée. Continuer ?",
+                icon="warning", parent=self.win):
+            return
+        zone, offset, _gap, _near = key[1]
+        self.running, self.stop = True, False
+        self._buttons()
+        self.stop_btn.pack(side="left", padx=(SPACE_S, 0))
+        self.stop_btn.state(["!disabled"])
+        self.save_label.configure(text=f"Écriture et vérification : 0 sur {n}…", style="Muted.TLabel")
+        app, svc = self.app, self.svc
+        done_list: list = []
+
+        def work():
+            for path, t, lat, lon, alt, p in ready:
+                if self.stop:
+                    yield path, None, "Non modifiée (arrêt demandé)."
+                    continue
+                origin = {"source": "gpx", "gpx": gpx_name, "method": p.status, "gap": p.gap,
+                          "zone": zone, "offset": gpxsync.format_offset(offset) if offset else ""}
+                try:
+                    res = svc.write_gps_metadata(t.id, lat, lon, alt, roots[path], confirmed=True, origin=origin)
+                except WriteRefused as exc:
+                    yield path, None, exc.message
+                    continue
+                photo = self.photo_of.get(path)
+                if photo is not None:
+                    app.refresh_written_photo(photo)
+                self.cache[path] = gpxsync.read_photo(path)      # nouvelles coordonnées, relues
+                yield path, res, ""
+
+        def item(x):
+            path, res, msg = x
+            done_list.append(x)
+            self.row_state[path] = "✓ Écrite et vérifiée" if res is not None else \
+                (msg if "arrêt" in msg else "✗ " + msg)
+            if self._alive():
+                self.save_label.configure(text=f"Écriture et vérification : {len(done_list)} sur {n}…")
+                self._fill()
+            app._set_status(f"Parcours GPX : {len(done_list)} sur {n}…")
+
+        def end(error):
+            self.running = False
+            self.validated = None
+            app._set_status("")
+            ok = [x for x in done_list if x[1] is not None]
+            stopped = [x for x in done_list if x[1] is None and "arrêt" in x[2]]
+            failed = [x for x in done_list if x[1] is None and "arrêt" not in x[2]]
+            if ok:
+                app.gps_files_changed([x[1].path for x in ok])
+            summary = plural(len(ok), "photo écrite et vérifiée", "photos écrites et vérifiées")
+            if failed:
+                summary += f" ; {plural(len(failed), 'échec', 'échecs')} (motif dans la liste)"
+            if stopped:
+                summary += f" ; {plural(len(stopped), 'photo non traitée', 'photos non traitées')} (arrêt demandé)"
+            if error is not None:
+                summary += f" ; interruption : {error}"
+            alive = self._alive()
+            if alive:
+                self.stop_btn.pack_forget()
+                self.save_label.configure(text=f"Terminé le {time.strftime('%d/%m/%Y à %H:%M')} : {summary}.",
+                                          style="Success.TLabel" if ok and not failed and error is None
+                                          else "Panel.TLabel")
+                self.prev_label.configure(text="Pour enregistrer d'autres photos, validez de nouveau (②).",
+                                          style="Muted.TLabel")
+                self.compute()
+            messagebox.showinfo("Géolocaliser avec un parcours GPX", summary[0].upper() + summary[1:] + ".\n\n"
+                                "Chaque photo écrite a sa sauvegarde ; *Outils › Historique des modifications…* "
+                                "permet de restaurer son original.", parent=self.win if alive else app.root)
+
+        pump_generator(app, work, item, end)
+
+    def _ask_stop(self) -> None:
+        self.stop = True
+        self.stop_btn.state(["disabled"])
+        self.save_label.configure(text="Arrêt après la photo en cours…")
+
     # -- sélection ----------------------------------------------------------------------------
     def _row_selected(self) -> None:
         sel = self.tree.selection()
         if not sel or not sel[0].isdigit() or int(sel[0]) >= len(self.props):
             return
         p = self.props[int(sel[0])]
+        vals = self.tree.item(sel[0], "values")
+        parts = [f"{safe_text(p.name)} : {p.status_label}", vals[4] if len(vals) > 4 else "",
+                 vals[5] if len(vals) > 5 else "", p.source]
+        self.detail.configure(text=" · ".join(x for x in parts if x))
         if p.located:
             self.map.set_points(p.current[:2] if p.current else None, (p.lat, p.lon))
             sx, sy = self.map._screen(p.lat, p.lon)
@@ -7994,6 +8299,8 @@ class WriteHistoryWindow:
         lines = [f"{e.kind_label} · {e.status_label} ({e.status}) · {time.strftime('%d/%m/%Y à %H:%M:%S', time.localtime(e.created))}",
                  f"Fichier : {safe_text(e.path) or '—'}"]
         if e.kind == "gps":
+            if e.origin_text:
+                lines.append(f"Origine : {safe_text(e.origin_text)}")
             lines.append(f"Champs écrits : {e.fields_text}")
             lines.append(f"Avant : {writehist.format_point(e.before)}   →   après : {writehist.format_point(e.after)}")
         if e.message:
@@ -21001,26 +21308,31 @@ class MainWindow:
                                 "lecture seule.", parent=parent)
             return
         photos = self.selected_photos() if selection else list(getattr(self.folder, "photos", []) or [])
-        paths, seen = [], set()
+        items, seen = [], set()
         for p in photos:
             if p.is_video:
                 continue
             path = self.source_file(p, original=True)
             if path and path not in seen:
                 seen.add(path)
-                paths.append(path)
-        if not paths:
+                items.append((path, p))
+        if not items:
             messagebox.showinfo(title, "La sélection ne contient aucune photo." if selection else
                                 "Ce dossier ne contient aucune photo.", parent=parent)
             return
         name = safe_text(os.path.basename(os.path.normpath(getattr(self.folder, "root", "") or ""))) or "ouvert"
         what = "sélectionnée(s)" if selection else f"dans le dossier « {name} »"
         if selection:
-            what = "sélectionnée" if len(paths) == 1 else "sélectionnées"
+            what = "sélectionnée" if len(items) == 1 else "sélectionnées"
         old = getattr(self, "_gpx_geotag_win", None)
         if old is not None and old._alive():
+            if old.running:
+                old.win.lift()
+                messagebox.showinfo(title, "Un enregistrement est en cours dans la fenêtre déjà ouverte.",
+                                    parent=old.win)
+                return
             old.st.close()
-        self._gpx_geotag_win = GpxGeotagWindow(self, paths, what, parent)
+        self._gpx_geotag_win = GpxGeotagWindow(self, items, what, parent)
 
     def gps_location(self, p: Photo, path: str, parent=None, note: str = "") -> None:
         """V5 : inspecte le fichier (lecture seule) et montre s'il pourra être modifié, ou pourquoi non ;

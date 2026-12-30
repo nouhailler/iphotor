@@ -83,8 +83,33 @@ class Entry:
     details: dict = field(default_factory=dict, repr=False)
 
     @property
+    def origin(self) -> dict:
+        o = (self.details or {}).get("origin")
+        return o if isinstance(o, dict) else {}
+
+    @property
     def kind_label(self) -> str:
+        if self.kind == "gps" and self.origin.get("source") == "gpx":
+            return "Coordonnées GPS (parcours GPX)"
         return kind_label(self.kind)
+
+    @property
+    def origin_text(self) -> str:
+        """« parcours « rando.gpx », position interpolée, écart 5 s » ; vide sans origine connue."""
+        o = self.origin
+        if o.get("source") != "gpx":
+            return ""
+        parts = [f"parcours « {o.get('gpx') or '?'} »"]
+        method = {"interpolee": "position interpolée", "proche": "point le plus proche"}.get(o.get("method"))
+        if method:
+            parts.append(method)
+        gap = o.get("gap")
+        if isinstance(gap, (int, float)):
+            s = int(round(abs(gap)))
+            parts.append(f"écart {s} s" if s < 60 else f"écart {s // 60} min {s % 60:02d} s")
+        if o.get("offset"):
+            parts.append(f"décalage de l'appareil {o['offset']}")
+        return ", ".join(parts)
 
     @property
     def status_label(self) -> str:

@@ -2245,7 +2245,7 @@ Contrôles rapides (GPX et JPEG générés) : 51 sur 51.
 - Parcours de 200 000 points (17 Mo) lu en 0,9 s ; 2 000 positions en 0,01 s.
 - Lint inchangé.
 
-**Étape B, 30/12** (paquet `5.0.0~v5gpxB`, pas encore commitée) :
+**Étape B, 30/12** (paquet `5.0.0~v5gpxB`, commitée le 30/12, `323a8ac`) :
 - `GpxGeotagWindow` (StudioWindow « gpx_geotag ») et `MainWindow.gpx_geotag(selection)` : menu
   Outils et bouton « GPX » de la barre de sélection (mode dossier) ; une seule fenêtre à la fois ;
 - en-têtes des photos lus une fois en arrière-plan (`gpxsync.read_photo`), GPX lu en arrière-plan ;
@@ -2271,6 +2271,43 @@ Contrôles rapides (écran virtuel, JPEG et GPX générés) : 34 sur 34.
   cadre.
 - « Localisation GPS » (même carte) revérifiée : 4 sur 4.
 - Contrôles de l'étape A : 51 sur 51. Lint inchangé.
+
+**Étape C, 30/12** (paquet `5.0.0~v5gpxC`, pas encore commitée) :
+- `GpxGeotagWindow` :
+  - `validate` (inspection et `preview_gps_change` de chaque candidate, en arrière-plan) ;
+  - `save` (dossiers de sauvegarde par disque, confirmation, `write_gps_metadata` une par une,
+    `refresh_written_photo`, en-tête relu, `gps_files_changed`) ;
+  - `_key` (réglages figés à la validation) et `_invalidate` (`keep_rows` garde les motifs de
+    refus) ;
+  - colonne « Enregistrement » et ligne de détail sous le tableau ;
+  - la fermeture pendant l'écriture arrête après la photo en cours ;
+- `MainWindow.gpx_geotag` passe les couples (chemin, photo) : le contexte d'écriture vient de la
+  photo ; une nouvelle fenêtre est refusée pendant un enregistrement ;
+- `service._clean_origin` ; `historique.Entry.origin`, `origin_text`, libellé « Coordonnées GPS
+  (parcours GPX) » ; ligne « Origine » dans l'historique et dans la fiche.
+
+Contrôles rapides (écran virtuel, JPEG et GPX générés, ExifTool 13.25 réel) : 28 sur 28.
+- Avant l'écriture :
+  - « Enregistrer » inactif avant la validation ;
+  - 6 photos prêtes ; laissées : déjà localisée, PNG, hors parcours ; refusée : lien physique,
+    avec son motif ;
+  - un changement de réglage annule la validation.
+- Écriture :
+  - coordonnées relues par ExifTool égales aux positions proposées, sans altitude ;
+  - date conservée ;
+  - photos non retenues et GPX inchangés (SHA-256) ;
+  - 6 sauvegardes, origine dans le manifeste, sauvegarde égale à l'original ;
+  - historique « Coordonnées GPS (parcours GPX) » ;
+  - nouvelle validation : seule la photo à lien physique reste, refusée.
+- Second passage :
+  - altitude écrite, photos déjà localisées comprises ;
+  - « Arrêter » respecté ;
+  - restauration exacte d'une photo ;
+  - aucun temporaire laissé ; aucune erreur Tk.
+- Défaut trouvé et corrigé : sans fichier modifiable, les motifs de refus étaient effacés alors
+  que le message y renvoyait.
+- Contrôles des étapes A et B refaits : 51 et 34 ; « Localisation GPS » 4 sur 4 ; suites
+  existantes `regression_gui` 49 sur 49 et `test_gui_v4` 42 sur 42. Lint inchangé.
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :
