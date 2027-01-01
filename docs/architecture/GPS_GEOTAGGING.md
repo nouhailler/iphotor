@@ -90,6 +90,7 @@ propositions et le bilan ; aucun fichier n'est créé (ni cache, ni réglages).
 
 - Apple Photos ne voit pas ces modifications : les bibliothèques ne sont jamais modifiées, et un
   JPEG exporté puis modifié reste un fichier indépendant.
-- Recherche de villes : un seul nom par ville dans la base actuelle (« Geneva », pas « Genève »).
+- Recherche de villes : depuis la base version 2 (après la 5.0.0), aussi par les autres noms de GeoNames
+  (« Genève » trouve *Geneva (Genève)*) ; la ville reste affichée sous son nom GeoNames.
 - Pas de recherche d'adresse en ligne (décision de l'auteur, après lecture de la politique d'usage
   de Nominatim).

@@ -4,6 +4,27 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié] — recherche de villes par leurs autres noms
+
+### Ajouté
+- **« Chercher une ville »** (fenêtre *Localisation GPS*) trouve aussi une ville par ses **autres noms** :
+  « Venise » → *Venice (Venise)*, « Londres », « Anvers », « Mayence », « Aix-la-Chapelle », « Bâle »,
+  « Cologne » (Köln d'abord, la plus peuplée). Les noms viennent de la colonne `alternatenames` du fichier
+  GeoNames `cities1000` déjà utilisé : aucun fichier ni connexion de plus. GeoNames n'y indique pas la
+  langue : sont gardés les noms en alphabet latin avec une majuscule, sans les codes d'aéroport ni les
+  translittérations en minuscules ; entre deux graphies (« Bale », « Bâle »), celle qui a ses accents.
+  Sur la vraie liste : 289 895 autres noms pour 172 675 villes, base de 17 Mo (8 Mo avant),
+  recherche en 25 ms environ.
+- Base des villes **version 2** (table `alias`). Une base version 1 reste utilisée telle quelle (noms de
+  lieux, recherche par le nom GeoNames) ; la fenêtre propose alors **« Mettre à jour la liste des
+  villes… »** (même téléchargement, ≈ 11 Mo, après confirmation).
+- Tests : `test_lieux` (11 tests, fichier GeoNames fabriqué, sans réseau) ; `test_gui_write` : 6 contrôles
+  de plus (56).
+
+### Limites
+- Les villes restent affichées sous leur nom GeoNames, suivi de l'autre nom trouvé ; les régions et les
+  noms de lieux du panneau ne changent pas (la langue des autres noms n'est pas connue).
+
 ## [5.0.0] — 2026-12-30 — mode WRITE : coordonnées GPS des JPEG
 
 Publiée le 30/12/2026 : étiquette `v5.0.0`, release avec `iphotor_5.0.0_all.deb` seul

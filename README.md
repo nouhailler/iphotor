@@ -426,7 +426,7 @@ vignettes réglable, tri et défilement continu, filtre « Fichiers introuvables
   réglables, ou à la même place toutes années confondues pour voir le paysage évoluer ; filtre de
   période, couleurs selon l'année, vignettes rangées par année ; vue affichée sur la carte ; retour à
   la carte en cliquant le titre « Lieu : … » de la grille ; **lieux par pays › région › ville** (noms
-  GeoNames téléchargés une fois, ≈ 10 Mo, puis recherche hors ligne) ; à la fermeture d'une photo
+  GeoNames téléchargés une fois, ≈ 11 Mo, puis recherche hors ligne) ; à la fermeture d'une photo
   ouverte depuis la carte, zoom sur son emplacement avec sa vignette et le nombre de photos autour ;
   **itinéraire** : les photos reliées dans l'ordre de prise de vue, une couleur et un repère par jour
   (J1, J2…), flèches de sens, distance à vol d'oiseau, pour la carte filtrée, une période au jour

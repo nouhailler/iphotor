@@ -119,10 +119,13 @@ con.executescript(ip.lieuxlib.SCHEMA)
 con.execute("INSERT INTO info VALUES ('version', ?)", (ip.lieuxlib.DB_VERSION,))
 con.executemany("INSERT INTO city VALUES (?, ?, ?, ?, ?, ?)", [
     ("Annecy", 45.899247, 6.129384, "FR", "84", 128000), ("Annemasse", 46.19439, 6.23775, "FR", "84", 36000),
-    ("Paris", 48.85341, 2.3488, "FR", "11", 2138551), ("Paris", 33.66094, -95.55551, "US", "TX", 24782)])
+    ("Paris", 48.85341, 2.3488, "FR", "11", 2138551), ("Paris", 33.66094, -95.55551, "US", "TX", 24782),
+    ("Venice", 45.43713, 12.33265, "IT", "20", 51298)])
+# après la 5.0.0 : autres noms (colonne alternatenames de GeoNames) ; Venice est la 5e ville
+con.executemany("INSERT INTO alias VALUES (?, ?, ?)", [(5, "Venise", "venise"), (5, "Venezia", "venezia")])
 con.executemany("INSERT INTO admin1 VALUES (?, ?)", [("FR.84", "Auvergne-Rhône-Alpes"), ("FR.11", "Île-de-France"),
-                                                    ("US.TX", "Texas")])
-con.executemany("INSERT INTO country VALUES (?, ?)", [("FR", "France"), ("US", "United States")])
+                                                    ("US.TX", "Texas"), ("IT.20", "Veneto")])
+con.executemany("INSERT INTO country VALUES (?, ?)", [("FR", "France"), ("US", "United States"), ("IT", "Italy")])
 con.commit()
 con.close()
 
@@ -241,6 +244,41 @@ dlg.search_var.set("zzzz")
 dlg.search_city()
 h.wait(6, lambda: "Aucune ville" in dlg.search_msg.cget("text"))
 h.check("aucune ville : message", "Aucune ville" in dlg.search_msg.cget("text"), dlg.search_msg.cget("text"))
+# après la 5.0.0 : autres noms des villes
+h.check("base à jour : pas de bouton « Mettre à jour la liste des villes… »", not dlg.update_btn.winfo_ismapped())
+dlg.search_var.set("venise")
+dlg.search_city()
+h.wait(6, lambda: [dlg.results.item(i, "text") for i in dlg.results.get_children()] == ["Venice (Venise)"])
+rows = [dlg.results.item(i, "text") for i in dlg.results.get_children()]
+h.check("« venise » : Venice trouvée par son autre nom, affichée « Venice (Venise) »", rows == ["Venice (Venise)"], rows)
+dlg.results.selection_set(dlg.results.get_children()[0])
+dlg._city_selected(False)
+h.wait(0.3)
+h.check("clic : carte centrée, note « Carte centrée sur Venice (Venise) »",
+        "Venice (Venise)" in dlg.map_note.cget("text"), dlg.map_note.cget("text"))
+# base de l'ancien format (version 1, sans autres noms) : recherche par le nom, bouton de mise à jour
+con = sqlite3.connect(ip.lieuxlib.db_path(ip.PLACES_DIR))
+con.execute("UPDATE info SET value = '1' WHERE key = 'version'")
+con.commit()
+con.close()
+app._gazetteer = None
+dlg.search_var.set("mayence")
+dlg.search_city()
+h.wait(6, lambda: "Aucune ville" in dlg.search_msg.cget("text"))
+h.check("base version 1 : message « Mettez à jour la liste des villes »",
+        "Mettez à jour la liste des villes" in dlg.search_msg.cget("text"), dlg.search_msg.cget("text"))
+h.check("base version 1 : bouton « Mettre à jour la liste des villes… » affiché", dlg.update_btn.winfo_ismapped())
+h.answers["Noms de lieux"] = "no"
+dlg._update_places()
+h.wait(0.5)
+h.check("mise à jour refusée : rien de téléchargé, base version 1 gardée",
+        ip.lieuxlib.is_installed(ip.PLACES_DIR) and not ip.lieuxlib.has_aliases(ip.PLACES_DIR))
+con = sqlite3.connect(ip.lieuxlib.db_path(ip.PLACES_DIR))
+con.execute("UPDATE info SET value = ?", (ip.lieuxlib.DB_VERSION,))
+con.commit()
+con.close()
+app._gazetteer = None
+dlg._refresh_update_btn()
 dlg.lat_var.set("95")
 dlg.lon_var.set("6")
 h.wait(0.2)

@@ -641,6 +641,15 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 > rapports dans `docs/audit/`, puis présentation des conclusions et du plan avant toute
 > implémentation. Questions à poser d'abord à l'auteur : § 8.12. Rien n'a été commencé le 28/12.
 >
+> **Pour reprendre (01/01/2027)** :
+> - **Recherche de villes par leurs autres noms** faite le 01/01 (demande de l'auteur : « Villes en
+>   français », approche « noms alternatifs » choisie) : colonne `alternatenames` de cities1000, base
+>   version 2 (table `alias`), base version 1 toujours lue, bouton « Mettre à jour la liste des villes… ».
+>   Mesuré sur la vraie liste (téléchargée avec l'accord de l'auteur dans le dossier temporaire de la
+>   session) : 289 895 autres noms, base de 17 Mo, recherche ≈ 25 ms. `test_lieux` 11/11,
+>   `test_gui_write` 56/56. Paquet d'essai `5.0.0+villes1` essayé par l'auteur le 01/01, puis commité ; aucune nouvelle version.
+>   Vraies régions et villes en français partout : écarté (fichier alternateNames trop gros).
+>
 > **Pour reprendre (30/12/2026, V5)** :
 > - **5.0.0 publiée le 30/12** à la demande de l'auteur : étiquette `v5.0.0` sur `736dc3b`, release avec
 >   `iphotor_5.0.0_all.deb` seul (SHA-256 `a86d4d03…3033`, vérifié après téléchargement). Suivi complet de la V5 : § 8.12 ; rapport final :
@@ -721,7 +730,8 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Contexte Wikipédia, zoom des cartes et préchargement allégé** | 4.1.3 | recherche confirmée, relecture, cache et tests vidéo vérifiés ; **publiée le 27/12** (`.deb` seul) | § 8.11 |
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
-| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | phase 0, **étapes 1 à 3 faites le 29/12** (vérification ; sauvegarde et restauration ; écriture GPS) ; paquets d'essai `5.0.0~v5etape1` à `5.0.0~v5etape5` ; étape 4 sur accord | § 8.12, `reports/write-gps/` |
+| 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | étapes 1 à 6 et GPX faites ; **publiée le 30/12** (`.deb` seul) | § 8.12, `reports/write-gps/`, `docs/reports/` |
+| 1 | Recherche de villes par leurs autres noms (« Venise ») | après 5.0.0 | faite le 01/01/2027, paquet d'essai `5.0.0+villes1` essayé par l'auteur ; commitée | § 8.12 |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |

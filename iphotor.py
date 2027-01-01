@@ -6625,11 +6625,17 @@ class GpsLocationDialog:
         e.bind("<Return>", lambda ev: (self.search_city(), "break")[1])
         e.bind("<KP_Enter>", lambda ev: (self.search_city(), "break")[1])
         e.bind("<Down>", lambda ev: self._results_focus())
-        Tooltip(e, "Nom d'une ville de plus de 1 000 habitants, tel qu'écrit dans GeoNames (souvent le nom local) ; "
-                   "« Paris, France » ou « Paris, Texas » pour préciser. Recherche sans connexion.")
+        Tooltip(e, "Nom d'une ville de plus de 1 000 habitants, sous son nom GeoNames ou un autre nom connu "
+                   "(« Venise », « Londres », « Anvers ») ; « Paris, France » ou « Paris, Texas » pour préciser. "
+                   "Recherche sans connexion.")
         self.search_btn = ttk.Button(row, text="Chercher", image=app.icons.get("search", 16), compound="left",
                                      command=self.search_city)
         self.search_btn.pack(side="left", padx=(SPACE_S, 0))
+        # après la 5.0.0 : une base des villes plus ancienne (version 1) ne connaît pas les autres noms (« Venise »)
+        self.update_btn = ttk.Button(row, text="Mettre à jour la liste des villes…", command=self._update_places)
+        Tooltip(self.update_btn, "Votre liste des villes est d'un ancien format : la mettre à jour (GeoNames, "
+                                 f"{lieuxlib.DOWNLOAD_SIZE}) permet de chercher aussi « Venise », « Londres »…")
+        self._refresh_update_btn()
         self.search_msg = ttk.Label(parent, text="Hors ligne, dans la liste des villes (GeoNames). Entrée : chercher · "
                                                  "↓ : résultats · double-clic : prendre le centre de la ville",
                                     style="Small.TLabel", wraplength=px(620), justify="left")
@@ -6637,8 +6643,8 @@ class GpsLocationDialog:
         self.results_box = box = ttk.Frame(parent, style="Panel.TFrame")
         self.results = ttk.Treeview(box, columns=("where", "pop"), show="tree", selectmode="browse",
                                     style="Item.Treeview", height=4)
-        self.results.column("#0", width=px(170), stretch=False)
-        self.results.column("where", width=px(240), stretch=True)
+        self.results.column("#0", width=px(230), stretch=False)
+        self.results.column("where", width=px(200), stretch=True)
         self.results.column("pop", width=px(100), stretch=False, anchor="e")
         rsb = ttk.Scrollbar(box, orient="vertical", command=self.results.yview)
         self.results.configure(yscrollcommand=rsb.set)
@@ -6649,6 +6655,28 @@ class GpsLocationDialog:
         self.results.bind("<Return>", lambda ev: self._city_selected(True))
         self.results.bind("<Escape>", lambda ev: (self._hide_results(), "break")[1])
         self._cities: list = []
+
+    def _refresh_update_btn(self) -> None:
+        """Bouton « Mettre à jour la liste des villes… » : seulement pour une base sans les autres noms."""
+        old = lieuxlib.is_installed(PLACES_DIR) and not lieuxlib.has_aliases(PLACES_DIR)
+        if old and not self.update_btn.winfo_ismapped():
+            self.update_btn.pack(side="left", padx=(SPACE_S, 0))
+        elif not old and self.update_btn.winfo_ismapped():
+            self.update_btn.pack_forget()
+
+    def _update_places(self) -> None:
+        def done(n):
+            if not self._alive():
+                return
+            self._refresh_update_btn()
+            if len(self.search_var.get().split(",")[0].strip()) >= 2:
+                self.search_city()
+        self.app.install_places(self.win, done, update=True)
+
+    @staticmethod
+    def _city_label(city: dict) -> str:
+        """« Venice (Venise) » quand la ville a été trouvée par un autre nom, sinon son nom."""
+        return f"{city['name']} ({city['alias']})" if city.get("alias") else city["name"]
 
     def _results_focus(self):
         kids = self.results.get_children()
@@ -6693,12 +6721,19 @@ class GpsLocationDialog:
         r.delete(*r.get_children())
         if not found:
             self.results_box.pack_forget()
-            self.search_msg.configure(text=f"Aucune ville « {safe_text(text)} » dans la liste GeoNames (villes de plus "
-                                           "de 1 000 habitants, souvent sous leur nom local).", style="Error.TLabel")
+            if lieuxlib.has_aliases(PLACES_DIR):
+                why = "villes de plus de 1 000 habitants, sous leur nom GeoNames ou un autre nom connu)."
+            else:
+                why = ("villes de plus de 1 000 habitants, sous leur nom GeoNames, souvent local). Mettez à jour la "
+                       "liste des villes pour chercher aussi « Venise », « Londres »…")
+            self.search_msg.configure(text=f"Aucune ville « {safe_text(text)} » dans la liste GeoNames ({why}",
+                                      style="Error.TLabel")
+            self._refresh_update_btn()
             return
+        self._refresh_update_btn()
         for i, city in enumerate(found):
             pop = f"{format_count(city['pop'])} hab." if city.get("pop") else ""
-            r.insert("", "end", iid=str(i), text=safe_text(city["name"]),
+            r.insert("", "end", iid=str(i), text=safe_text(self._city_label(city)),
                      values=(safe_text(f"{city['region']}, {city['country']}"), pop))
         if not self.results_box.winfo_ismapped():
             self.results_box.pack(side="top", fill="x", pady=(0, SPACE_XS), before=self.map.canvas)
@@ -6712,7 +6747,7 @@ class GpsLocationDialog:
             return "break"
         city = self._cities[int(sel[0])]
         self.map.center_on(city["lat"], city["lon"], max(self.map.z, 13))
-        name = safe_text(city["name"])
+        name = safe_text(self._city_label(city))
         if take:
             self._picked(city["lat"], city["lon"])
             self.map.set_points(self.map.old, (city["lat"], city["lon"]))
@@ -21235,11 +21270,15 @@ class MainWindow:
                             "name": os.path.basename(path)})
         return out
 
-    def install_places(self, parent, on_done: Optional[Callable] = None) -> None:
-        """Télécharge (après confirmation) la liste des villes GeoNames ; ``on_done(n)`` ensuite."""
+    def install_places(self, parent, on_done: Optional[Callable] = None, update: bool = False) -> None:
+        """Télécharge (après confirmation) la liste des villes GeoNames ; ``on_done(n)`` ensuite. ``update`` :
+        remplacer une liste de l'ancien format (version 1), qui ne connaît pas les autres noms des villes."""
+        intro = ("Votre liste des villes est d'un ancien format : elle ne connaît que le nom GeoNames de chaque "
+                 "ville. La nouvelle liste permet de chercher aussi ses autres noms (« Venise », « Londres », "
+                 "« Anvers »). L'ancienne reste utilisée jusqu'à la fin du téléchargement.\n\n") if update else ""
         if not messagebox.askyesno(
                 "Noms de lieux",
-                "iphotor va télécharger depuis download.geonames.org la liste des villes de plus de 1 000 "
+                intro + "iphotor va télécharger depuis download.geonames.org la liste des villes de plus de 1 000 "
                 f"habitants, avec leurs régions et pays ({lieuxlib.DOWNLOAD_SIZE}, licence CC BY 4.0).\n\n"
                 "Elle est gardée dans le cache d'iphotor : ensuite les noms de lieux sont trouvés sans "
                 "connexion, et aucune coordonnée de vos photos n'est envoyée.\n\nTélécharger maintenant ?",

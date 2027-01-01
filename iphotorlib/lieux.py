@@ -10,6 +10,12 @@ Le lieu d'une position est la ville la plus proche (dans un rayon de MAX_KM), av
 V5 (étape 4) : ``Gazetteer.search`` cherche une ville par son nom, dans la même base locale, sans
 connexion (« Annecy », « saint etienne », « Paris, France ») : décision de l'auteur du 29/12, à la
 place d'une recherche d'adresse en ligne (la politique d'usage de Nominatim ne convient pas).
+
+Après la 5.0.0 : la recherche trouve aussi une ville par ses **autres noms** (« Venise », « Londres », « Anvers »,
+« Mayence »), tirés de la colonne ``alternatenames`` du même fichier cities1000 : aucun fichier de plus.
+GeoNames n'y indique pas la langue ; seuls les noms en alphabet latin avec une majuscule sont gardés
+(ni codes d'aéroport, ni translittérations en minuscules). Base version 2 (table ``alias``) ; une base
+version 1 reste utilisable, sans ces noms, jusqu'à sa mise à jour.
 """
 
 from __future__ import annotations
@@ -28,9 +34,10 @@ from typing import Callable, Optional
 BASE_URL = "https://download.geonames.org/export/dump/"
 FILES = ("cities1000.zip", "admin1CodesASCII.txt", "countryInfo.txt")
 DB_NAME = "lieux.sqlite3"
-DB_VERSION = "1"
+DB_VERSION = "2"
+COMPATIBLE_VERSIONS = ("1", "2")     # la 1 n'a pas les autres noms (table alias)
 ATTRIBUTION = "Noms de lieux : GeoNames (CC BY 4.0)"
-DOWNLOAD_SIZE = "≈ 10 Mo"
+DOWNLOAD_SIZE = "≈ 11 Mo"
 MAX_KM = 40.0
 STEP = 0.2                     # case de la grille de recherche, en degrés (≈ 22 km)
 
@@ -72,6 +79,7 @@ CREATE TABLE info (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE city (name TEXT, lat REAL, lon REAL, cc TEXT, a1 TEXT, pop INTEGER);
 CREATE TABLE admin1 (code TEXT PRIMARY KEY, name TEXT);
 CREATE TABLE country (cc TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE alias (city INTEGER, name TEXT, norm TEXT);
 """
 
 
@@ -87,11 +95,49 @@ def is_installed(cache_dir: str) -> bool:
         con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         try:
             r = con.execute("SELECT value FROM info WHERE key = 'version'").fetchone()
+            return bool(r and r[0] in COMPATIBLE_VERSIONS)
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+
+
+def has_aliases(cache_dir: str) -> bool:
+    """Vrai si la base installée connaît les autres noms des villes (version 2)."""
+    try:
+        con = sqlite3.connect(f"file:{db_path(cache_dir)}?mode=ro", uri=True)
+        try:
+            r = con.execute("SELECT value FROM info WHERE key = 'version'").fetchone()
             return bool(r and r[0] == DB_VERSION)
         finally:
             con.close()
     except sqlite3.Error:
         return False
+
+
+def _latin(text: str) -> bool:
+    return all(ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF for ch in text)
+
+
+def aliases(name: str, alternatenames: str) -> list[tuple[str, str]]:
+    """Autres noms utiles d'une ville : [(nom, forme normalisée)], sans doublon ni le nom lui-même.
+    Gardés : alphabet latin, au moins une majuscule (« Venise », « Aix-la-Chapelle ») ; écartés : codes
+    d'aéroport (« MUC »), translittérations en minuscules (« lun dun »)."""
+    own = normalize(name)
+    found: dict = {}
+    for a in str(alternatenames or "").split(","):
+        a = a.strip()
+        if len(a) < 2 or a == a.lower() or not _latin(a):
+            continue
+        if a.isupper() and len(a) <= 4:
+            continue
+        n = normalize(a)
+        if len(n) < 2 or n == own:
+            continue
+        # même forme écrite deux fois (« Bale », « Bâle ») : garder celle qui a ses accents
+        if n not in found or sum(not ch.isascii() for ch in a) > sum(not ch.isascii() for ch in found[n]):
+            found[n] = a
+    return [(a, n) for n, a in found.items()]
 
 
 def install(cache_dir: str, user_agent: str, progress: Optional[Callable] = None,
@@ -126,16 +172,20 @@ def install(cache_dir: str, user_agent: str, progress: Optional[Callable] = None
         con.executescript(SCHEMA)
         with zipfile.ZipFile(io.BytesIO(data["cities1000.zip"])) as z:
             with z.open("cities1000.txt") as f:
-                rows = []
+                rows, alias_rows = [], []
                 for raw in io.TextIOWrapper(f, encoding="utf-8"):
                     c = raw.rstrip("\n").split("\t")
                     if len(c) < 15:
                         continue
                     try:
-                        rows.append((c[1], float(c[4]), float(c[5]), c[8], c[10], int(c[14] or 0)))
+                        row = (len(rows) + 1, c[1], float(c[4]), float(c[5]), c[8], c[10], int(c[14] or 0))
                     except ValueError:
                         continue
-                con.executemany("INSERT INTO city VALUES (?, ?, ?, ?, ?, ?)", rows)
+                    rows.append(row)
+                    alias_rows.extend((row[0], a, norm) for a, norm in aliases(c[1], c[3]))
+                con.executemany("INSERT INTO city (rowid, name, lat, lon, cc, a1, pop) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                rows)
+                con.executemany("INSERT INTO alias VALUES (?, ?, ?)", alias_rows)
                 n = len(rows)
         for line in data["admin1CodesASCII.txt"].decode("utf-8").splitlines():
             c = line.split("\t")
@@ -178,11 +228,14 @@ class Gazetteer:
         self.grid: dict = {}
         self.admin1: dict = {}
         self.country: dict = {}
-        con = sqlite3.connect(f"file:{db_path(cache_dir)}?mode=ro", uri=True)
+        self.path = db_path(cache_dir)
+        self.has_aliases = has_aliases(cache_dir)
+        con = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
         try:
-            for name, lat, lon, cc, a1, pop in con.execute("SELECT name, lat, lon, cc, a1, pop FROM city"):
+            for cid, name, lat, lon, cc, a1, pop in con.execute(
+                    "SELECT rowid, name, lat, lon, cc, a1, pop FROM city"):
                 key = (math.floor(lat / STEP), math.floor(lon / STEP))
-                self.grid.setdefault(key, []).append((lat, lon, name, cc, a1, pop))
+                self.grid.setdefault(key, []).append((lat, lon, name, cc, a1, pop, cid))
             self.admin1 = dict(con.execute("SELECT code, name FROM admin1"))
             self.country = dict(con.execute("SELECT cc, name FROM country"))
         finally:
@@ -196,36 +249,54 @@ class Gazetteer:
         return self.admin1.get(f"{cc}.{a1}") or "Région inconnue"
 
     def search(self, text: str, limit: int = SEARCH_LIMIT) -> list[dict]:
-        """Villes dont le nom correspond à ``text`` (hors ligne). « Ville, région ou pays » restreint
-        la recherche. Ordre : nom exact, début du nom, début d'un mot, ailleurs ; puis population.
-        Chaque résultat : {name, region, country, lat, lon, pop}."""
+        """Villes dont le nom, ou l'un de leurs autres noms (base version 2), correspond à ``text``
+        (hors ligne). « Ville, région ou pays » restreint la recherche. Ordre : nom exact, début du nom,
+        début d'un mot, ailleurs ; puis population. Chaque résultat : {name, alias, region, country, lat,
+        lon, pop} ; ``alias`` est l'autre nom trouvé (« Venise » pour Venice), None si c'est le nom."""
         parts = [normalize(x) for x in str(text or "").split(",")]
         q, filters = parts[0], [f for f in parts[1:] if f]
         if len(q) < 2:
             return []
         if getattr(self, "_names", None) is None:
             self._names = [(normalize(c[2]), c) for cell in self.grid.values() for c in cell]
-        found = []
-        for norm, c in self._names:
-            if q not in norm:
-                continue
+
+        def rank_of(norm: str) -> int:
             if norm == q:
-                rank = 0
-            elif norm.startswith(q):
-                rank = 1
-            elif (" " + q) in (" " + norm):
-                rank = 2
-            else:
-                rank = 3
-            if filters:
-                where = " ".join((normalize(self.region_name(c[3], c[4])), normalize(self.country_name(c[3])),
-                                  normalize(self.country.get(c[3], "")), c[3].casefold()))
-                if not all(f in where for f in filters):
+                return 0
+            if norm.startswith(q):
+                return 1
+            return 2 if (" " + q) in (" " + norm) else 3
+
+        def wanted(c) -> bool:
+            if not filters:
+                return True
+            where = " ".join((normalize(self.region_name(c[3], c[4])), normalize(self.country_name(c[3])),
+                              normalize(self.country.get(c[3], "")), c[3].casefold()))
+            return all(f in where for f in filters)
+
+        best: dict = {}                          # ville → (rang, 0 nom / 1 autre nom, forme, autre nom)
+        for norm, c in self._names:
+            if q in norm and wanted(c):
+                best[c[6]] = (rank_of(norm), 0, norm, None, c)
+        if self.has_aliases:
+            if getattr(self, "_by_id", None) is None:
+                self._by_id = {c[6]: c for cell in self.grid.values() for c in cell}
+            con = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True)
+            try:
+                hits = con.execute("SELECT city, name, norm FROM alias WHERE instr(norm, ?) > 0", (q,)).fetchall()
+            finally:
+                con.close()
+            for cid, alias, norm in hits:
+                c = self._by_id.get(cid)
+                if c is None or not wanted(c):
                     continue
-            found.append((rank, -c[5], norm, c))
-        found.sort(key=lambda x: x[:3])
-        return [{"name": c[2], "region": self.region_name(c[3], c[4]), "country": self.country_name(c[3]),
-                 "lat": c[0], "lon": c[1], "pop": c[5]} for _r, _p, _n, c in found[:limit]]
+                cand = (rank_of(norm), 1, norm, alias, c)
+                if cid not in best or cand[:2] < best[cid][:2]:
+                    best[cid] = cand
+        found = sorted(best.values(), key=lambda x: (x[0], -x[4][5], x[1], x[2]))
+        return [{"name": c[2], "alias": alias, "region": self.region_name(c[3], c[4]),
+                 "country": self.country_name(c[3]), "lat": c[0], "lon": c[1], "pop": c[5]}
+                for _r, _s, _n, alias, c in found[:limit]]
 
     def nearest(self, lat: float, lon: float, max_km: float = MAX_KM) -> Optional[tuple]:
         """(ville, région, pays) de la ville la plus proche, ou None au-delà de max_km."""
