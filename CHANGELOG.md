@@ -4,7 +4,11 @@ Toutes les évolutions notables d'iphotor sont consignées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié] — recherche de villes par leurs autres noms
+## [Non publié] — recherche de villes par leurs autres noms (prévue pour la 5.0.1)
+
+Commitée et poussée le 01/01/2027 (`193807c`). Paquet d'essai `5.0.0+villes1` installé et essayé par
+l'auteur le 01/01. **La 5.0.1 est prévue pour le 02/01/2027**, à la demande de l'auteur : numéro de
+version, date de cette section, `.deb`, étiquette et release restent à faire ce jour-là.
 
 ### Ajouté
 - **« Chercher une ville »** (fenêtre *Localisation GPS*) trouve aussi une ville par ses **autres noms** :
@@ -21,9 +25,27 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - Tests : `test_lieux` (11 tests, fichier GeoNames fabriqué, sans réseau) ; `test_gui_write` : 6 contrôles
   de plus (56).
 
+### Documentation
+- README, CONTEXT, guide des fonctionnalités et `docs/architecture/GPS_GEOTAGGING.md` : recherche par
+  les autres noms, taille du téléchargement (≈ 11 Mo) et de la base (≈ 17 Mo).
+- 01/01/2027 au soir : README, CONTEXT et CHANGELOG remis à jour avant la 5.0.1 (état du projet,
+  reste à faire complet, préparation de la version).
+
+### Vérifications
+- Faites le 01/01 : `test_lieux` 11/11, `test_gui_write` 56/56, `test_gpxsync` 51/51,
+  `test_gui_gpx` 34/34, `regression_gui` 49/49, suites sans interface (`test_v4`, `test_lib`,
+  `test_core`, `test_design`, `test_write_gps`) ; recherches sur la vraie liste GeoNames.
+- Pas encore faites : la suite complète (`tests/run_tests.sh`) n'a pas été relancée depuis la 5.0.0.
+- CI Windows du 01/01 sur `193807c` : **en échec** sur un contrôle de `test_gui_v2` (« aucune erreur
+  Tk pendant les parcours » : une fonction de `StudioWindow` appelée sans son événement). Ce code n'a
+  pas changé depuis la 5.0.0, dont la CI réussissait : probablement intermittent (comme le 25/12), à
+  vérifier avant la 5.0.1.
+
 ### Limites
 - Les villes restent affichées sous leur nom GeoNames, suivi de l'autre nom trouvé ; les régions et les
   noms de lieux du panneau ne changent pas (la langue des autres noms n'est pas connue).
+- La base se met à jour par un nouveau téléchargement complet ; l'ancienne reste utilisée jusqu'à la
+  fin. Une base version 1 ne trouve pas « Venise » tant qu'elle n'est pas mise à jour.
 
 ## [5.0.0] — 2026-12-30 — mode WRITE : coordonnées GPS des JPEG
 

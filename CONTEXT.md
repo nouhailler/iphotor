@@ -94,6 +94,14 @@ essai) ont ajouté, dans l'ordre :
   carte, avec repère GPS réel, réutilisation de la carte du jour et attribution OpenStreetMap (§ 8.11).
 - **4.1.5 (publiée le 28/12)** : sablier sur le bouton **« Créer la vidéo… »** pendant les réglages et
   la fabrication, avec désactivation et restauration à la fin, à l’annulation ou en cas d’erreur (§ 8.11).
+- **5.0.0 (publiée le 30/12)** : V5 « READ ONLY / WRITE et GPS Geotagging ». Seule exception à la
+  lecture seule : sur demande, les **coordonnées GPS des JPEG d'un dossier exploré** (une photo, une
+  sélection, ou un parcours GPX enregistré pendant la prise de vue), avec sauvegarde vérifiée,
+  vérification complète, historique, reprise et restauration exacte ; code d'écriture isolé dans
+  `iphotorlib/ecriture/` ; recherche de villes **hors ligne** (GeoNames) au lieu de Nominatim (§ 8.12).
+- **5.0.1 (prévue le 02/01/2027)** : recherche de villes par leurs **autres noms** (« Venise » →
+  *Venice*), base des villes version 2 ; déjà commitée et poussée le 01/01 (`193807c`), pas encore
+  publiée (§ 8.12, « Recherche de villes par leurs autres noms »).
 Le détail de chaque version (ce qui a été fait, ce qui reste à vérifier, ce qui n'a pas été fait)
 est au § 8.1, la liste d'ensemble au § 8.0.
 
@@ -139,7 +147,9 @@ est au § 8.1, la liste d'ensemble au § 8.0.
 | 4.1.3 | 27/12/2026 | `33b9871` | Contexte Wikipédia sur la première diapo, zoom maximal des cartes et préchargement allégé (§ 8.11) ; étiquette `v4.1.3`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.4 | 28/12/2026 | `7383e5b` | Vignette de parcours sur les photos en mode carte (§ 8.11) ; étiquette `v4.1.4`, release avec le `.deb` seul (pas d'archive Windows) |
 | 4.1.5 | 28/12/2026 | `2d2b353` | Sablier pendant la création de la vidéo (§ 8.11) ; étiquette `v4.1.5`, release avec le `.deb` seul (pas d'archive Windows) |
-| 5.0.0 | 30/12/2026 | `5a7c85a` à `e2f3036`, préparation `736dc3b` | Mode WRITE : coordonnées GPS des JPEG du mode dossier (une photo, une sélection, un parcours GPX), sauvegardes, historique, reprise (§ 8.12) ; étiquette `v5.0.0`, release avec le `.deb` seul (pas d'archive Windows) |
+| 5.0.0 | 30/12/2026 | `5a7c85a` à `e2f3036`, préparation `736dc3b`, documentation `6693205` | Mode WRITE : coordonnées GPS des JPEG du mode dossier (une photo, une sélection, un parcours GPX), sauvegardes, historique, reprise (§ 8.12) ; étiquette `v5.0.0`, release avec le `.deb` seul (pas d'archive Windows) |
+| — (5.0.1 prévue) | 01/01/2027 | `193807c` | Recherche de villes par leurs autres noms (« Venise »), base des villes version 2, bouton « Mettre à jour la liste des villes… », `tests/test_lieux.py` (§ 8.12) ; commitée et poussée, **pas encore publiée** |
+| — | 01/01/2027 | commit de ce jour | documentation : README, CONTEXT, CHANGELOG remis à jour avant la 5.0.1 (état, reste à faire complet) |
 | — (V4 étape 0) | 24/12/2026 | `566cfda` | audit initial, matrice, architecture cible, plan, dépendances et licences (`reports/v4/`) |
 | — (V4 étape 1) | 24/12/2026 | `f74bfa6` | stabilisation de la V3 : `StudioWindow`, statistiques filtrables, doublons, chronologie, tuiles nettes HiDPI, cache des tuiles, A5, A6, A19, A23, A24, A25 |
 | — (V4 étape 2) | 24/12/2026 | `be61e53` | collections intelligentes à groupes, lieux nommés, métadonnées schéma 3, explorateur EXIF |
@@ -232,6 +242,19 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
   et regardé). Les retours de l'auteur arrivent souvent groupés, avec des captures : chaque point est
   traité, puis un nouveau paquet d'essai. Une version (numéro, CHANGELOG daté, `.deb`) peut être
   demandée sans release : l'étiquette et la release GitHub restent soumises à un accord explicite.
+- **V5 et après** (depuis le 29/12/2026) : mêmes règles. Une étape à la fois ; à chaque étape un
+  paquet d'essai (`IPHOTOR_DEB_VERSION=5.0.0~v5etapeN sh packaging/build-deb.sh`, puis
+  `5.0.0~v5gpxA`… ; après une version publiée, suffixe `+` : `5.0.0+villes1`), vérifié avant remise
+  (version, modules identiques au dépôt, import) ; l'auteur l'installe
+  (`sudo apt install ./dist/….deb`) et l'essaie, souvent avec des captures. Puis **« commite »** et
+  **« pousse »** arrivent comme **deux demandes séparées** : ne jamais pousser sur un « commite », ne
+  jamais faire de commit non demandé. Tests **à la fin** (contrôles rapides ciblés hors dépôt pendant le
+  développement, rendus permanents à la fin). **Aucun numéro de version dans les textes de
+  l'interface** tant que la version suivante n'est pas décidée (exemple corrigé le 01/01 :
+  « d'avant la 5.0.1 » → « ancien format (version 1) »). Téléchargements (exemple : GeoNames pour
+  mesurer sur la vraie liste) seulement avec l'accord de l'auteur, dans le dossier temporaire de la
+  session, jamais dans le dépôt. Jamais de photo privée de l'auteur : JPEG et GPX générés.
+  L'auteur éteint son ordinateur le soir : tout ce qui doit survivre va dans le dépôt ou ici.
 - Le mot « essayé » est réservé à ce que l'auteur a lui-même vérifié dans l'application ;
   « publié pour essai » veut dire construit et publié, sans essai.
 
@@ -269,8 +292,9 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
      L'interface ne fait que transmettre une demande : le service refait tous ses contrôles.
      Tout le reste d'iphotor, y compris les garde-fous ci-dessus, est inchangé et reste en
      lecture seule. Les bibliothèques Apple et leurs bases ne sont jamais modifiées.
-     *État au 29/12 (étape 1)* : le service inspecte et refuse, mais **n'a encore aucune fonction
-     d'écriture**.
+     *État depuis la 5.0.0 (30/12/2026)* : écriture, sauvegardes, vérification, historique, reprise
+     et restauration faits et testés (`tests/test_write_gps.py`, `tests/test_gui_write.py`, suites
+     GPX) ; JPEG seulement, Linux seulement (refus `PLATEFORME` ailleurs).
 2. **Caches hors bibliothèque :** `~/.cache/photoexplorer_iphoto/bibliotheques/<nom>-<empreinte>/`,
    un dossier par bibliothèque, et `…/dossiers/thumbs/` pour les dossiers explorés ; aussi
    `…/dossiers/instantanes/` (liste des images de chaque dossier ouvert : changements et historique
@@ -289,12 +313,14 @@ Détail du travail des 21 et 22 décembre 2026 (après la 2.5.0) :
    facultatif, pour le HEIC et le presse-papiers. Aucun serveur. Connexions réseau : seulement
    les tuiles du fond de carte (`tile.openstreetmap.org`, depuis la 2.9.2, demandé par l'auteur,
    désactivable par la case de la carte ou le réglage `map_tiles`) et le téléchargement de GeoNames
-   (`download.geonames.org`, 2.12, sur confirmation, une fois) ; V4 : téléchargement du modèle DINOv2
+   (`download.geonames.org`, 2.12, sur confirmation, une fois ; depuis le 01/01/2027, une seconde fois
+   si l'auteur accepte « Mettre à jour la liste des villes… », même fichier) ; V4 : téléchargement du modèle DINOv2
    (`huggingface.co`, `onnx-community/dinov2-small`, 24 Mo, SHA-256 vérifiée, sur demande, une fois).
    4.1.3 : recherche Wikipédia (`fr.wikipedia.org`) sur confirmation du nom saisi, avec cache
    local après relecture. Hors cette demande explicite, aucune photo, aucun nom de fichier ni donnée
    personnelle ne sont envoyés ; cette demande n'envoie que le nom de lieu saisi. La zone regardée sur
-   la carte est connue du serveur de tuiles.
+   la carte est connue du serveur de tuiles. **Pas de géocodage en ligne** : Nominatim a été écarté
+   par l'auteur le 29/12 (politique d'usage) ; la recherche de villes de la V5 est hors ligne.
 4. **Fichiers :** `iphotor.py` (existant et interface) et le paquet `iphotorlib/` (logique des
    fonctions 2.0, sans Tkinter, testable seul ; installé dans `/usr/share/iphotor/`).
 5. **Interface et messages en français.**
@@ -618,28 +644,127 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 | Historique des dossiers : 6 instantanés, 495 904 images (60 Mo de JSON) | 1,4 s, pic ≈ 300 Mo |
 | Historique des bibliothèques : 7 index, 95 665 photos | quelques s (non mesuré) |
 | Vignettes hors ligne : ≈ 15 Ko par photo           | ≈ 1,3 Go pour 85 000 photos |
-| Base GeoNames (`lieux.sqlite3`)                    | ≈ 8 Mo      |
+| Base GeoNames (`lieux.sqlite3`), version 1         | ≈ 8 Mo      |
+| Base GeoNames version 2 (avec 289 895 autres noms) : construction | 17 Mo, ≈ 2,7 s |
+| Recherche d'une ville (« venise »), base version 2 | ≈ 25 ms (≈ 0,5 s la première fois) |
 
 <a id="reste-a-faire"></a>
 
-## 8. Reste à faire (état au 30 décembre 2026 : 5.0.0 publiée)
+## 8. Reste à faire (état au 1er janvier 2027 au soir : 5.0.0 publiée, 5.0.1 prévue le 02/01)
 
-> **📅 V5 en cours (29/12/2026)** : phase 0 faite (audit et plan dans `docs/audit/`, aucune
-> modification du code) ; questions tranchées ; **étape 1 faite et commitée** (`5a7c85a`,
-> vérification seulement) ; **étape 2 faite, commitée et poussée** (`9a88694`, sauvegardes et
-> restauration) ; **étape 3 faite** (écriture GPS et dialogue, paquet d'essai `5.0.0~v5etape3`, pas
-> encore commitée), puis corrigée après les essais de l'auteur (JPEG d'appareil photo, carte, création
-> du dossier de sauvegarde, mémoire de la carte, étapes confirmées, bouton dans la visionneuse, localisation de la sélection,
-> raccourcis affichés, « Tout désélectionner », itinéraire visible dans la carte ; paquet `5.0.0~v5etape3.4`) ; **étape 3 commitée et poussée** (`1322c1a`) ; **étape 4 faite** (recherche de villes hors ligne,
-> Nominatim écarté par l'auteur ; paquet `5.0.0~v5etape4`, pas encore commitée) ; étape 5 (historique) sur accord. Programme d'origine :
+> **📌 Pour reprendre (02/01/2027) — à lire en premier**
 >
-> **📅 PROGRAMME DU 29/12/2026** : évolution **READ ONLY /
-> WRITE et GPS Geotagging** (modifier les coordonnées GPS EXIF d'une photo choisie, avec sauvegarde
-> vérifiée et restauration exacte). Cahier des charges de l'auteur, reproduit tel quel :
-> [`reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md`](reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md).
-> **On commence par la phase 0 seulement : audit du dépôt, sans aucune modification du code**, trois
-> rapports dans `docs/audit/`, puis présentation des conclusions et du plan avant toute
-> implémentation. Questions à poser d'abord à l'auteur : § 8.12. Rien n'a été commencé le 28/12.
+> **Où en est le dépôt (01/01/2027 au soir)**
+> - `main` = `origin/main` après le commit de documentation de ce soir ; dernière étiquette `v5.0.0`
+>   (sur `736dc3b`) ; `APP_VERSION = "5.0.0"` dans `iphotor.py`.
+> - Commité et poussé **mais pas publié** : `193807c`, recherche de villes par leurs autres noms
+>   (CHANGELOG, section `## [Non publié] — … (prévue pour la 5.0.1)` ; détail au § 8.12).
+> - Paquet d'essai `dist/iphotor_5.0.0+villes1_all.deb` (783 216 octets, identique au dépôt :
+>   49 modules) : installé et essayé par l'auteur le 01/01 (« J'ai essayé, commite »). `dist/` n'est
+>   pas suivi par git.
+> - Base des villes de l'auteur (`~/.cache/photoexplorer_iphoto/lieux/lieux.sqlite3`) : version 1
+>   (8 Mo) avant l'essai ; passée en version 2 seulement s'il a accepté « Mettre à jour la liste des
+>   villes… » pendant l'essai (non consigné, sans importance pour la publication).
+> - Liste GeoNames réelle téléchargée le 01/01 avec l'accord de l'auteur dans le dossier temporaire de
+>   la session (`cities1000.zip`, 11 136 118 octets) : **perdue à l'extinction**, à ne pas
+>   considérer comme disponible.
+> - **CI Windows du 01/01 sur `193807c` en échec** (run 53184537107) : `test_gui_v2`, 66/67,
+>   contrôle « aucune erreur Tk pendant les parcours » : `TypeError: StudioWindow.__init__.<locals>.
+>   <lambda>() missing 1 required positional argument: 'e'`, entre la comparaison de deux photos et
+>   le diagnostic. Les trois `lambda e:` du constructeur de `StudioWindow` (`<Configure>` du
+>   sous-titre, `<Escape>`, `<Configure>` du pied) n'ont pas changé depuis la 5.0.0, dont la CI
+>   (`main` et `v5.0.0`, 30/12) réussissait, et `193807c` ne touche pas ce code : **probablement
+>   intermittent** (comme l'échec de `test_gui_v2` sous Windows le 25/12, § 8.11 point 13, et A35).
+>   La CI du push de ce soir dira s'il revient.
+>
+> **Ce qu'il faut faire le 02/01 : la 5.0.1** (demande de l'auteur : « la 5.0.1 c'est pour
+> demain »). Chaque point d'arrêt (commit, push, étiquette, release) attend le mot de l'auteur,
+> comme toujours.
+> 1. **CI Windows** : lire le résultat du run du push du 01/01 au soir (`gh run list --limit 3`).
+>    Réussi → l'échec du 01/01 était intermittent, le noter. Échoué sur la même erreur → chercher
+>    qui appelle une de ces `lambda` sans argument (un `bind` dont le script est rappelé à la main,
+>    `event_generate` pendant la destruction, `after`) ; corriger dans le code, **jamais en
+>    affaiblissant le test**.
+> 2. **Suite complète** `tests/run_tests.sh` (écrans virtuels Xephyr ; elle renvoie toujours 0 :
+>    lire chaque ligne, A37). Pas relancée en entier depuis la 5.0.0. Attendu : tout réussi, dont
+>    `test_lieux` 11/11 (nouveau) et `test_gui_write` 56/56.
+> 3. **Préparer la 5.0.1** (sur l'accord de l'auteur, comme « Prépare la 5.0.0 ») :
+>    - `APP_VERSION = "5.0.1"` dans `iphotor.py` ;
+>    - CHANGELOG : `## [Non publié] — …` devient `## [5.0.1] — 2027-01-02 — recherche de villes par
+>      leurs autres noms`, avec une ligne « Publiée le … » et le SHA-256 une fois connus ; retirer
+>      « prévue pour la 5.0.1 » et la ligne sur la CI si elle est réglée ;
+>    - README : badge `version-5.0.1` ; encadré « Version actuelle » ; section `v501` (« prévue » →
+>      « publiée », lien de release) ; puce « Villes par leurs autres noms » ; lignes « Paquet
+>      Debian », « Recherche de villes » et « Prochaines étapes » de l'état du projet ; « releases
+>      2.5.0 à 5.0.1 » de l'avertissement Windows ; ligne `test_lieux` du tableau des tests ;
+>    - `docs/guide-fonctionnalites.md` : rien à changer (déjà décrit, sans numéro) ; vérifier ;
+>    - `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md` § 11 et § 12 : « un nom par ville (pas
+>      de noms français alternatifs) » et « Noms alternatifs de GeoNames » ne sont plus vrais ;
+>      ajouter une ligne datée plutôt que réécrire le rapport de la 5.0.0 ;
+>    - `packaging/build-deb.sh` : paragraphe de la description si l'auteur le souhaite (facultatif) ;
+>    - ici : ligne 5.0.1 du tableau historique, titre du § 8, ce bloc, § 8.0, § 8.12 ;
+>    - `sh packaging/build-deb.sh` → `dist/iphotor_5.0.1_all.deb` ; vérifier `dpkg-deb -f … Version`,
+>      modules identiques au dépôt, `sha256sum` ; `python3 iphotor.py --diagnostic` ou diagnostic du
+>      paquet : « iphotor 5.0.1 ».
+> 4. **« Commite »** (message du genre « Version 5.0.1 : recherche de villes par leurs autres
+>    noms »), puis **« Pousse »** : deux demandes séparées.
+> 5. **« Publie »** : `git tag -a v5.0.1 -m "iphotor 5.0.1"` sur le commit de préparation, `git push
+>    origin v5.0.1`, `gh release create v5.0.1 dist/iphotor_5.0.1_all.deb` avec des notes en
+>    français (Nouveautés, Installation — `sudo apt install ./iphotor_5.0.1_all.deb`, mise à jour
+>    de la liste des villes proposée dans la fenêtre —, Problèmes connus, SHA-256). **`.deb` seul,
+>    pas d'archive Windows** (jamais annoncée tant qu'elle n'a pas été essayée à la main). Vérifier
+>    la release (dernière, ni brouillon ni préversion ; champs `gh release view --json
+>    tagName,isDraft,isPrerelease,assets`) et le SHA-256 après téléchargement.
+> 6. Documentation « 5.0.1 publiée » (CHANGELOG, README, ici), puis commit et push sur demande ;
+>    mémoire de l'assistant à jour.
+>
+> **Ensuite, tout ce qui reste (détail dans les sections indiquées ; rien n'est commencé)**
+> - **Essais de l'auteur** : géolocalisation par un **parcours GPX réel** sur ses photos (copie d'un
+>   petit dossier d'abord) ; versions 2.7 à 2.17 marquées « pas essayé » (§ 8.0) ; historique des
+>   dossiers (2.17) ; recherche visuelle DINOv2 sur ses 83 000 photos (ses retours passent avant
+>   toute autre évolution).
+> - **Tests** (§ 8.2, § 8.3, § 8.11) : suites d'interface des 4.1.1 à 4.1.5 ; tests des fonctions
+>   2.6 à 2.17 ; réécrire `test_lib.py::test_stats` (anciennes clés, 2.10) ; A37 (`run_tests.sh`
+>   renvoie toujours 0 : le faire échouer quand une suite échoue) ; A35 (`test_gui_v2` intermittent) ;
+>   § 8.3 à clore : `test_accueil` (36/36) et `test_gui_21` (44/44 puis 45/45) réussissent dans les
+>   suites complètes du 25/12 et du 28/12 ; test automatique de la fenêtre de choix du dossier de
+>   sauvegarde (V5) ; carte avec vraies tuiles jamais testée automatiquement ; mettre à jour
+>   `docs/rapport-tests.md`.
+> - **Décisions de l'auteur en attente** (§ 8.11, points 15 à 17) : licence CC BY-SA 4.0 sur la diapo
+>   Wikipédia ; consigner au § 2 la connexion Wikipédia ou ajouter un réglage qui la coupe ;
+>   politique d'usage des tuiles OSM (préchargement de 1 000 tuiles, zoom 17).
+> - **Mode WRITE, suites possibles** (§ 8.12, rapport final § 11 et § 12) : autres formats (TIFF,
+>   HEIC, DNG, RAW) seulement après validation sur de vrais fichiers ; Windows et macOS (« à voir
+>   tout à la fin ») ; dossiers synchronisés (Nextcloud, Dropbox) non essayés ; MakerNotes
+>   d'appareils réels vus seulement chez l'auteur (Nikon) ; « Lecture seule · par conception » de la
+>   barre d'état reformulé à l'étape 5, à relire ; icône d'un bouton inactif en damier (style
+>   existant) ; nettoyage des sauvegardes à la main seulement (décision de l'auteur).
+> - **Villes** : régions et noms de lieux du panneau toujours en nom GeoNames (les noms français
+>   demanderaient `alternateNames`, trop gros : écarté par l'auteur le 01/01) ; affichage « Venice
+>   (Venise) » gardé tel quel.
+> - **Windows** (§ 8.4, § 8.11 point 3) : ffmpeg dans la CI, essai à la main de l'archive et de la
+>   vidéo, puis seulement joindre l'archive (variable `JOINDRE_ARCHIVE_WINDOWS` = `oui`) et remettre
+>   la section Windows du README ; la page d'accueil (`iphotorlib/accueil.py`) et la narration de la
+>   vidéo annoncent encore Windows.
+> - **Vidéo 4.1.x** (§ 8.11, points 4 à 14, 18 à 20) : HiDPI à l'échelle 2, mémoire d'ffmpeg
+>   (742 Mo en 1080p), mesures sur de vraies photos, option « photos sans coordonnées » du carnet,
+>   journées sous les régions, mini-carte sans zoom, tuiles agrandies des cartes figées, fuseau des
+>   parcours exportés, numérotation des journées, sablier sous Windows, vignette de parcours en 720p
+>   et en portrait.
+> - **Captures et tutoriel vidéo** (§ 8.5), **documentation** (§ 8.6 : relire ce qui manque au guide
+>   pour les 2.9 à 2.17, page d'accueil, notes de la release v2.6.0).
+> - **Demandes anciennes de l'auteur** (§ 8.8) et **pistes** (§ 9).
+> - Avertissements de dépréciation vus dans la CI (sans effet aujourd'hui) :
+>   `Image.getdata` (`iphotorlib/duplicates.py:51`, retiré dans Pillow 14, prévu le 15/10/2027) et
+>   `datetime.utcnow()` (`iphotorlib/storage.py:24` et `:34`) ; fichiers non fermés dans
+>   `tests/test_lib.py` et `tests/test_carnets.py`.
+>
+> **Historique de la V5 (29/12/2026 au 01/01/2027)** : phase 0 (audit et plan, `docs/audit/`) ;
+> étapes 1 (`5a7c85a`), 2 (`9a88694`), 3 (`1322c1a`), 4 (`5bc25a4`, villes hors ligne, Nominatim
+> écarté), commentaires des photos dans la vidéo (`1af7221`), 5 (`5d240d3`), GPX A (`bd31aaf`),
+> B (`323a8ac`), C (`305be2e`), 6 (`e2f3036`) ; 5.0.0 (`736dc3b`, `6693205`) ; autres noms des villes
+> (`193807c`). Cahier des charges : `reports/write-gps/CAHIER_DES_CHARGES_WRITE_GPS.md` ; suivi
+> complet : § 8.12 ; rapport final : `docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md`.
 >
 > **Pour reprendre (01/01/2027)** :
 > - **Recherche de villes par leurs autres noms** faite le 01/01 (demande de l'auteur : « Villes en
@@ -647,7 +772,7 @@ Autres dossiers : `packaging/` (`build-deb.sh`, `build_windows.py`, `iphotor.des
 >   version 2 (table `alias`), base version 1 toujours lue, bouton « Mettre à jour la liste des villes… ».
 >   Mesuré sur la vraie liste (téléchargée avec l'accord de l'auteur dans le dossier temporaire de la
 >   session) : 289 895 autres noms, base de 17 Mo, recherche ≈ 25 ms. `test_lieux` 11/11,
->   `test_gui_write` 56/56. Paquet d'essai `5.0.0+villes1` essayé par l'auteur le 01/01, puis commité ; aucune nouvelle version.
+>   `test_gui_write` 56/56. Paquet d'essai `5.0.0+villes1` essayé par l'auteur le 01/01, puis commité et poussé (`193807c`) ; aucune nouvelle version (5.0.1 prévue le 02/01).
 >   Vraies régions et villes en français partout : écarté (fichier alternateNames trop gros).
 >
 > **Pour reprendre (30/12/2026, V5)** :
@@ -700,6 +825,9 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 
 | Priorité | Sujet | Version | État | Détail |
 |---|---|---|---|---|
+| 1 | **Publier la 5.0.1** (recherche de villes par leurs autres noms) : CI Windows, suite complète, version, `.deb`, étiquette, release | 5.0.1 | **prévue le 02/01/2027** ; code commité et poussé (`193807c`) | bloc « Pour reprendre (02/01/2027) » ci-dessus |
+| 1 | CI Windows du 01/01 en échec (`test_gui_v2`, erreur Tk dans `StudioWindow`) | — | probablement intermittent, à vérifier | bloc ci-dessus |
+| 1 | Essai de la géolocalisation par un parcours GPX réel | 5.0.0 | à faire par l'auteur | § 8.12 |
 | 1 | Accordéon du panneau gauche | 2.6.0 | essayé en partie (années, événements, compteurs) | § 8.1 |
 | 1 | Vignettes hors ligne, dernier emplacement connu | 2.7.0 | publié, pas essayé | § 8.1 bis |
 | 1 | Plein écran, HiDPI, vidéos | 2.8.0 → 2.9.0 | essayé en 2.8.0 et 2.8.1 (corrigé depuis), dernière correction pas essayée | § 8.1 ter |
@@ -716,8 +844,8 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | Historique des bibliothèques | 2.16.0 | ✅ essayé : « tout marche » | § 8.1 quaterdecies |
 | 1 | Historique des dossiers | 2.17.0 | installé, pas encore essayé | § 8.1 quindecies |
 | 1 | Suite de tests : relancer, réparer, écrire les tests 2.6 à 2.17 | — | à faire sur demande | § 8.2 |
-| 2 | Échecs de tests connus (accueil 900x560, barre étroite) | — | à faire | § 8.3 |
-| 2 | Version Windows (PyInstaller) | — | cause confirmée, correctif d'une ligne à appliquer | § 8.4 |
+| 2 | Échecs de tests connus (accueil 900x560, barre étroite) | — | réussis dans les suites complètes du 25/12 et du 28/12 : à clore | § 8.3 |
+| 2 | Version Windows (PyInstaller) | — | correctif appliqué (V4 étape 1) ; CI réussie du 25/12 au 30/12 ; archive à essayer à la main | § 8.4 |
 | 3 | Captures et tutoriel vidéo | — | à refaire | § 8.5 |
 | 3 | Guide des fonctionnalités, description du paquet, notes de release | — | à compléter | § 8.6 |
 | — | Points à surveiller | — | — | § 8.7 |
@@ -731,7 +859,8 @@ Par ordre de priorité. Chaque point dit ce qu'il faut faire et comment savoir q
 | 1 | **Vignette de parcours sur les photos** | 4.1.4 | repère GPS, photos sans GPS et MP4 hors ligne vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **Sablier pendant la création de la vidéo** | 4.1.5 | réglages, tâche, annulation, erreur et carte réouverte vérifiés ; **publiée le 28/12** (`.deb` seul) | § 8.11 |
 | 1 | **READ ONLY / WRITE et GPS Geotagging** (V5) | 5.0.0 | étapes 1 à 6 et GPX faites ; **publiée le 30/12** (`.deb` seul) | § 8.12, `reports/write-gps/`, `docs/reports/` |
-| 1 | Recherche de villes par leurs autres noms (« Venise ») | après 5.0.0 | faite le 01/01/2027, paquet d'essai `5.0.0+villes1` essayé par l'auteur ; commitée | § 8.12 |
+| 1 | Recherche de villes par leurs autres noms (« Venise ») | 5.0.1 (prévue) | faite le 01/01/2027, paquet d'essai `5.0.0+villes1` essayé par l'auteur ; commitée et poussée (`193807c`) ; à publier le 02/01 | § 8.12 |
+| 2 | Mode WRITE : autres formats, Windows / macOS, test du choix du dossier de sauvegarde, dossiers synchronisés | après 5.0.1 | pistes, rien de commencé | § 8.12 |
 | 1 | Suite complète sur la 4.1.5 | 4.1.5 | **tout réussi le 28/12** | § 8.11 |
 | 1 | Tests d'interface : ne plus ouvrir les exports dans le navigateur | — | **corrigé le 28/12** (`gui_harness.OPENED`) | § 8.11 |
 | 2 | Suites d'interface des nouveautés 4.1.1 à 4.1.5 (parcours, journées, mini-carte, tuiles, Wikipédia, zoom, sablier) | 4.1.1–4.1.5 | essais ciblés hors dépôt seulement | § 8.11 |
@@ -1221,6 +1350,10 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
 
 ### 8.3 Corriger les échecs de tests connus (priorité 2)
 
+> **Depuis** : les deux suites en cause réussissent dans les suites complètes du 25/12/2026
+> (`test_accueil` 36/36, `test_gui_21` 44/44) et du 28/12 (`test_gui_21` 45/45) : ces deux points
+> sont à clore après un dernier regard sur l'écran réel.
+
 - **`test_accueil.py`, « accueil 900x560 : aucun élément ne déborde »** : un élément `text` de la page
   d'accueil va de x = 785 à 963 pour une largeur de 888 px (environ 75 px de trop), en haut de page
   (y = 26 à 59). Échec **antérieur à la 2.6** : il existe aussi sur le code de la 2.5.0. Corriger la mise
@@ -1249,6 +1382,10 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
 - Ensuite : faire passer le workflow, puis publier la version suivante (étiquette `vX.Y.Z`) pour que
   l'archive `iphotor-X.Y.Z-windows-x64.zip` soit jointe automatiquement (le workflow ne joint l'archive que sur une
   étiquette). Ou joindre à la main une archive aux releases existantes.
+- **Depuis le 25/12/2026** : la CI Windows réussit entièrement (fabrication, essai de l'exécutable,
+  toutes les suites), y compris sur `main` et `v5.0.0` le 30/12. Exception : run du 01/01/2027 sur
+  `193807c`, un contrôle de `test_gui_v2` en échec (bloc « Pour reprendre (02/01/2027) »). Le mode
+  WRITE refuse Windows (`PLATEFORME`). Reste : **essayer l'archive à la main** avant de la joindre.
 - Quand l'archive existe : remettre le badge et la section Windows du README, retirer l'avertissement,
   vérifier la page d'accueil (`iphotorlib/accueil.py`, plateformes « Windows 10 / 11 ») et la narration
   de la vidéo (« Disponible pour Debian et Windows »), qui annoncent Windows comme disponible.
@@ -1272,8 +1409,11 @@ Fini quand : `tests/run_tests.sh` passe entièrement, sur l'écran réel et dans
   ligne « Panneau latéral » des repères.
 - Page d'accueil (`iphotorlib/accueil.py`) : elle ne présente pas encore les fonctions 2.9 à 2.17
   (itinéraire, historiques, nuages, photos proches…) ; ses captures datent d'avant la 2.6.
-- Description du paquet Debian (`packaging/build-deb.sh`, champ `Description`) : mentionner Photos 5
-  à 10 (elle parle encore de « Photos 1 à 4 »).
+- ~~Description du paquet Debian : mentionner Photos 5 à 10~~ : fait (« Photos 1 à 10 », paragraphe
+  du mode WRITE ajouté pour la 5.0.0).
+- Guide : les sections 18 à 22 (panneau, historiques, visionneuse, nuages, V4) ont été ajoutées
+  depuis ; relire ce qui manque encore pour les 2.9.2 à 2.14 (carte OSM, statistiques, photos
+  proches, lieux, itinéraire), en partie dans les sections 6 et 9.
 - Notes de la release v2.6.0 sur GitHub : ajouter les problèmes connus (non testé, pas d'archive
   Windows), comme dans le CHANGELOG.
 
@@ -1303,13 +1443,13 @@ Tout ce qui a été demandé ou envisagé pendant les versions 2.7 à 2.17 et la
 | Regrouper l'historique des dossiers par dossier | 2.17 | sous-entrées par dossier ouvert (`roots`) |
 | Vignettes jamais calculées, disque débranché | 2.17 | aujourd'hui la vignette d'erreur habituelle ; une icône dédiée « jamais affichée » serait plus claire |
 | Historiques réunis | 2.16 / 2.17 | une seule vue « tout ce qui a été vu » (bibliothèques et dossiers), si l'auteur le souhaite |
-| Noms des régions en français | 2.12 | GeoNames `alternateNames` est trop gros ; table réduite aux régions (admin1) |
-| Mise à jour de GeoNames | 2.12 | bouton « Mettre à jour » (aujourd'hui : supprimer `lieux/` du cache) |
+| Noms des régions en français | 2.12 | GeoNames `alternateNames` est trop gros ; table réduite aux régions (admin1). Le 01/01/2027, l'auteur a choisi les « noms alternatifs » de `cities1000` pour la **recherche** de villes (5.0.1) ; l'affichage des villes et des régions reste en nom GeoNames |
+| Mise à jour de GeoNames | 2.12 | **en partie fait le 01/01/2027** : « Mettre à jour la liste des villes… » dans la fenêtre *Localisation GPS*, proposé seulement pour une base de l'ancien format ; pas de mise à jour pour une base déjà à jour (aujourd'hui : supprimer `lieux/` du cache) |
 | Purge des vieilles tuiles | 2.9.2 | V4 étape 1 : taille du cache et vidage manuel dans Réglages › Carte ; purge automatique écartée volontairement (consultation hors ligne) |
 | Vitesse de lecture de l'itinéraire réglable | 2.14 | aujourd'hui 700 ms par étape |
 | Mise à l'échelle HiDPI des dessins du canevas | 2.9.2 | icônes et pastilles faites en V3 ; tuiles : option « Tuiles nettes » (V4 étape 1, désactivée par défaut) ; marqueurs et traits de la carte à vérifier à l'étape 7 |
 | Écart de fuseau horaire des dates EXIF | 2.13 | les dates EXIF sont l'heure locale de l'appareil ; l'itinéraire d'un voyage entre fuseaux peut être mal ordonné |
-| Trace GPS réelle | 2.13 | l'itinéraire relie les photos à vol d'oiseau ; l'**export** GPX / KML / KMZ existe depuis la 4.1.1, l'**import** d'une trace GPX enregistrée (pour la tracer sous l'itinéraire) reste une autre fonction |
+| Trace GPS réelle | 2.13 | l'itinéraire relie les photos à vol d'oiseau ; l'**export** GPX / KML / KMZ existe depuis la 4.1.1 ; depuis la 5.0.0, un GPX enregistré est **lu pour géolocaliser** les JPEG d'un dossier (*Outils › Géolocaliser avec un parcours GPX…*) ; le **tracer sous l'itinéraire** de la carte reste une autre fonction |
 
 ### 8.9 V3 « Photo Library Studio » (publiée en 3.0.0 le 24/12/2026)
 
@@ -2356,7 +2496,80 @@ le 30/12, `e2f3036`) :
 `APP_VERSION = "5.0.0"`, CHANGELOG `[5.0.0]`, Nouveautés et état du projet dans le README, guide sans
 « en développement », description du paquet, `dist/iphotor_5.0.0_all.deb`. Étiquette annotée `v5.0.0` sur
 `736dc3b`, release « iphotor 5.0.0 » avec le `.deb` seul (SHA-256 `a86d4d032ede04570d3647c8d0e9184bef308aca731e5a4491263cb05dd73033`, identique après
-téléchargement ; pas d'archive Windows) ; diagnostic du paquet : « iphotor 5.0.0 ».
+téléchargement ; pas d'archive Windows) ; diagnostic du paquet : « iphotor 5.0.0 ». Documentation
+« publiée » : `6693205`. CI Windows réussie sur `main` et sur `v5.0.0`.
+
+**Recherche de villes par leurs autres noms, 01/01/2027** (après la 5.0.0 ; paquet d'essai
+`5.0.0+villes1`, essayé par l'auteur, commité et poussé `193807c` ; **à publier en 5.0.1 le 02/01**) :
+- *Origine* : l'auteur demande « Villes en français » (« Venise » ne trouvait rien : la base n'avait
+  que le nom GeoNames, « Venice »). Deux approches proposées ; choisie : **« Noms alternatifs »**
+  (colonne `alternatenames` du `cities1000` déjà téléchargé). Écartée : les vrais noms français
+  partout (fichier `alternateNames` de GeoNames, plusieurs centaines de Mo).
+- `iphotorlib/lieux.py` :
+  - `DB_VERSION = "2"`, `COMPATIBLE_VERSIONS = ("1", "2")`, `DOWNLOAD_SIZE = "≈ 11 Mo"` ;
+  - table `alias(city INTEGER, name TEXT, norm TEXT)` (`city` = rowid de la ville, insérée avec un
+    rowid explicite) ; `has_aliases(cache_dir)` ; `is_installed` accepte les deux versions ;
+  - `aliases(name, alternatenames)` : alphabet latin seulement (`_latin` : points de code < 0x250
+    ou 0x1E00–0x1EFF), au moins une majuscule (écarte « lun dun »), pas de nom tout en majuscules
+    de 4 caractères ou moins (codes d'aéroport « MUC »), différent du nom de la ville une fois
+    normalisé ; entre deux graphies de même forme normalisée (« Bale », « Bâle »), celle qui a le
+    plus de caractères non ASCII ;
+  - `Gazetteer` : rowid en `c[6]` des tuples de la grille, `self.path`, `self.has_aliases` ;
+    `search` cherche les noms en mémoire (`_names`) et les autres noms par SQLite
+    (`instr(norm, ?)`), garde la meilleure correspondance de chaque ville, trie par (rang,
+    −population, nom avant autre nom, forme normalisée) ; chaque résultat a une clé `alias`
+    (`None` si la correspondance est sur le nom).
+- `iphotor.py`, `GpsLocationDialog._search_row` (hérité par `GpsBatchDialog`) : bulle d'aide ;
+  `update_btn` « Mettre à jour la liste des villes… » montré par `_refresh_update_btn` seulement si
+  la base est installée **et** sans autres noms ; `_update_places` → `install_places(win, done,
+  update=True)` ; `_city_label` « Venice (Venise) » ; colonnes `#0` 230 px et `where` 200 px ;
+  `_show_cities` : message « Aucune ville » selon la base (version 1 : « Mettez à jour la liste des
+  villes pour chercher aussi « Venise », « Londres »… ») ; `_city_selected` reprend le libellé.
+  `MainWindow.install_places(parent, on_done=None, update=False)` : texte d'introduction « Votre
+  liste des villes est d'un ancien format : … L'ancienne reste utilisée jusqu'à la fin du
+  téléchargement. » **Aucun numéro de version dans ces textes** (corrigé avant le commit).
+- Tests : `tests/test_lieux.py` (11 tests, nouveau, dans `run_tests.sh`) : faux zip GeoNames servi
+  par un `urllib.request.urlopen` simulé ; filtre, doublons, accents, installation, recherche par
+  autre nom, priorité du nom, ordre par population, filtre de pays, ville la plus proche, base
+  version 1, version inconnue. Avec la recherche des autres noms désactivée, 5 tests échouent
+  (vérifié : les tests mordent). `tests/test_gui_write.py` : Venice (rowid 5, « Venise »,
+  « Venezia »), IT.20 Veneto, IT Italy ajoutés au jeu ; 6 contrôles de plus (56) : pas de bouton sur
+  une base à jour, « venise » → « Venice (Venise) », note de la carte, base version 1 (message et
+  bouton), mise à jour refusée (« non ») qui garde la version 1, version du jeu rétablie.
+- Mesures sur la vraie liste (téléchargée avec l'accord de l'auteur dans le dossier temporaire de la
+  session, base construite hors ligne avec un faux fichier admin1) : 289 895 autres noms pour
+  172 675 villes ; base 17 Mo, construite en 2,7 s ; recherche ≈ 25 ms (≈ 0,5 s la première, qui
+  construit `_names`, comme avant). « venise » → Venice (Venise) ; « Londres » → London ; Anvers,
+  Mayence, Aix-la-Chapelle, Lisbonne, Moscou, Varsovie trouvées ; « cologne » → Köln d'abord ;
+  « genève » → Geneva. Premier essai : « Basel (Bale) » → règle des accents ajoutée → « Basel
+  (Bâle) ». Capture de contrôle regardée (liste des résultats correcte).
+- Suites relancées le 01/01 : `test_lieux` 11/11, `test_gui_write` 56/56, `test_gpxsync` 51/51,
+  `test_gui_gpx` 34/34, `regression_gui` 49/49, `test_v4`, `test_lib`, `test_core`, `test_design`,
+  `test_write_gps` réussis. **Suite complète non relancée.**
+- Documentation du commit : CHANGELOG (`[Non publié]`), guide (ligne *Localisation GPS*), README
+  (≈ 11 Mo), `docs/architecture/GPS_GEOTAGGING.md` (ligne des limites), ce fichier.
+- Limites : villes affichées sous leur nom GeoNames suivi de l'autre nom ; régions et lieux du
+  panneau inchangés ; langue des autres noms inconnue (GeoNames ne la donne pas dans `cities1000`) ;
+  base version 1 sans « Venise » tant qu'elle n'est pas mise à jour ; rapport final de la V5 (§ 11 et
+  § 12) encore écrit pour la 5.0.0.
+
+**Reste à faire de la V5 après la 5.0.1** (aucun n'est commencé ; d'après le rapport final, § 11 et
+§ 12, et les essais) :
+1. **Essai par l'auteur d'un parcours GPX réel** sur ses propres photos (copie d'un petit dossier
+   d'abord) : seule partie de la V5 qu'il n'a pas essayée.
+2. Autres formats (TIFF, HEIC, DNG, RAW) : seulement après validation sur de vrais fichiers ;
+   aujourd'hui refusés (`Formats`), aucun échantillon réel.
+3. Test automatique de la fenêtre de choix du dossier de sauvegarde au premier usage (le test
+   fournit le dossier).
+4. Carte avec ses vraies tuiles : jamais vérifiée par les tests (écran virtuel sans tuiles) ;
+   utilisée par l'auteur.
+5. MakerNotes d'appareils réels : vues seulement sur les JPEG Nikon de l'auteur ; dossiers
+   synchronisés (Nextcloud, Dropbox) non essayés.
+6. Windows et macOS : « à voir tout à la fin » (décision 6 du 29/12) ; refus `PLATEFORME`.
+7. Fenêtre de quelques millisecondes entre le dernier contrôle d'empreinte et le remplacement
+   (couverte par la vérification finale et la sauvegarde) : connue, acceptée.
+8. Points relevés à l'étape 3 : libellé de la barre d'état (reformulé à l'étape 5, à relire),
+   icône d'un bouton inactif en damier, sauvegardes des écritures refusées gardées comme les autres.
 
 **Commentaire des photos dans la vidéo, 29/12** (demande de l'auteur, hors programme V5) ;
 paquet `5.0.0~v5etape4.1`, pas encore commité :
@@ -2397,4 +2610,9 @@ sa politique d'usage), et vérification à la main des refus (bibliothèques App
 - ~~Géocodage hors ligne des coordonnées GPS~~ : fait en 2.12 (GeoNames, villes de plus de
   1 000 habitants).
 - Indexation incrémentale de l'index des photos lui-même.
+- Villes et régions affichées en français (carte, panneau des lieux) : demanderait le fichier
+  `alternateNames` de GeoNames (très gros) ou une table réduite ; la **recherche** par les autres
+  noms est faite (5.0.1, prévue).
+- Recherche d'adresse en ligne : écartée par l'auteur le 29/12/2026 (politique d'usage de
+  Nominatim) ; à ne reprendre que sur sa demande.
 - Tester la déconnexion d'un disque en conditions réelles (simulée par renommage dans les tests).

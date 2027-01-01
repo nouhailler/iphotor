@@ -58,6 +58,8 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 - 📍 **Coordonnées GPS des JPEG** *(5.0)* : sur demande, pour une photo, une sélection ou d'après un
   parcours GPX, avec sauvegarde vérifiée, vérification complète et restauration exacte ; les
   bibliothèques restent en lecture seule.
+- 🔎 **Villes par leurs autres noms** *(prévue pour la 5.0.1)* : « Venise », « Londres », « Anvers »
+  trouvent *Venice*, *London*, *Antwerpen* dans la recherche de villes hors ligne.
 - 🌓 **Thèmes** : sombre « Photo Library Studio » (par défaut au premier lancement) et clair.
 - 📜 **Logiciel libre** : le code source d'iphotor est distribué sous [licence MIT](#licence).
 
@@ -67,6 +69,9 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 > [guide des fonctionnalités](docs/guide-fonctionnalites.md), l'historique dans
 > [CHANGELOG.md](CHANGELOG.md). Le contexte, les contraintes, la structure des bibliothèques et
 > **ce qu'il reste à faire** sont dans [CONTEXT.md](CONTEXT.md).
+>
+> **Prochaine version : 5.0.1**, prévue le 02/01/2027 : recherche de villes par leurs autres noms
+> (« Venise »), déjà dans le dépôt depuis le 01/01 ([détail](#v501)).
 >
 > La **V4 « espaces photographiques »** est terminée : 7 étapes, toutes les suites de tests réussies
 > le 25/12/2026, rapport final dans [reports/v4/RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md).
@@ -92,6 +97,27 @@ lecture seule**, une ancienne bibliothèque iPhoto (iPhoto 9.x) ou une biblioth�
 <a id="nouveautes"></a>
 
 ## ✨ Nouveautés
+
+<a id="v501"></a>
+
+### 🔎 Version 5.0.1 (prévue le 02/01/2027) — villes par leurs autres noms
+
+> [!NOTE]
+> **Pas encore publiée** : le code est dans le dépôt depuis le 01/01/2027 (`193807c`) et a été essayé
+> par l'auteur sur un paquet d'essai. La version 5.0.1 (numéro, `.deb`, release) est prévue pour le
+> 02/01/2027.
+
+| | Nouveauté | Où |
+|---|---|---|
+| 🔎 | **« Chercher une ville » trouve aussi les autres noms** : « Venise » → *Venice (Venise)*, « Londres », « Anvers », « Mayence », « Aix-la-Chapelle », « Bâle », « Cologne » (Köln d'abord, la plus peuplée) | fenêtres *Localisation GPS* (une photo, une sélection) |
+| 🔄 | **« Mettre à jour la liste des villes… »** : proposé seulement si la liste déjà téléchargée est de l'ancien format (sans les autres noms) ; même téléchargement GeoNames (≈ 11 Mo), après confirmation ; l'ancienne liste reste utilisée jusqu'à la fin | même fenêtre, sous le champ de recherche |
+
+Les autres noms viennent du fichier GeoNames déjà utilisé (colonne `alternatenames` de
+`cities1000`) : aucun nouveau fichier ni nouvelle connexion. GeoNames n'y indique pas la langue :
+iphotor garde les noms en alphabet latin qui commencent par une majuscule, sans codes d'aéroport ni
+translittérations, et préfère la graphie accentuée (« Bâle » plutôt que « Bale »). Sur la vraie
+liste : 289 895 autres noms pour 172 675 villes, base de 17 Mo (8 Mo avant), recherche en 25 ms
+environ. Les villes restent affichées sous leur nom GeoNames, suivi du nom trouvé.
 
 <a id="v50"></a>
 
@@ -544,7 +570,7 @@ mêmes que ci-dessus.
 ### 🪟 Windows 10 / 11
 
 > [!WARNING]
-> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 4.1.5.
+> **Archive en préparation** : aucune archive Windows n'est jointe aux releases 2.5.0 à 5.0.0.
 > Depuis la V4, la CI fabrique l'exécutable et l'essaie automatiquement avec succès, mais il n'a pas
 > encore été essayé à la main sous Windows ; il ne sera joint à une release qu'après cet essai.
 > En attendant, la version Python fonctionne sous Windows :
@@ -597,7 +623,7 @@ Une fois l'archive disponible : téléchargez `iphotor-<version>-windows-x64.zip
 | `--reindexer` | force la reconstruction de l'index au démarrage |
 | `--verifier` | contrôle de cohérence albums/dossiers/événements/photos, sans interface |
 | `--diagnostic` | dépendances facultatives et emplacements des données, sans interface |
-| `--gpx PARCOURS.gpx DOSSIER` | position proposée pour chaque photo du dossier d'après un parcours GPX, sans interface et sans rien écrire (5.0, en cours) ; avec `--decalage` (horloge de l'appareil, par exemple `-1:00:00`) et `--fuseau` (défaut `Europe/Paris`) |
+| `--gpx PARCOURS.gpx DOSSIER` | position proposée pour chaque photo du dossier d'après un parcours GPX, sans interface et sans rien écrire (5.0) ; avec `--decalage` (horloge de l'appareil, par exemple `-1:00:00`) et `--fuseau` (défaut `Europe/Paris`) |
 
 La variable d'environnement `IPHOTOR_LIBRARY` peut aussi indiquer le chemin.
 
@@ -911,7 +937,7 @@ avec **un dossier par bibliothèque** :
 │   ├── metadata.sqlite3                métadonnées lues dans les images des dossiers (EXIF, GPS…)
 │   └── visuel.sqlite3                  (V4) index de la recherche visuelle des dossiers
 ├── lieux/
-│   └── lieux.sqlite3                   noms de lieux GeoNames (≈ 8 Mo, téléchargés à la demande)
+│   └── lieux.sqlite3                   noms de lieux GeoNames (≈ 17 Mo avec les autres noms des villes, ≈ 8 Mo dans l'ancien format ; téléchargés à la demande)
 ├── modeles/                            (V4) modèle DINOv2 téléchargé sur demande (≈ 24 Mo)
 ├── wikipedia/                          textes Wikipédia relus, `wikipedia.json`
 └── tuiles/                             fond de carte OpenStreetMap (<zoom>/<x>/<y>.png)
@@ -1004,7 +1030,8 @@ bibliothèque au premier lancement.
   qu'à l'affichage : ≈ 500 000 lignes compactes en mémoire.
 - **Carte** : tuiles OpenStreetMap téléchargées par deux fils et mises en cache (`iphotorlib/tiles.py`),
   désactivables ; noms de lieux GeoNames hors ligne (`iphotorlib/lieux.py`), téléchargés une fois
-  sur demande.
+  sur demande. Depuis le 01/01/2027 (5.0.1, prévue), la base (version 2) garde aussi les autres noms
+  des villes (table `alias`, tirée de la colonne `alternatenames`) ; une base version 1 reste lue.
 - **Wikipédia (4.1.3)** : `iphotorlib/wikipedia.py` interroge `fr.wikipedia.org` seulement après
   confirmation du nom saisi ; le texte relu est mis en cache dans `wikipedia/wikipedia.json`. Le rendu
   et l'export vidéo n'effectuent aucune requête.
@@ -1090,6 +1117,7 @@ contenu. Le code de sortie vaut 0 si tout est cohérent, 1 sinon.
 | Recherche visuelle : pertinence, reprise, lecture seule, absence de réseau (V4) | `tests/test_visuel.py`, jeu `tests/demo_visuel.py`, mesures `tests/mesure_visuel.py` |
 | Export vidéo : plan, composition, MP4, arrêt, lecture seule, absence de réseau, tuiles nécessaires, contexte Wikipédia, zoom maximal, vignettes de parcours (4.1 à 4.1.4) — 38 tests | `tests/test_video.py`, interface `tests/test_gui_video.py`, mesures `tests/mesure_video.py` |
 | Parcours GPX, KML, KMZ : validité, contenu, nouveau fichier seul, refus d'écrire dans une source (4.1.1) | `tests/test_parcours.py` |
+| Base des villes GeoNames : autres noms (filtre, doublons, accents), installation, recherche, ancienne base version 1 (5.0.1, prévue) — 11 tests, sans réseau | `tests/test_lieux.py` |
 | Mode WRITE (5.0) : sécurité, intégrité, sauvegardes, restauration, coupures, disque plein, formats — ExifTool réel | `tests/test_write_gps.py`, interface `tests/test_gui_write.py` ; plan [docs/testing/WRITE_TEST_PLAN.md](docs/testing/WRITE_TEST_PLAN.md) |
 | Géolocalisation par un parcours GPX (5.0) : heures, segments, changements d'heure, enregistrement | `tests/test_gpxsync.py`, interface `tests/test_gui_gpx.py`, `tests/test_gui_gpx_ecriture.py` |
 | Contrôle de cohérence sur la photothèque de démonstration | `iphotor.py --verifier` |
@@ -1108,6 +1136,12 @@ nécessitent un affichage. Résultats et performances mesurées :
 > paquets Debian (Pillow 11.1, onnxruntime 1.21). Détail et performances jusqu'à 100 000 photos :
 > [reports/v4/TESTS_FINAL.md](reports/v4/TESTS_FINAL.md). Les fonctions 2.7 à 2.17 n'ont toujours
 > pas de tests dédiés.
+>
+> Depuis : suite complète du 28/12/2026 sur la 4.1.5 réussie ; suite complète du 30/12/2026 sur la
+> 5.0.0 réussie après correction de `test_design` (les 5 suites du mode WRITE et du GPX comprises).
+> Le 01/01/2027, seules les suites touchées par la recherche de villes ont été relancées
+> (`test_lieux` 11/11, `test_gui_write` 56/56, `test_gpxsync`, `test_gui_gpx`, `regression_gui`, suites
+> sans interface) : la suite complète est à relancer avant la 5.0.1.
 
 <a id="video"></a>
 
@@ -1139,7 +1173,7 @@ python3 video/capture/capturer.py
 
 | Sujet | État |
 |---|---|
-| 🐧 Paquet Debian | ✅ 5.0.0 publié le 30/12 dans la [release v5.0.0](../../releases/tag/v5.0.0) (paquet Debian seul) |
+| 🐧 Paquet Debian | ✅ 5.0.0 publié le 30/12 dans la [release v5.0.0](../../releases/tag/v5.0.0) (paquet Debian seul) ; 5.0.1 prévue le 02/01/2027 |
 | 🪗 Panneau gauche en accordéon | ✅ essayé par l'auteur sur une photothèque Photos (captures du 23/12) ; reste à vérifier en détail |
 | 🖼 Vignettes hors ligne, dernier emplacement connu | ⚠ publié en 2.7.0 pour essai, **pas encore essayé** |
 | 🖥 Plein écran, écrans HiDPI, lecture des vidéos | ⚠ 2.8.0 essayée par l'auteur (accueil et boîtes de message trop étroits), corrigé en 2.8.1 puis 2.9.0 (échelle lue dans Xft.dpi, fenêtres ajustées au contenu), **pas encore essayé** |
@@ -1163,9 +1197,9 @@ python3 video/capture/capturer.py
 | 🖼 V4 étape 5 : recherche visuelle locale | ✅ essayée par l'auteur (83 000 photos) : empreinte intégrée jugée très approximative ; DINOv2 en cours d'indexation |
 | 📜 V4 étape 6 : licence MIT, documentation | ✅ commitée avec l'accord de l'auteur |
 | ✅ V4 étape 7 : audit final, tous les tests, 4.0.0 | ✅ faite le 25/12 : [RAPPORT_FINAL.md](reports/v4/RAPPORT_FINAL.md) (46 critères d'acceptation sur 47 remplis, 1 en partie) |
-| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 28/12/2026 (4.1.5) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
+| 📄 Documentation (README, CONTEXT, CHANGELOG, guide) | ✅ à jour au 01/01/2027 (5.0.0 et recherche de villes par leurs autres noms) ; captures réelles 4.0.0 dans [reports/v4/captures/](reports/v4/captures/) ; images de `docs/captures/` encore en 2.x |
 | 🧪 Suite de tests | ✅ **suite complète réussie le 28/12 sur la 4.1.5** (11 suites unitaires, 7 d'interface, index cohérent) ; ⚠ les nouveautés 4.1.2 à 4.1.5 n'ont pas de suite d'interface ; ✅ depuis le 28/12, les tests d'interface n'ouvrent plus aucun navigateur ni lecteur ; détail : 4.1.5 : `test_video` (38 tests), `test_v4` (21 tests) et essai graphique ciblé du sablier (10/10) ; 4.1.4 : `test_video` (38 tests), `test_v4` (21 tests) et MP4 hors ligne avec vignettes ; 4.1.3 : `test_video` (35 tests) et essai graphique du dialogue Wikipédia ; 4.1.2 : `test_video` (28 tests) et `test_gui_video` (19/19) ; ⚠ tests 2.7 à 2.17 à écrire |
-| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi, comme celles des 4.1.2 à 4.1.5 (27 et 28/12, `main` et étiquettes) ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub) |
+| 🪟 Exécutable Windows | ⚠ fabrication en échec depuis la 2.5.0 ; correctif appliqué à l'étape 1 de la V4. Les CI des 24 et 25/12 se bloquaient sur un test d'interface périmé (`test_gui_v2`, corrigé à l'étape 7) ; la CI fabrique désormais l'exécutable avant les tests d'interface. Depuis le 25/12, la CI Windows réussit entièrement (fabrication, essai de l'exécutable, toutes les suites d'interface). L'archive n'a pas encore été essayée à la main : elle n'est jointe ni à la release 4.0.0 ni à la 4.1.0. La CI du 26/12 (4.1) réussit aussi, comme celles des 4.1.2 à 4.1.5 (27 et 28/12, `main` et étiquettes) ; la fabrication de la vidéo n'y est pas essayée (ffmpeg absent de la machine de GitHub). CI de la 5.0.0 (30/12) réussie ; ⚠ CI du 01/01 (`193807c`) en échec sur un contrôle de `test_gui_v2` (erreur Tk dans `StudioWindow`, code inchangé depuis la 5.0.0 : probablement intermittent, à vérifier avant la 5.0.1) |
 | 🎬 Tutoriel vidéo et captures | ⚠ à refaire (panneau gauche modifié) |
 | 🎬 4.1 étape 1 : module de fabrication vidéo | ✅ commitée (`c244d21`) |
 | 🗺 4.1 étape 2 : « Créer la vidéo… » depuis la carte, choix des photos | ✅ validée par l'auteur (paquets `v41etape2`, `v41etape2b`) |
@@ -1181,16 +1215,26 @@ python3 video/capture/capturer.py
 | 📍 V5 étapes 1 à 5 : mode WRITE, coordonnées GPS d'une photo et d'une sélection, sauvegardes, historique, reprise | ✅ chaque étape livrée en paquet d'essai, puis commitée à la demande de l'auteur ; écriture essayée par l'auteur sur ses JPEG Nikon |
 | 🥾 V5 : géolocalisation par un parcours GPX | ✅ trois étapes (calcul, aperçu, enregistrement) ; ⚠ pas encore essayée par l'auteur sur son propre parcours |
 | 🧪 V5 étape 6 : tests, documents, rapport final | ✅ faite le 30/12 : [rapport final](docs/reports/WRITE_IMPLEMENTATION_FINAL_REPORT.md) ; suite complète réussie après correction de `test_design` |
+| 🔎 Recherche de villes par leurs autres noms (« Venise ») | ✅ faite, essayée par l'auteur (paquet `5.0.0+villes1`), commitée et poussée le 01/01/2027 (`193807c`) ; `test_lieux` 11/11, `test_gui_write` 56/56 ; ⏳ à publier en 5.0.1 le 02/01 ; ⚠ suite complète pas relancée depuis la 5.0.0 |
 
 ### 🔜 Prochaines étapes, en bref
 
-1. 🧪 Écrire les suites d'interface des 4.1.1 à 4.1.5 (les tests n'ouvrent plus de navigateur
-   depuis le 28/12).
-2. 📖 Nommer la licence du texte Wikipédia (CC BY-SA 4.0) sur la diapo, après décision de l'auteur.
-3. 🗺️ Confronter le préchargement des tuiles et le zoom 17 à la politique d'usage des tuiles
+1. 🔎 **Publier la 5.0.1 le 02/01/2027** (recherche de villes par leurs autres noms) : vérifier
+   d'abord la CI Windows (échec du 01/01 sur `test_gui_v2`) et relancer la suite complète, puis
+   numéro de version, CHANGELOG daté, `.deb`, étiquette `v5.0.1` et release, chaque étape sur
+   l'accord de l'auteur.
+2. 🥾 Essayer la géolocalisation par un parcours GPX sur un vrai parcours et de vraies photos de
+   l'auteur (sur la copie d'un petit dossier d'abord).
+3. 🧪 Écrire les suites d'interface des 4.1.1 à 4.1.5 ; réécrire `test_stats` ; faire échouer
+   `run_tests.sh` quand une suite échoue (A37).
+4. 📖 Nommer la licence du texte Wikipédia (CC BY-SA 4.0) sur la diapo, après décision de l'auteur.
+5. 🗺️ Confronter le préchargement des tuiles et le zoom 17 à la politique d'usage des tuiles
    d'OpenStreetMap.
-4. 🪟 Windows : ffmpeg dans la CI, essai à la main de la vidéo et de l'archive.
-5. 🖥 HiDPI à l'échelle 2, mémoire d'ffmpeg, mesures sur de vraies photos.
+6. 🪟 Windows : ffmpeg dans la CI, essai à la main de la vidéo et de l'archive ; le mode WRITE reste
+   Linux seulement.
+7. 📍 Mode WRITE : autres formats (TIFF, HEIC, DNG, RAW) seulement après validation sur de vrais
+   fichiers ; test automatique du choix du dossier de sauvegarde.
+8. 🖥 HiDPI à l'échelle 2, mémoire d'ffmpeg, mesures sur de vraies photos.
 
 La liste complète et détaillée des prochaines étapes est dans
 [CONTEXT.md › Reste à faire](CONTEXT.md#reste-a-faire).
